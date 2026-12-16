@@ -1,0 +1,35 @@
+diff --git a/run_policy.py b/run_policy.py
+index 50f5774..26b178e 100644
+--- a/run_policy.py
++++ b/run_policy.py
+@@ -1195,6 +1195,10 @@ def _run_episode(
+             render=args.render_every_physics_step,
+         )
+ 
++    if os.environ.get("B2D_AUDIT_DIR"):
++        from b2d.runtime_audit import export_layout
++        export_layout(robot_art, _active_dof_info, robot_key, episode_idx, os.getcwd(), articulation_hold_targets[id(robot_art)])
++
+     _record_joint_limit_baseline("post_home")
+ 
+     print(f"[ep {episode_idx}] Camera preflight...", flush=True)
+@@ -1298,6 +1302,9 @@ def _run_episode(
+                 if not args.render_every_physics_step:
+                     _render_camera_sample(sim, camera_rig)
+                 frames = _capture_complete_camera_set(camera_rig, sim, physics_dt)
++                if os.environ.get("B2D_AUDIT_DIR"):
++                    from b2d.runtime_audit import record_cameras
++                    record_cameras(frames, episode_idx, step)
+                 if rgb_ok:
+                     if getattr(policy, "uses_raw_observation", False):
+                         obs = _build_remote_policy_obs(
+@@ -1403,6 +1410,9 @@ def _run_episode(
+                 physics_dt,
+                 render=args.render_every_physics_step,
+             )
++            if os.environ.get("B2D_AUDIT_DIR") and _current_action is not None:
++                from b2d.runtime_audit import record_step
++                record_step(episode_idx, step, robot_art, _active_dof_info, _current_action, articulation_hold_targets[id(robot_art)], _policy_query_count, len(_queued_actions))
+             _last_step = step
+ 
+             # Throttle to real-time pace when --realtime is set

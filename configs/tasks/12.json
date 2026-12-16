@@ -1,0 +1,16 @@
+{
+  "scene": "12_screwdriver_box_and_hammer",
+  "robot_key": "multi_ur5_rh56dfx_with_flange",
+  "act_directory": "act_active",
+  "channel_full": "inv_cov",
+  "episode_steps": 1149,
+  "budget_source": "[eval] episode_steps=1149 policy steps, max_steps=3447 physics steps (expert_time_step=2297 * 1.5)",
+  "upstream_sha": "ef3bbc61446d3bcd0694ab66641a5e992e59031a",
+  "cameras": [
+    "cam_overhead",
+    "cam_wrist_right",
+    "cam_wrist_left",
+    "cam_stereo_left",
+    "cam_stereo_right"
+  ]
+}

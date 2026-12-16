@@ -1,0 +1,10 @@
+entry: policy.py
+input_fields: [q, rgb, instruction]
+parent: tracked_contact_v1
+weights_id: official_27_ACT_policy_best
+training_source: official pretrained ACT; no new training
+prior: pretrained_assisted; robot/wrist nominal calibration; orange and green ball appearance
+intervention: reuse multiview association and joint contact search on left-hand green sphere, with3-observation geometric activation
+consumed_cameras: ACT fourviews; both geometric contact skills use both wristRGB
+output: complete absolute named float32 targets; firstinitialhold; bounded optimization; finalrejector
+collision_approximation: visual support plane and palm-sphere gap only; no fullmesh collision

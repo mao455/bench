@@ -1,0 +1,11 @@
+entry: policy.py
+input_fields: [q, rgb, instruction]
+parent: tracked_contact_v1
+weights_id: official_27_ACT_policy_best
+training_source: official pretrained ACT; no new training
+prior: pretrained_assisted; nominal robot/wrist calibration; orange-sphere RGB association
+intervention: persistent contact state with measured geometry, all12 three-finger joints, bounded per-decision wrist steps, visual lift test and continuous ACT handoff
+consumed_cameras: native ACT fourviews; skill both wristRGB
+collision_approximation: visual support plane and palm sphere clearance; nofull mesh collision
+output: complete absolute float32 targets byruntime names; initial hold and final rejector retained
+prediction: skill must confirm observed ball rise and relative palm motion beforehanding transport toACT

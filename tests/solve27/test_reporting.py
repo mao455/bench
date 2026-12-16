@@ -40,3 +40,9 @@ class PairedEvidence(unittest.TestCase):
   pairs=pair_records([record('feasible_act_v2',False,1190,3570),record('rgb_enclosure_v2',True,796,2386)],'feasible_act_v2')
   self.assertEqual(len(pairs),1);self.assertTrue(pairs[0]['full_task_comparison'])
   self.assertEqual(summarize(pairs)['rgb_enclosure_v2']['native_full_table']['new_only'],1)
+
+class MatchedReport(unittest.TestCase):
+ def test_preserves_baseline_only_failure(self):
+  from b2d.lab.solve27.report import matched_best
+  rows=[{'candidate':'v','full_task_comparison':True,'split':'paired','episode':1,'native':[True,False],'strict':['pass','fail']},{'candidate':'v','full_task_comparison':True,'split':'paired','episode':2,'native':[True,True],'strict':['pass','pass']}]
+  r=matched_best({'pairs':rows},'v');self.assertEqual(r['native_successes'],[2,1]);self.assertEqual(r['candidate_only_complete'],0);self.assertEqual(r['baseline_only_complete'],1)

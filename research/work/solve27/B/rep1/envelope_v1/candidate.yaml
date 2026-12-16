@@ -1,0 +1,11 @@
+entry: policy.py
+input_fields: [q, rgb, instruction]
+dependencies: [torch==2.7.0+cu128, numpy==1.26.4]
+weights_id: official_27_ACT_policy_best
+training_source: official pretrained model; no new training
+prior: pretrained_assisted
+parent: native_ACT_P0
+output: float32[1,D_active] absolute joints; initial native target; explicit bounded slew; strict rejection
+hypothesis: distal enclosure conditioned on measured hand flexion and persistent tracking resistance increases first-ball retention
+intervention: combined feedback distal-finger enclosure plus slew-constrained approach; subsequently ablate if beneficial
+consumed_cameras: ACT native overhead and both wrists; stereo available but not consumed

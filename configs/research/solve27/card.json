@@ -1,0 +1,17 @@
+{
+  "version": "solve27-v2",
+  "task": "27",
+  "question": "Can this single B session falsify implementation assumptions and build reusable ordered four-ball loading skills?",
+  "reference_commit": "e14e3ec38c4e7f27acded5059bba068cec34190d",
+  "framework": "lab-v1.2-github-sync",
+  "protocol": "research-v1",
+  "overrides_only_for_solve27": ["pilot delivery goal", "development budgets", "stopping conditions", "corrected offline xyzw audit"],
+  "budgets": {"wall_seconds":21600,"nontraining_attempts":96,"training_decisions_including_eval":60000,"workers":1,"per_run_seconds":1800,"reserved_final_pair_attempts":16},
+  "stop_rules": ["one frozen candidate >=6/8 native and strict ordered successes on fresh paired Full development layouts", "wall or attempts exhausted or insufficient resources for minimum useful experiment", "concrete unrecoverable block including useful offline work; platform interruption"],
+  "validation": "once only, freeze before revealing outcomes, reserve eight fresh paired layouts",
+  "inputs": ["q","rgb","instruction"],
+  "policy": "No privileged states, audit files, episode, seed, paths, dense truth reward, or future frames. Offline researcher may use truth with provenance.",
+  "scope": "single current Codex session B; simulation task27 only; no paid agent, official leaderboard, blind holdout or other tasks",
+  "priors": ["official pretrained ACT", "existing local development recordings", "robot URDF and nominal calibration allowed; source recorded before use"],
+  "old_PPO": "wiring evidence only; no continuation of joint pre-shaping reward"
+}

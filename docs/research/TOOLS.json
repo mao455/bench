@@ -1,0 +1,4087 @@
+{
+  "version": "1",
+  "tools": {
+    "doctor": {
+      "actions": [
+        "inspect"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "spec": {
+      "actions": [
+        "inspect"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "tools": {
+      "actions": [
+        "list"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "study": {
+      "actions": [
+        "init",
+        "plan",
+        "run"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "run": {
+      "actions": [
+        "execute",
+        "plan"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "resume": {
+      "actions": [
+        "execute"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "status": {
+      "actions": [
+        "inspect"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "observe": {
+      "actions": [
+        "inspect"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "plan": {
+      "actions": [
+        "fk",
+        "ik",
+        "trajectory"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "replay": {
+      "actions": [
+        "inspect"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "probe": {
+      "actions": [
+        "plan",
+        "run"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "predict": {
+      "actions": [
+        "register"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "select": {
+      "actions": [
+        "rank"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "compare": {
+      "actions": [
+        "paired"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "audit": {
+      "actions": [
+        "run"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "rl": {
+      "actions": [
+        "train",
+        "resume",
+        "eval",
+        "export"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "video": {
+      "actions": [
+        "index"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "report": {
+      "actions": [
+        "generate"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "storage": {
+      "actions": [
+        "inspect"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "gc": {
+      "actions": [
+        "inspect"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "transfer": {
+      "actions": [
+        "import",
+        "align",
+        "diagnose"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    },
+    "session": {
+      "actions": [
+        "plan",
+        "fixture"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": "first27",
+            "choices": null
+          },
+          "task": {
+            "type": "string",
+            "default": "27",
+            "choices": [
+              "12",
+              "27",
+              "34"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "pilot",
+            "choices": null
+          },
+          "policy": {
+            "type": "string",
+            "default": "hold",
+            "choices": [
+              "hold",
+              "act",
+              "dp",
+              "candidate"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "channel": {
+            "type": "string",
+            "default": "full",
+            "choices": [
+              "full",
+              "none",
+              "equi",
+              "inv"
+            ]
+          },
+          "anchor_dir": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "samples": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "protocol": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "run_id": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "other_run": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "candidate": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "checkpoint": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "stress": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "input": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "output": {
+            "type": "string",
+            "default": null,
+            "choices": null
+          },
+          "split": {
+            "type": "string",
+            "default": "preflight",
+            "choices": [
+              "preflight",
+              "p0",
+              "probe",
+              "paired",
+              "validation",
+              "train",
+              "holdout",
+              "official"
+            ]
+          },
+          "start_episode": {
+            "type": "integer",
+            "default": 1001,
+            "choices": null
+          },
+          "episodes": {
+            "type": "integer",
+            "default": 1,
+            "choices": null
+          },
+          "steps": {
+            "type": "integer",
+            "default": null,
+            "choices": null
+          },
+          "condition": {
+            "type": "string",
+            "default": "B",
+            "choices": [
+              "F",
+              "H",
+              "B"
+            ]
+          },
+          "json": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          },
+          "no_video": {
+            "type": "boolean",
+            "default": false,
+            "choices": null
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "tool",
+          "result",
+          "error",
+          "resources",
+          "evidence",
+          "next_step"
+        ]
+      },
+      "plan_supported": true,
+      "error_classes": [
+        "invalid_input",
+        "path_denied",
+        "protocol_drift",
+        "snapshot_drift",
+        "budget_exhausted",
+        "unavailable",
+        "simulator_failure",
+        "storage_pause"
+      ]
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "version": "lab-v1.2-github-sync",
+  "files": {
+    "b2d/lab/act_adapter.py": "d4953bc259cba58604f83047a58040fb3962812419bcbaa338ee98699bf27ad1",
+    "b2d/lab/__main__.py": "8ff997fd7b490463b74e255555d972f9e7abda6db3d47f845aff894a99cca220",
+    "b2d/lab/core.py": "7d1620f7428b6bcbfdbfac6efe364635058fbb2dd0c64a0bd9529affa36698f8",
+    "b2d/lab/service.py": "4fd582b2a07b03a79abb262d3b2658a464d74c0d7b2d2afaf65edd393e7c4d7f",
+    "b2d/lab/stress.py": "723548e2bf3d89a659c30a072d33410b7d7529e78f08f4bd803fb4eede8c23f8",
+    "b2d/lab/skills.py": "4f5980f9c7fc52d9137ce9f5c7f1703a4ee9b19bbc49d93ca94e37d54d847cf2",
+    "b2d/lab/data.py": "2c0ac7186ec053a4f50bc74b5598dfbc01e40beb26ac5d5ab010152e9cccfc01",
+    "b2d/lab/rl.py": "fadf60ae33e8a07c74cff33000a73dd56587012ebc9ff8f4099588a05e69a9df",
+    "b2d/lab/__init__.py": "0534fbb701b31b7e5b639fbda773effdf7a73fed2dffedd29e8fd0e882d63eb0",
+    "b2d/lab/evaluation.py": "6683730520ecf9f04b8ffd1ff36dd73c04e23348261c6baee7624014bfe0523f",
+    "b2d/lab/sessions.py": "4edc93f241d906cb759f8218b55e49d67e805b1e7a600f00b11f2a6aef333f9f",
+    "b2d/lab/report.py": "463255adeb37e0dbf94ee27f41a9060459bb8f243d8e2ce29376922aa54cfa94",
+    "b2d/lab/workflow.py": "ee888d14e3723cc0693b1c49779f6fd84f56d073bb5654d96a55db1020ff6420",
+    "b2d/lab/storage.py": "32dfdfe91081bc8968f8baba8979b08db5e28a8f4fda6a19b33d2e0dbddf3f68",
+    "b2d/lab/runner.py": "a85389578d39f115c01266cdd808db09045b420b85e559688524f9613ffa4882",
+    "b2d/lab/geometry.py": "2f5703342b17539bceb5b6b769e1e358587556ed1d4ecdf5ee6149b60fb1f622",
+    "configs/research/official.lock.json": "4b7354a1190deb8f2c9fe465f56111cc7fe87e128703a054abe5b23b187defd0",
+    "configs/research/protocol.lock.json": "d8c0aa624f3cf291db8ffcc5c5c9ba0cc52ad6d42f7a795986f7a9e80431ef8c",
+    "configs/research/protocol.yaml": "f1cde3f8969555b105024c4509000d1aaed1ac52109e92357566ebb572f63b3b",
+    "configs/research/prompts/explore.md": "1edde7d9c27b14a58841e91a93b435cc336eb159609f4b001975f0d0d6fd7eb2",
+    "configs/research/prompts/predict.md": "21c9922068517765d21db1f2c1abc11ca4215fa9db575294bd522e61d5694773",
+    "configs/research/prompts/implement.md": "d392793f935eff3ffbc909e7149ea3144f450864b67c119549ac591350363916",
+    "configs/research/prompts/baseline.md": "d526d6c1713fe1933bdebdae00b7a2cad24406bbecc0c4ffc946e298606ec6f2",
+    "configs/research/prompts/F.md": "bba6b7db7888f813474b32c443962943187867a8f1f6776fa0d6780d00486693",
+    "configs/research/prompts/H.md": "fa20d50ee1998ee77c511737dfcb401d2628121a99170f57377e737d678e5f95",
+    "configs/research/prompts/common.md": "c9d8c4165646487cbb2b9e3b14f43b2fe24feedd5b5c350d3d0d63b3f29d669b",
+    "configs/research/prompts/B.md": "06c7fbd9bb0be01c278be1f373df11f27b4cd469d0259aa57e23ac7669d05577",
+    "configs/research/prompts/review.md": "5ab96ad77e34c6005776d11022176d4e442157cbbd0c67c7acad3052b3627679",
+    "docs/research/DESIGN.md": "1bc6fd2feb0b1772bd6d3bfc26b8e4e9b1c50e9530e4bdb9d689cddc78c9dac1",
+    "docs/research/TOOLS.json": "184e1b4d7acb8c778f5fe7f5573e99d33558b5366f8d762ebed101f322b08dc0",
+    "docs/research/README.md": "71403f891c7177b45ddf91de8d904139325c4aed7d20b97d85ffc9d17f14644b",
+    "docs/research/INTERFACES.md": "cff3f9576f62720a10cc60476e79e4f9a4d4ab875b7ba2684c6e6d71403504f2",
+    "docs/research/SOURCES.md": "6f3368b25ce973909dc25150e763993229a35eb1a621332385e234c7c5040aeb",
+    "tests/research/test_lab.py": "ae0b34c79bef7b416273d40a904d04d847f9e29c965c673ebbab56a36dedaddc",
+    "tests/research/test_integrity.py": "72b582ef28e55d8330834aaa8a81d647b698298ee7a78611bae6e1eeb1923b40",
+    "tests/research/test_rl.py": "9e123d87eb7f3d06eb8d472a4f8f728245d63d98ac8b62c259c9d43f33da4752",
+    "AGENTS.md": "ae523ef0bfd823892987c458af2093aaa7f6b2cacaeebdf20b897af661ec836c",
+    "README.md": "7cb228768383d66f363fd46d55dc69f826d9ef381ceb47fac1c645e7f70b3f37",
+    "docs/research/GITHUB_SYNC.md": "686bf4f67b7820c3afdc189240ec606220821e9ffc7947fb89fcaf58c14c8faf"
+  },
+  "tests": {
+    "research": 33,
+    "legacy": 16,
+    "official_rpc": "passed"
+  },
+  "scope": "research framework only; candidate workspaces remain editable",
+  "parent_lock_sha256": "ae9ff06bf469e2e126c6d083b8cbba29b1b2d247b9462a18f02557070c666859",
+  "change": {
+    "kind": "documentation_and_publication_policy",
+    "policy_version": "github-sync-v1",
+    "authorization_date": "2026-12-16",
+    "files": [
+      "AGENTS.md",
+      "README.md",
+      "docs/research/README.md",
+      "docs/research/GITHUB_SYNC.md"
+    ],
+    "previous_lock_archive": "runs/lab/framework_versions/lab-v1.1-accepted-ae9ff06bf469e2e126c6d083b8cbba29b1b2d247b9462a18f02557070c666859.json",
+    "protocol_unchanged": {
+      "configs/research/protocol.yaml": "f1cde3f8969555b105024c4509000d1aaed1ac52109e92357566ebb572f63b3b",
+      "configs/research/protocol.lock.json": "d8c0aa624f3cf291db8ffcc5c5c9ba0cc52ad6d42f7a795986f7a9e80431ef8c"
+    },
+    "runtime_code_unchanged": true
+  }
+}

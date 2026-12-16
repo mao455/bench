@@ -80,3 +80,17 @@ python -m b2d.fetch --root data --tasks 27 34 --only weights --probe
 ```
 
 [ENVIRONMENT.md](docs/ENVIRONMENT.md) 记录版本、隔离方式、真实遇到的问题和恢复命令；`configs/*-pip-freeze.txt` 与 `configs/sim-conda-explicit.txt` 保存本机安装快照（仅在本地，不纳入公开仓库）。正式完整闭环、五回合统计、ACT 自定义封装等价性与 34 号真实双次交接，属于后续阶段，不能以本轮短检查替代。
+
+<!-- research-v1 boundary -->
+## 本轮研究框架
+
+上文保留基础设施阶段的历史交付。本轮已授权受限 RL 和可复现实验框架；使用 [研究入口](docs/research/README.md)，统一命令 `python -m b2d.lab`。正式协议、输入权限、分区和预算锁定在 `configs/research/protocol.yaml`。本轮研究目录的结果不推送。按用户 2026-12-16 的长期要求，每轮最终回复前同步当前可公开源码、Markdown 和必要静态配置到 [mao455/bench](https://github.com/mao455/bench)，并核对远端提交；详见 [GitHub 同步规范](docs/research/GITHUB_SYNC.md)。
+
+```bash
+source scripts/activate.sh
+python -m b2d.lab study init --name first27 --task 27 --profile pilot
+python -m b2d.lab study plan --name first27
+python -m b2d.lab study run --name first27
+python -m b2d.lab report --name first27
+```
+<!-- end research-v1 boundary -->

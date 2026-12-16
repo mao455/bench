@@ -1,11 +1,24 @@
 entry: policy.py
-input_fields: [q, rgb, instruction]
-dependencies: [torch==2.7.0+cu128, numpy==1.26.4, scipy==1.15.3, opencv-python==4.11.0.86, pyyaml]
+input_fields:
+- q
+- rgb
+- instruction
+dependencies:
+- torch==2.7.0+cu128
+- numpy==1.26.4
+- scipy==1.15.3
+- opencv-python==4.11.0.86
+- pyyaml
 weights_id: official_27_ACT_policy_best
 training_source: official pretrained only; no new training
 parent: visual_servo_v1
 prior: nominal robot URDF and default.yaml wrist calibration; RGB pale-sphere appearance
-output: float32[1,D_active] absolute named joints; explicit bounded references and IK; final rejector retained
-intervention: analytic nominal eye-in-hand image Jacobian, dynamic finger aperture target, integrated horizontal correction
-limitations: hand-depth approximation; nominal calibration error; no collision planning, bounded horizontal local correction only; perception may lose occluded spheres
-consumed_cameras: ACT overhead and wrists; right wrist geometric servo; stereo unused
+output: float32[1,D_active] absolute named joints; explicit bounded references and
+  IK; final rejector retained
+intervention: analytic nominal eye-in-hand image Jacobian, dynamic finger aperture
+  target, integrated horizontal correction
+limitations: hand-depth approximation; nominal calibration error; no collision planning,
+  bounded horizontal local correction only; perception may lose occluded spheres
+consumed_cameras: 'ACT in configured order: cam_wrist_right, cam_wrist_left, cam_stereo_left,
+  cam_stereo_right; task-specific additional detector uses its named wrist RGB; overhead
+  is available but not consumed by ACT'

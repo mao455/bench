@@ -17,7 +17,7 @@ def retained_prefix(events):
 def prediction_tables(reviews):
     tables={}
     for r in reviews:
-        group=r.get('selection','sequential');key=r['candidate']+' / '+group
+        group=r.get('selection','sequential');key=r['candidate']+' / '+group+(' / '+r['endpoint'] if r.get('endpoint') else '')
         t=tables.setdefault(key,dict(TP=0,FP=0,TN=0,FN=0,unknown=0,not_reached=0,total=0,judged=0))
         t['total']+=1;p=r.get('prediction','unknown');o=r.get('outcome','unknown')
         if o=='not_reached':t['not_reached']+=1
@@ -35,17 +35,21 @@ def generate():
         runs.append({'run':r.name,'policy':policy,'status':s,'allocated_episodes':m['allocated_episodes'],'split':m['split']})
         summary=read(r/'audit/summary.json') if (r/'audit/summary.json').exists() else {}
         by_ep={x['episode']:x for x in summary.get('episodes',[])}
+        seen=set()
         for f in (r/'metrics').rglob('per_episode.jsonl'):
             for n in lines(f):
-                ep=n['episode_index'];e=by_ep.get(ep,{});events=e.get('strict_audit',{}).get('events',[])
+                ep=n['episode_index'];seen.add(ep);e=by_ep.get(ep,{});events=e.get('strict_audit',{}).get('events',[])
                 dpath=sp/'diagnostics'/f'{r.name}_{ep}';motion=read(dpath/'motion_audit_v2.json') if (dpath/'motion_audit_v2.json').exists() else {}
-                row={'run':r.name,'policy':policy,'snapshot':m['source_hash'],'split':m['split'],'episode':ep,'state':s['state'],'planned_decisions':m['plan']['policy_steps'],'actual_decisions':n.get('policy_query_count'),'physics_steps':n.get('steps'),'native_success':bool(n.get('success')),'valid_full':full_native(n,m['plan']),'strict_status':e.get('strict_status','unknown'),'lscr':n.get('latched_stage_completion_rate'),'retained_ordered_prefix':retained_prefix(events),'layout_fingerprint':e.get('layout_fingerprint'),'first_transport_proxy_v2':motion.get('events',[{}])[0].get('first'),'error':n.get('error'),'tool_error':s.get('error'),'native_metrics_file':str(f)}
+                row={'run':r.name,'policy':policy,'snapshot':m['source_hash'],'split':m['split'],'episode':ep,'state':s['state'],'planned_decisions':m['plan']['policy_steps'],'actual_decisions':n.get('policy_query_count'),'physics_steps':n.get('steps'),'native_success':bool(n.get('success')),'valid_full':full_native(n,m['plan']),'strict_status':e.get('strict_status','unknown'),'lscr':n.get('latched_stage_completion_rate'),'retained_ordered_prefix':retained_prefix(events),'layout_fingerprint':e.get('layout_fingerprint'),'first_transport_proxy_v2':motion.get('events',[{}])[0].get('first'),'error':n.get('error'),'tool_error':s.get('error'),'native_metrics_file':str(f),'observed_native_episode':True}
                 for i in range(4):
                     v=events[i] if i<len(events) else {}
                     for field in ('first_stable_start','first_stable_confirm_tick','first_above_20mm','first_inside','peak_dz_mm','last_10_good'):
                         row[f'ball{i+1}_{field}']=v.get(field)
                     row[f'ball{i+1}_exits']=json.dumps(v.get('exits',[]))
                 rows.append(row)
+        for ep in range(m['plan']['start'],m['plan']['start']+m['allocated_episodes']):
+            if ep not in seen:
+                rows.append({'run':r.name,'policy':policy,'snapshot':m['source_hash'],'split':m['split'],'episode':ep,'state':s['state'],'planned_decisions':m['plan']['policy_steps'],'actual_decisions':None,'physics_steps':None,'native_success':None,'valid_full':False,'strict_status':'unknown','lscr':None,'retained_ordered_prefix':0,'layout_fingerprint':None,'first_transport_proxy_v2':None,'error':'allocated episode has no native metric; execution may not have started','tool_error':s.get('error'),'native_metrics_file':None,'observed_native_episode':False})
         if (r/'videos/index.json').exists():
             for v in read(r/'videos/index.json'):
                 v={**v,'policy':policy,'split':m['split'],'selection':'sequential development','extra_noise':0 if not m.get('stress') else 'see manifest','extra_delay':0 if not m.get('stress') else 'see manifest'};videos.append(v)
@@ -54,7 +58,7 @@ def generate():
         rr=[x for x in rows if x['policy']==policy and x['split']!='train'];full=[x for x in rr if x['valid_full']]
         totals[policy]={'valid_full':len(full),'native_successes':sum(x['native_success'] for x in full),'strict':dict(collections.Counter(x['strict_status'] for x in full)),'partial_or_failed':sum(not x['valid_full'] for x in rr),'stage_funnel':[sum(x['retained_ordered_prefix']>=i for x in full) for i in range(1,5)],'peak_ordered_prefix':max([x['retained_ordered_prefix'] for x in full] or [0])}
     card=read(sp/'study.json');state=read(sp/'state.json');reviews=lines(sp/'prediction_reviews.jsonl');predictions=prediction_tables(reviews)
-    budget={'started':card['created'],'deadline':card['deadline'],'elapsed_wall_s':time.time()-card['created'],'reserved_nontraining_attempts':sum(x['allocated_episodes'] for x in runs if x['split']!='train'),'observed_native_episodes':len([x for x in rows if x['split']!='train']),'actual_nontraining_decisions':sum(x['actual_decisions'] or 0 for x in rows if x['split']!='train'),'actual_training_line_decisions':sum(x['actual_decisions'] or 0 for x in rows if x['split']=='train'),'run_wall_s':sum(x['status'].get('wall_seconds',0) for x in runs)}
+    budget={'started':card['created'],'deadline':card['deadline'],'elapsed_wall_s':time.time()-card['created'],'reserved_nontraining_attempts':sum(x['allocated_episodes'] for x in runs if x['split']!='train'),'observed_native_episodes':len([x for x in rows if x['split']!='train' and x['observed_native_episode']]),'actual_nontraining_decisions':sum(x['actual_decisions'] or 0 for x in rows if x['split']!='train'),'actual_training_line_decisions':sum(x['actual_decisions'] or 0 for x in rows if x['split']=='train'),'run_wall_s':sum(x['status'].get('wall_seconds',0) for x in runs)}
     report={'generated':time.time(),'study':'solve27','ongoing':not bool(state.get('stop_reason')),'stop_reason':state.get('stop_reason'),'best':state.get('best'),'totals':totals,'runs':runs,'episodes':rows,'budget':budget,'prediction_tables':predictions,'prediction_review_count':len(reviews),'caveat':'single-session simulation discovery; no independent F/H/B comparison; camera JPEG cannot recreate exact historical ACT inference; no force-confirmed grasp claims'}
     write(sp/'report.json',report);write(sp/'video_index.json',videos)
     fields=list(dict.fromkeys(k for row in rows for k in row))

@@ -1,11 +1,21 @@
 entry: policy.py
-input_fields: [q, rgb, instruction]
-dependencies: [torch==2.7.0+cu128, numpy==1.26.4, scipy==1.15.3]
+input_fields:
+- q
+- rgb
+- instruction
+dependencies:
+- torch==2.7.0+cu128
+- numpy==1.26.4
+- scipy==1.15.3
 weights_id: official_27_ACT_policy_best
 training_source: official pretrained ACT; no new training
 prior: pretrained_assisted
 parent: feasible_act_v1
-output: float32[1,D_active] absolute joints; constrained reference generation, initial-target contract; no additional target slew; final rejector retained
-hypothesis: tests whether the extra software target slew reduces original first-ball capability
+output: float32[1,D_active] absolute joints; constrained reference generation, initial-target
+  contract; no additional target slew; final rejector retained
+hypothesis: tests whether the extra software target slew reduces original first-ball
+  capability
 control_type: ablation, not a new task-solving algorithm
-consumed_cameras: native ACT overhead and both wrists
+consumed_cameras: 'ACT in configured order: cam_wrist_right, cam_wrist_left, cam_stereo_left,
+  cam_stereo_right; task-specific additional detector uses its named wrist RGB; overhead
+  is available but not consumed by ACT'

@@ -6,6 +6,9 @@ from ..core import *
 from .state import budget_check, verify_tools
 from ..storage import heartbeat
 
+def native_fatal(log):
+    return any(line.startswith('[run_policy] FATAL ERROR:') for line in log.splitlines())
+
 def run_plan(task='27',policy='hold',start=1001,episodes=1,steps=None,channel='full',root=None,run=None,port=9000,candidate=None,snapshot_dir=None,train=None,checkpoint=None,split='preflight',video=True,stress=None,anchor_dir=None):
     root=Path(root or PROJECT/'data').resolve();run=Path(run or LAB/'runs/PLAN')
     args=launch.parser().parse_args(['--task',str(task),'--policy',policy if policy in ('act','dp') else 'custom','--root',str(root),'--start-episode',str(start),'--episodes',str(episodes)])
@@ -93,6 +96,8 @@ def _execute(study='first27',task='27',policy='hold',split='preflight',start=100
                 if server.poll() not in (None,0):raise LabError('Policy exited; inspect policy.log','policy_failure')
                 if time.monotonic()-last>30:
                     guard=heartbeat(run,500_000_000);last=time.monotonic();verify_snapshot(snap)
+                    if native_fatal((run/'simulator.log').read_text(errors='replace')):
+                        raise LabError('Native FATAL logged; stop owned process group without waiting for broken teardown','simulator_fatal')
                     if guard['status']=='pause':raise LabError('Storage pause; checkpoint at latest completed batch','storage_pause',True)
                 time.sleep(.5)
             if sim.returncode:raise LabError('Simulator nonzero exit','simulator_failure')

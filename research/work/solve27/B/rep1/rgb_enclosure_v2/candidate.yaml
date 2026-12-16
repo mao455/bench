@@ -1,0 +1,11 @@
+entry: policy.py
+input_fields: [q, rgb, instruction]
+parent: rgb_enclosure_v1
+weights_id: official_27_ACT_policy_best
+training_source: official pretrained ACT; no new training
+prior: pretrained_assisted; URDF and nominal wrist calibration; metric multiview scale from known robot geometry
+consumed_cameras: ACT consumes right wrist, left wrist, left stereo, right stereo; enclosure estimator additionally consumes both wrist cameras
+output: absolute named complete targets; first hold; bounded reference optimization; final rejector retained
+hypothesis: learned proximal-only synergy leaves inadequate opposing contact; solve RGB-conditioned finger contact locations instead
+intervention: geometric contact target optimizer for thumb,index,middle proximal and distal joints; no arm intervention
+uncertainty: no true depth; ray gap and cross-view inferred-radius discrepancy quantify partial uncertainty; no contact-force confirmation

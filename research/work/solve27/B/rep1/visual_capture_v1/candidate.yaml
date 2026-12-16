@@ -1,0 +1,12 @@
+entry: policy.py
+input_fields: [q, rgb, instruction]
+dependencies: [torch==2.7.0+cu128, numpy==1.26.4, scipy==1.15.3, opencv-python==4.11.0.86]
+weights_id: official_27_ACT_policy_best
+training_source: official pretrained model; no training from recorded successful example
+prior: pretrained_assisted; pale round-object image detection and nominal wrist-image grasp center inferred from legal development RGB
+parent: visual_servo_v1
+output: float32[1,D_active] absolute joints; explicit constrained reference and servo optimization; final rejector retained
+hypothesis: online image Jacobian can correct the visible lateral and vertical grasp misalignment before closing on a small pale sphere
+intervention: current-observation self-calibration and arm visual servo, independent of wrist-relief candidate
+consumed_cameras: ACT overhead and both wrists plus right-wrist pale-target tracker; stereo unused
+limitations: circle detector may confuse objects or lose occluded targets; no force or true-depth inputs; calibration uncertainty approximate

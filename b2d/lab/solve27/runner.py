@@ -54,7 +54,7 @@ def _execute(study='first27',task='27',policy='hold',split='preflight',start=100
     if missing:raise LabError(f'Missing selected assets: {missing[:3]}','assets_missing',True)
     snap=snapshot(candidate);snapmeta=verify_snapshot(snap)
     key=time.strftime('%Y%m%d_%H%M%S')+'_'+uuid.uuid4().hex[:8];run=LAB/'runs'/key
-    reserve(study,task,split,list(range(start,start+episodes)),condition,digest([snap.name,policy,sha(checkpoint) if checkpoint else None,train,sha(stress) if stress else None]),key,parent)
+    reserve(study,task,split,list(range(start,start+episodes)),condition,digest([snap.name,policy,sha(checkpoint) if checkpoint else None,train,sha(stress) if stress else None,{'horizon':steps or 1190,'channel':channel,'recording':video}]),key,parent)
     run.mkdir(parents=True);(run/'audit').mkdir();(run/'train').mkdir();(run/'agent').mkdir()
     with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
     plan=run_plan(task,policy,start,episodes,steps,root=root,run=run,port=port,candidate=candidate,snapshot_dir=snap,train=train,checkpoint=checkpoint,split=split,video=video,stress=stress,channel=channel,anchor_dir=anchor_dir)

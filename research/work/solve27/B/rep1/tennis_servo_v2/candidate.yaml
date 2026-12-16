@@ -1,0 +1,11 @@
+entry: policy.py
+input_fields: [q, rgb, instruction]
+dependencies: [torch==2.7.0+cu128, numpy==1.26.4, scipy==1.15.3, opencv-python==4.11.0.86, pyyaml]
+weights_id: official_27_ACT_policy_best
+training_source: official pretrained only; no additional training
+parent: tennis_servo_v1
+prior: nominal URDF and wrist calibration; green tennis appearance from legal development RGB
+output: float32[1,D_active] absolute joints; bounded optimization and final rejector; initial legal hold
+intervention: three consecutive qualified observations; decay offset when current gate clears; near green sphere plus left closing intent activates nominal camera/FK aperture servo with integrated horizontal correction
+consumed_cameras: ACT overhead and wrists; left wrist color/geometry tracker; stereo unused
+limitations: approximate hand-depth; color ambiguity; bounded local correction without collision planner; not confirmed contact

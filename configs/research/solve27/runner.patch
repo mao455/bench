@@ -28,6 +28,9 @@
 -        limit={'p0':3,'probe':6,'paired':12}[split]
 -        if used+episodes>limit:raise LabError('Pilot split budget exceeded','budget_exhausted')
 +    budget_check(study,split,episodes,steps)
+@@ -58 +57 @@
+-    reserve(study,task,split,list(range(start,start+episodes)),condition,digest([snap.name,policy,sha(checkpoint) if checkpoint else None,train,sha(stress) if stress else None]),key,parent)
++    reserve(study,task,split,list(range(start,start+episodes)),condition,digest([snap.name,policy,sha(checkpoint) if checkpoint else None,train,sha(stress) if stress else None,{'horizon':steps or 1190,'channel':channel,'recording':video}]),key,parent)
 @@ -66 +65 @@
 -    manifest={'id':key,'study':study,'task':str(task),'condition':condition,'split':split,'parent':parent,'candidate':str(candidate) if candidate else policy,'snapshot':str(snap),'framework':framework,'source_hash':snap.name,'protocol_sha256':sha(PROTOCOL),'created':time.time(),'plan':plan,'train':train,'checkpoint':str(checkpoint) if checkpoint else None,'stress':read(stress) if stress else None,'retention':'evidence','isolated_process':True,'security_sandbox':False,'allocated_steps':episodes*plan['policy_steps'],'allocated_episodes':episodes}
 +    manifest={'id':key,'study':study,'task':str(task),'condition':condition,'split':split,'parent':parent,'candidate':str(candidate) if candidate else policy,'snapshot':str(snap),'framework':framework,'solve27_tools':tools_version,'source_hash':snap.name,'protocol_sha256':sha(PROTOCOL),'created':time.time(),'plan':plan,'train':train,'checkpoint':str(checkpoint) if checkpoint else None,'stress':read(stress) if stress else None,'retention':'evidence','isolated_process':True,'security_sandbox':False,'allocated_steps':episodes*plan['policy_steps'],'allocated_episodes':episodes}

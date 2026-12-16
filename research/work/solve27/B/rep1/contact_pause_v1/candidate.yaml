@@ -1,0 +1,11 @@
+entry: policy.py
+input_fields: [q, rgb, instruction]
+dependencies: [torch==2.7.0+cu128, numpy==1.26.4, scipy==1.15.3, opencv-python==4.11.0.86]
+weights_id: official_27_ACT_policy_best
+training_source: official pretrained only; no additional training
+parent: native_ACT_P0
+prior: legal development wrist RGB and measured joint tracking; nominal robot URDF
+output: float32[1,D_active] absolute joints; explicit bounded least-squares reference; first legal hold and final rejector
+intervention: observation-dependent arm pause until opposing fingers engage; no scene coordinates or stored trajectories
+consumed_cameras: ACT overhead and both wrists; orange detector right wrist; stereo unused
+limitations: tracking asymmetry is only a contact proxy; pause may impede useful lift; 24 decision timeout

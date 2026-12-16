@@ -4,7 +4,11 @@ from b2d.lab.core import *
 
 def full_native(row,plan):
     queries=row.get('policy_query_count')
-    return bool(plan['policy_steps']==1190 and not row.get('error') and queries and (queries==1190 or row.get('success')) and row.get('steps')==3*queries)
+    if not queries or not isinstance(row.get('steps'),int):return False
+    steps=row['steps'];native_success=bool(row.get('success'))
+    # Native early stop may occur after physics step1 or2 of the last K=1 action.
+    execution_complete=(3*(queries-1)<steps<=3*queries) if native_success else (steps==3*queries)
+    return bool(plan['policy_steps']==1190 and not row.get('error') and 0<queries<=1190 and (queries==1190 or native_success) and execution_complete)
 
 def retained_prefix(events):
     last=-1;count=0

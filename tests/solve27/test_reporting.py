@@ -21,3 +21,22 @@ class NativeFatal(unittest.TestCase):
  def test_endpoint_tables_separate(self):
   a=prediction_tables([{'candidate':'v','endpoint':'entry','prediction':'pass','outcome':'fail'},{'candidate':'v','endpoint':'error_reduction','prediction':'pass','outcome':'pass'}])
   self.assertEqual(len(a),2)
+
+class EarlyPhysicsStop(unittest.TestCase):
+ def test_stable_success_mid_last_action(self):
+  self.assertTrue(full_native({'policy_query_count':796,'steps':2386,'success':True},{'policy_steps':1190}))
+ def test_missing_entire_last_action_is_invalid(self):
+  self.assertFalse(full_native({'policy_query_count':796,'steps':2385,'success':True},{'policy_steps':1190}))
+ def test_short_failure_is_invalid(self):
+  self.assertFalse(full_native({'policy_query_count':796,'steps':2386,'success':False},{'policy_steps':1190}))
+
+class PairedEvidence(unittest.TestCase):
+ def test_mid_action_early_success_pair_is_full(self):
+  from b2d.lab.solve27.comparison import pair_records,summarize
+  def record(policy,success,queries,steps):
+   e={'episode':1307,'layout_fingerprint':'same','source_metrics':{'success':success,'policy_query_count':queries,'steps':steps},'policy_queries':queries,'physics_steps':steps,'native_success':success,'strict_status':'pass' if success else 'fail'}
+   m={'split':'probe','plan':{'policy_steps':1190,'channel':'full'},'source_hash':policy}
+   return {'run':policy,'policy':policy,'manifest':m,'episode':e}
+  pairs=pair_records([record('feasible_act_v2',False,1190,3570),record('rgb_enclosure_v2',True,796,2386)],'feasible_act_v2')
+  self.assertEqual(len(pairs),1);self.assertTrue(pairs[0]['full_task_comparison'])
+  self.assertEqual(summarize(pairs)['rgb_enclosure_v2']['native_full_table']['new_only'],1)

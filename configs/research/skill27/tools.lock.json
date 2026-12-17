@@ -1,6 +1,6 @@
 {
-  "version": "skill27-v0.15",
-  "parent": "a7f44268c3622f1fdbb553c82b632c13bdfc801ec75ffc312cde5850e9a09970",
+  "version": "skill27-v0.17",
+  "parent": "4e7317c4aaf2241eda04d94b8767c55aa43302c8c6d239fa29bca5d438c2f160",
   "files": {
     "b2d/lab/skill27/q1.py": "b4a3a4a42ba1a1a499f6410aa327c6ea4109190685b95db7eff2abbaba20fd94",
     "b2d/lab/skill27/__main__.py": "557a49eb47ff568317d1adb07ca51883a991f960f1b58122ce7e0d473286bd25",
@@ -21,9 +21,11 @@
     "tests/research/skill27/test_audit_scope.py": "68011bb718b83c00d7bceb19e985802834ca824b1f3693491685f2bae9003669",
     "tests/research/skill27/test_stereo_identity.py": "1891df6e2648f1415907b803e7431a94c9f3fca935a257b5a6d681dfbb11f59f",
     "tests/research/skill27/test_contract.py": "2bfd5e8fafcc68134787260130d77533af38c35c3682f13e2d79cca39491b163",
+    "tests/research/skill27/test_wrist_boundary.py": "61e4fd5ca69ef2474cf85642c25fea011658e8b17c7a24fda97428c454acbadb",
     "tests/research/skill27/test_independent_policy.py": "189319f6f5309f9cf65cbaec19ae9fa77e5c565435f22b698ee904b3f4bc7339",
     "tests/research/skill27/test_assessment.py": "1884b710efbee0ac28ad8e5a6569859dacfc42544b614e669fb972ebc667f8b4",
     "docs/research/skill27/PLAYBOOK.md": "2ed587b0144580ad9fcc3739321410232bf038a8d3aa5f4b4e21913568953578",
-    "docs/research/skill27/START_HERE.md": "bd41d9be202150df5f32f1f8e10a95b1ab5d5cef8a29f45c3926651b7c9e05da"
+    "docs/research/skill27/START_HERE.md": "bd41d9be202150df5f32f1f8e10a95b1ab5d5cef8a29f45c3926651b7c9e05da",
+    "docs/research/skill27/CONTROLLERS.md": "4496c985184429df3819d2b72a636a5e61e4c538a31b05cf3337015e4e3acfd5"
   }
 }

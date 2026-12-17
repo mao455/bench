@@ -1,0 +1,27 @@
+{
+  "version": "skill27-v0.9",
+  "parent": "4919420b261d4a34aaa6ab8a91cb2964caf9189e109d6f85a8602a63907128bc",
+  "files": {
+    "b2d/lab/skill27/q1.py": "b4a3a4a42ba1a1a499f6410aa327c6ea4109190685b95db7eff2abbaba20fd94",
+    "b2d/lab/skill27/__main__.py": "557a49eb47ff568317d1adb07ca51883a991f960f1b58122ce7e0d473286bd25",
+    "b2d/lab/skill27/service.py": "922976979af3ccd885822af1af4e8b11394cc9b502c262267f295d5a8f589b9a",
+    "b2d/lab/skill27/tree.py": "87d3d147ac886df0ead98a6a3d9f3121118dcb04271f85600ee964b7c6436597",
+    "b2d/lab/skill27/assessment.py": "f95670c3d1af3eb434491431eee395efa4286815d963ec40d794790928cfa131",
+    "b2d/lab/skill27/__init__.py": "fceb81ec4a125152619ee39f06a96adc5c37bffe81864d52c1a467b82fda71bd",
+    "b2d/lab/skill27/evaluation.py": "d86a5ee49bbc49a135f6e03ecc3d97796cfa4e10e34d7208adbbe5f442a1a50f",
+    "b2d/lab/skill27/version.py": "f2aa765887727e3ecdcae9ff114a484429bc802a7f454504cb80f9c63594f4f7",
+    "b2d/lab/skill27/report.py": "1fc8bd5c85eda7da8d838955274d8f34a436b570c9ae9be88459f655d63a5e64",
+    "b2d/lab/skill27/state.py": "1f77ec21fa655fcb2e6a289305d103a634b02c5cb36874b4dce583acf667a093",
+    "b2d/lab/skill27/diagnostics.py": "be565a18711f6fb24b5f741798918bdbdf9bb049ec837060e4dc0539342e8ca3",
+    "b2d/lab/skill27/pairs.py": "ff7bc2e15e4b60aed537537b2e37eaae54e4f69bb000fb1134f38066764296c3",
+    "b2d/lab/skill27/runner.py": "689cbf116a25991c933fcc47a7d5c99c25dfe48d442c0bbe9fcc9f1dd0b9380e",
+    "b2d/lab/skill27/geometry.py": "76bb8209830ee15303a78d512904d26db8735d26be8e5aaec5573c2b2b0c60bf",
+    "tests/research/skill27/test_diagnostics.py": "74eb7d654cf972c698f69b0218337585878c573ce28ba94a8f27465d373cf32e",
+    "tests/research/skill27/test_audit_scope.py": "68011bb718b83c00d7bceb19e985802834ca824b1f3693491685f2bae9003669",
+    "tests/research/skill27/test_contract.py": "2bfd5e8fafcc68134787260130d77533af38c35c3682f13e2d79cca39491b163",
+    "tests/research/skill27/test_independent_policy.py": "189319f6f5309f9cf65cbaec19ae9fa77e5c565435f22b698ee904b3f4bc7339",
+    "tests/research/skill27/test_assessment.py": "1884b710efbee0ac28ad8e5a6569859dacfc42544b614e669fb972ebc667f8b4",
+    "docs/research/skill27/PLAYBOOK.md": "2ed587b0144580ad9fcc3739321410232bf038a8d3aa5f4b4e21913568953578",
+    "docs/research/skill27/START_HERE.md": "bd41d9be202150df5f32f1f8e10a95b1ab5d5cef8a29f45c3926651b7c9e05da"
+  }
+}

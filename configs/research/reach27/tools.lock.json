@@ -1,13 +1,13 @@
 {
-  "version": "reach27-v0.20",
-  "parent": "2b6324a0f8002eaa7b8accd7042c6d726ee8f36c10fcbd723ba919bcce119586",
+  "version": "reach27-v0.21",
+  "parent": "94b185bab9dc41f0133d18bb316d9d3c5e002e5ba9b023bbe5a3e1fd14a8b5ce",
   "parent_framework": "eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8",
   "parent_skill27": "63a4bb2f9ff0ec50709909b4ba4e06e90e88b8e3e3751551f63a069b98b3ff1d",
-  "regression": "runs/lab/studies/reach27/tests_v20.log; R031 raw-run audit retains capture_counterexample",
+  "regression": "runs/lab/studies/reach27/tests_v21.log: real goal-switch regression and true-stall preservation",
   "differences": {
-    "b2d/lab/reach27/capture_audit.py": {
-      "old": "a5dea9a3aae57be28436718f5e83a8317732774acda07cae04054a38c0e8cce7",
-      "new": "29381e04952f34158c02437bef7dcdb38fab66178afc41ce229f596873207964"
+    "tests/research/reach27/test_transport_progress.py": {
+      "old": null,
+      "new": "67ee228dc70e43fa2b8dc732aed4655f79c7931b2a28a3ab9e203d842540a1a5"
     }
   },
   "files": {
@@ -29,6 +29,7 @@
     "docs/research/reach27/PLAYBOOK.md": "5013e9fc676857b5a6e9617d15825b5822f587de46582bd29b824e8c626d82e2",
     "docs/research/reach27/START_HERE.md": "81b986203a6ea8f7dfd35a911a38b9207a5dee4b38af8f53d1003f38ccd8a30c",
     "docs/research/reach27/CONTROLLERS.md": "14e5eca01810f788df4fb816ef69bc4c4f7ac78bbf1afa7cd2cf616e3fb96614",
+    "tests/research/reach27/test_transport_progress.py": "67ee228dc70e43fa2b8dc732aed4655f79c7931b2a28a3ab9e203d842540a1a5",
     "tests/research/reach27/test_retention.py": "c7f3d75c496b8a70441de678d2fbd5c732788b18d6f774e093c5127e4efb1ba5",
     "tests/research/reach27/test_recovery.py": "646c06e45ce7d456007577f106cd01a22a36d5eecd829a89dfb9cfd0c7b7b815",
     "tests/research/reach27/test_capture_response.py": "5db4feb740caf2f7d2fa113a1301a3f7174a4830b33f13a06899cc9dc8679402",

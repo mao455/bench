@@ -1,0 +1,6 @@
+entry: policy.py
+input_fields: [q, rgb, instruction]
+parent: associated_A; identical actions, additional prebranch feature logging
+weights_id: official_27_ACT_policy_best
+training_source: official pretrained; zero new training
+output: absolute named bounded complete targets K1

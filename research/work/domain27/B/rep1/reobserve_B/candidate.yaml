@@ -1,0 +1,8 @@
+entry: policy.py
+input_fields: [q, rgb, instruction]
+parent: task-level reobservation and reapproach; no enclosure/contact sufficiency premise
+weights_id: official_27_ACT_policy_best
+training_source: official pretrained ACT; zero new training
+prior: URDF and nominal wrist calibration; RGB multiview identity and current-episode movement
+output: full absolute named bounded targets K1; owned right-arm retreat and hand reopening; measured event exit
+intervention: when a previously table-supported target becomes unobservable during close approach, retreat/open to reacquire before native reapproach

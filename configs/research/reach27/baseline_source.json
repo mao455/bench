@@ -1,0 +1,21 @@
+{
+  "source": "research/work/skill27/B/rep1/lower_support_v41",
+  "target": "research/work/reach27/B/rep1/baseline_v41",
+  "parent_head": "6ec8dbc46801881daa416aa8353cfbbbf02222f5",
+  "candidate_hash": "66163817816e8a64a502e0290cf57a53651348f5d4ed21249035180890fdc24e",
+  "files": {
+    "line_box.py": "1b8b86c7a22e5f5247e95454260fa96b8b952f7d3bc56a62d8c9f6cc39bbd104",
+    "PROVENANCE.md": "5b66871f1f808ca1ee08ac5f57c1eb63f62c2ebb309e870adc3d9def4f6fae55",
+    "collision_geometry.py": "72d4accd4778d8b57104a04b9840ec88d15815465d31dad708846fd20d348d42",
+    "box_tracker.py": "e636619618a0450e35994490d4e336865dc15a66b810fe49948560a4ae702d01",
+    "calibration_source.json": "ab72ef10bfc2580a7aced7e18f73f7f4468c758bb884afd5379aadc8b82d2a99",
+    "prior.json": "764ac54b83b7ac7dabbe9f699d71ff71901ec7acd0cdde9cf685823271047cd9",
+    "policy.py": "2af249baac1aa2f5ca99835e83b95f6653802795243d320e0075c39e370fc2f7",
+    "candidate.yaml": "57f8e140d0cb58de475bb55d755cd5397780ff67fa674ae83b55eacd76b9482f",
+    "settings.json": "7ffc1671b7ad58b26687be1c0f28b4dfc6de70ea1a4bbfca7d1a8871880cbbf7",
+    "vision.py": "eeda9e2d3c9b74ded345ea127afbb0ec4c1457e98055aef399d0d96935c75398",
+    "stereo_surface.py": "974a9ec295008423275cf011d2b872ba25677c7442a58d62957d46f56b2d3f67",
+    "calibration.json": "9e01b4e34aa83fd2b82f67b95c59a5dbe44a8dd5c06e38dfc2169ead0bcbf26d",
+    "robot.py": "c61cf38acc15fbe35cca3458ceff2b95ddeb0f9d7b7fa265d30dbded2d50c7f3"
+  }
+}

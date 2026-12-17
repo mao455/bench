@@ -1,0 +1,8 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: route_v1 unchanged first400 decisions
+weights_id: original_official_ACT_f2b3cb2f27d6237d14fe8ea6779eb7982bb2903dc1d7cfaec0305faf9567f851
+training_source: none; frozen original pretrained inference, zero updates
+mechanism: first-ball independent RGB/FK route controller; measured-open and visual-retention handoff to original ACT weights from current state; joint-name remapping, bounded commands and nominal self-geometry guard
+output: named absolute float32 [1,D]
+P0: false

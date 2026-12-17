@@ -1,0 +1,9 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: golf_visual_v4; route_v1 first400 source unchanged
+weights_id: none
+training_source: none; legal historical q and command priors, zero updates
+mechanism: remove connected-color prerequisite through circular-boundary evidence; retain consistent legal pre-handoff identity and perform bounded empty-hand inspection if occluded; preserve admitted first400; direct handover from measured first-ball withdrawal to independent small-white-sphere visual route controller with historical nominal tip-cavity prior; measured trial lift before transport; release and withdrawal from current state
+prior: nominal robot and cameras; RGB stereo-derived support plane before closure, no actual depth; small-white-sphere size estimated from legal multi-view history; no current object truth or episode lookup
+output: named absolute float32 [1,D]; arm .04rad/decision, fingers .08rad/decision
+P0: false

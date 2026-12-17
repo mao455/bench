@@ -1,0 +1,9 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: measured_handoff_v22
+training_source: none; existing frozen ACT and geometric skills
+mechanism: after400ticks require nominal full-open capture corridor before interrupting ACT; preserve admitted first400 behavior
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: false
+first_prefix_parent: measured_handoff_v22

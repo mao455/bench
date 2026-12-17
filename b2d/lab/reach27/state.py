@@ -113,6 +113,13 @@ def next_action():
         r=reviews[-1];return dict(kind=r['next_kind'],reason=r['reason'],command=r['next_command'])
     return dict(kind='回溯',reason='旧轨迹发现候选自相交，先复核原帧与完整路径',command='.envs/policy/bin/python -m b2d.lab.reach27.geometry legacy')
 
+def describe_admission(admission,episodes):
+    if not admission:return '尚无首球准入'
+    record=admission.get('record',{});basis=[e for e in episodes if e['card_id']==record.get('basis')];name=Path(record.get('candidate','unknown')).name
+    original=[f"{sum(e['Q1']=='pass' for e in basis)}/{len(basis)}"]+[f"{b['Q1']}/{b['n']}" for b in admission.get('batches',[])]
+    joint=[f"{sum(bool(e['Q1_and_M']) for e in basis)}/{len(basis)}"]+[f"{b['Q1_and_M']}/{b['n']}" for b in admission.get('batches',[])]
+    return f"已准入{name}：原Q1="+'、'.join(original)+'；Q1且M='+'、'.join(joint)+'；新前缀候选须单独准入'
+
 def status():
     b=budget();return dict(goal='首球已准入，同局推进后续三球' if (SP/'first_ball_admission.json').exists() else '首球Q1且M，再同局后续任务',budget=b,next=next_action(),cards=len(lines(SP/'experiments.jsonl')),results=len(lines(SP/'results.jsonl')))
 
@@ -121,11 +128,7 @@ def render():
     import shutil
     episodes=lines(SP/'episodes.jsonl');full=[e for e in episodes if e['steps']==1190];best_stages=max((e.get('ordered_stages',0) for e in full),default=0)
     pending=unfinished();pids=[pid for card in pending for pid in live_pids(LAB/'runs'/card['run_id'])]
-    admission_summary='尚无首球准入'
-    if (SP/'first_ball_admission.json').exists():
-        admission=read(SP/'first_ball_admission.json');record=admission.get('record',{});basis=[e for e in episodes if e['card_id']==record.get('basis')];name=Path(record.get('candidate','unknown')).name
-        fractions=[f"{sum(bool(e['Q1_and_M']) for e in basis)}/{len(basis)}"]+[f"{b['Q1_and_M']}/{b['n']}" for b in admission.get('batches',[])]
-        admission_summary=f"已准入{name}：Q1且M"+'、'.join(fractions)+'；新前缀候选须单独准入'
+    admission_summary=describe_admission(read(SP/'first_ball_admission.json') if (SP/'first_ball_admission.json').exists() else None,episodes)
     text='\n'.join([
       '01 目标 第一球可靠脱手留箱、几何复核，随后同局四球',
       f"02 版本 {c.get('candidate','尚未执行')}；原Q1与工程M分开",

@@ -20,13 +20,23 @@ def retained_ordered_count(events):
         count+=1
     return count
 
-def choose_action(history):
+def choose_action(history,horizon=1190):
     if any(x.get('intersection_episodes',0)>0 for x in history[-1:]):return '回溯','硬约束反例：回到抓姿/路径选择，保留原Q1'
     if len(history)>=2 and all(x.get('closed_episodes')==0 and x.get('visible_decisions',0)>0 for x in history[-2:]):return '回溯','连续两批未闭合，返回可改变接近/交接的父决策'
     if history and history[-1].get('max_ordered_stages',0)>1:return '继续','后续阶段已有独立稳定进入，继续检查整局和几何'
-    if history and history[-1].get('later_policy_decisions',0)>0 and history[-1].get('max_ordered_stages',0)<=1:return '回溯','后续控制已执行但没有第二球交付；检查接管和释放的上游选择'
+    if horizon==1190 and history and history[-1].get('later_policy_decisions',0)>0 and history[-1].get('max_ordered_stages',0)<=1:return '回溯','后续控制已执行但没有第二球交付；检查接管和释放的上游选择'
     if history and history[-1].get('Q1_and_M_count',0)>0:return '继续','有实测交付，需检验保留能力与新布局'
     return '换法','未建立下游收益，按首故障选择上游干预'
+
+def next_decision(card,history,judgment):
+    metrics=history[-1] if history else {}
+    if card.get('category')=='five_new_basis':
+        qualified=metrics.get('episodes')==5 and metrics.get('Q1_count',0)>=4 and metrics.get('Q1_and_M_count',0)>=4
+        if qualified:return '考核','同版连续五新布局同时满足原Q1与工程门槛，锁定二十新布局',f".envs/policy/bin/python -m b2d.lab.reach27.assessment begin {card['id']}"
+        return '回溯','连续五新布局尚未同时满足原Q1与工程门槛，按实测首故障回开发',card['on_refute']
+    kind,reason=choose_action(history,horizon=card.get('steps',1190))
+    command=card['on_refute'] if judgment['verdict']=='refuted' or kind=='回溯' else card.get('on_support',card['on_refute'])
+    return kind,reason,command
 
 def predicate(spec,metrics):
     if metrics.get('native_evidence_missing_count',0) and spec['metric'] in ('max_retained_ordered_stages','max_ordered_stages','full_native_count','full_strict_count'):return dict(verdict='unknown',metric=spec['metric'],reason='Native trajectory or terminal result missing; cannot infer measured failure from absent evidence')
@@ -94,9 +104,8 @@ def _harvest(cid):
         row=dict(retained_ordered_stages=retained_ordered_count(native.get('strict_audit',{}).get('events',[])),ordered_stages=ordered,later_policy_decisions=sum(e['mode']=='act_downstream' or e['mode'].startswith('second_') for e in dec),first_prefix_M=first_M,M_scope='first400 measured window; full self geometry reported separately and final all-ball withdrawal unknown',card_id=cid,run=run.name,episode=ep,split=c['split'],category=c['category'],version=Path(c['candidate']).name if c['candidate'] else 'P0',candidate_hash=c['candidate_hash'],steps=c['steps'],G360=p.get('G360'),Q1=p.get('Q1','unknown'),Q1_reason=p.get('reason',summary.get('error','missing')),M=g.get('M','unknown') if c['steps']==400 else first_M,M_full=full_M if c['steps']==1190 else 'not_evaluated',Q1_and_M=p.get('Q1')=='pass' and (g.get('M')=='pass' if c['steps']==400 else first_M=='pass'),first_fault=first_fault,geometry=g.get('geometry'),anomaly_ticks=g.get('anomaly_ticks'),phases=dict(phases),closed=bool(phases.get('close')),released=release is not None,release_tick=release,visible_decisions=sum(bool(e['visible']) for e in dec),changed_decisions=sum(e.get('actual_delta_rad',0)>1e-5 for e in dec),minimum_transport_error_mm=min(transport)*1000 if transport else None,full_native=native.get('native_success') if c['steps']==1190 else 'not_evaluated',full_strict=native.get('strict_success') if c['steps']==1190 else 'not_evaluated',geometry_evidence=str(gp.relative_to(PROJECT)))
         out.append(row)
     metrics=dict(episodes=len(out),native_evidence_missing_count=sum(r['full_native'] is None for r in out),max_retained_ordered_stages=max((r['retained_ordered_stages'] for r in out),default=0),max_ordered_stages=max((r['ordered_stages'] for r in out),default=0),full_native_count=sum(r['full_native'] is True for r in out),full_strict_count=sum(r['full_strict'] is True for r in out),later_policy_decisions=sum(r['later_policy_decisions'] for r in out),geometry_unknown_count=sum(r['geometry'] in (None,'unknown') for r in out),Q1_count=sum(r['Q1']=='pass' for r in out),M_count=sum(r['M']=='pass' for r in out),Q1_and_M_count=sum(r['Q1_and_M'] for r in out),intersection_episodes=sum(r['geometry']=='intersection' for r in out),closed_episodes=sum(r['closed'] for r in out),released_episodes=sum(r['released'] for r in out),visible_decisions=sum(r['visible_decisions'] for r in out))
-    judgment=predicate(c['prediction'],metrics);kind,reason=choose_action([x.get('metrics',{}) for x in lines(SP/'reviews.jsonl')]+[metrics])
-    nxt=c['on_refute'] if judgment['verdict']=='refuted' or kind=='回溯' else c.get('on_support',c['on_refute'])
-    review=dict(card_id=cid,node=c['node'],freedom=c['freedom'],prediction=c['prediction'],judgment=judgment,metrics=metrics,first_fault=Counter(r['first_fault'] for r in out).most_common(1)[0][0],next_kind=kind,reason=reason,next_command=nxt,parent_decision=c['parent_decision'],proxy_only=(metrics['closed_episodes']==0 and metrics['visible_decisions']>0) or (metrics['later_policy_decisions']>0 and metrics['max_ordered_stages']<=1),score=f"Q1={metrics['Q1_count']}/{len(out)}，M={metrics['M_count']}/{len(out)}，Q1且M={metrics['Q1_and_M_count']}/{len(out)}",time=time.time())
+    judgment=predicate(c['prediction'],metrics);kind,reason,nxt=next_decision(c,[x.get('metrics',{}) for x in lines(SP/'reviews.jsonl')]+[metrics],judgment)
+    review=dict(card_id=cid,node=c['node'],freedom=c['freedom'],prediction=c['prediction'],judgment=judgment,metrics=metrics,first_fault=Counter(r['first_fault'] for r in out).most_common(1)[0][0],next_kind=kind,reason=reason,next_command=nxt,parent_decision=c['parent_decision'],proxy_only=(metrics['closed_episodes']==0 and metrics['visible_decisions']>0) or (c['steps']==1190 and metrics['later_policy_decisions']>0 and metrics['max_ordered_stages']<=1),score=f"Q1={metrics['Q1_count']}/{len(out)}，M={metrics['M_count']}/{len(out)}，Q1且M={metrics['Q1_and_M_count']}/{len(out)}",time=time.time())
     result=dict(card_id=cid,run_id=run.name,candidate_hash=c['candidate_hash'],rows=out,metrics=metrics,judgment=judgment,wall_seconds=status.get('wall_seconds'),time=time.time())
     with mutex():
         if any(r['card_id']==cid for r in lines(SP/'results.jsonl')):return dict(already_harvested=run.name)

@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np,h5py
 from b2d.lab.core import *
 from .geometry import events
-from .state import SP,budget
+from .state import SP,budget,describe_admission
 
 def interval(k,n):
     if not n:return None
@@ -88,7 +88,7 @@ def build():
     reviews=lines(SP/'reviews.jsonl');corrections={r['card_id']:r for r in lines(SP/'review_corrections.jsonl')}
     reviews=[dict(r,judgment=corrections[r['card_id']]['corrected_judgment']) if r['card_id'] in corrections else r for r in reviews]
     write(SP/'report.json',dict(stats=stats,cohorts=cohorts,pairs=pairs,budget=budget(),prediction_coverage=len(reviews),prediction_supported=sum(r['judgment']['verdict']=='supported' for r in reviews),prediction_refuted=sum(r['judgment']['verdict']=='refuted' for r in reviews),prediction_unknown=sum(r['judgment']['verdict']=='unknown' for r in reviews)))
-    text=['# reach27 实测报告（进行中）','','已建立独立账本、原样v41基线、完整路径候选和独立名义网格审计；尚未完成四球目标。','旧25局Q1原值保留18/25；几何23/25检出、2/25未检出、0未知。18个成功全部检出，M无通过；用户原录像局号未知。','同一抓姿的不同关节路线已在新布局真实执行；首球准入5/5、8/10、8/10达成。ACT桥接曾在新1743实交付前三球，四球尚未完成。下表为全部尝试分母，开发/考核/复测分层见cohorts.csv，不能当未筛泛化率。','','|版本|尝试|布局|Q1|M|Q1且M|M未知|相交局|','|---|---:|---:|---:|---:|---:|---:|---:|']
+    text=['# reach27 实测报告（进行中）','','已建立独立账本、原样v41基线、完整路径候选和独立名义网格审计；尚未完成四球目标。','旧25局Q1原值保留18/25；几何23/25检出、2/25未检出、0未知。18个成功全部检出，M无通过；用户原录像局号未知。',describe_admission(read(SP/'first_ball_admission.json') if (SP/'first_ball_admission.json').exists() else None,rows)+'。首球成绩不代表四球。下表为全部尝试分母，开发/考核/复测分层见cohorts.csv，不能当未筛泛化率。','','|版本|尝试|布局|Q1|M|Q1且M|M未知|相交局|','|---|---:|---:|---:|---:|---:|---:|---:|']
     for s in stats:text.append('|'+ '|'.join(str(s[k]) for k in ('version','attempts','layouts','Q1','M','Q1_and_M','M_unknown','intersection'))+'|')
     text.extend(['','分类样本、逐局事件、区间与首故障见 [episodes.csv](episodes.csv)、[report.json](report.json)。配对见 [pairs.csv](pairs.csv)，不因q前缀一致声称图像历史完全一致。','原始录像索引：[video_index.json](video_index.json)。几何与独立边线复核：[geometry.csv](geometry.csv)、[independent_overlap_review.json](independent_overlap_review.json)。','预算：[authorization.json](authorization.json)。恢复：`source scripts/activate.sh; python -m b2d.lab.reach27 resume`。继续reach27；未满足停止条件。'])
     (SP/'FINAL_REPORT.md').write_text('\n'.join(text)+'\n');return stats

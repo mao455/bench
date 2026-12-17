@@ -1,0 +1,9 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: measured_handoff_v22
+training_source: none; frozen ACT and existing measured skills
+mechanism: search specific orange hue foreground families before broad yellow-orange mask and generic circular fallback
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: true
+requires_new_first_ball_admission: true

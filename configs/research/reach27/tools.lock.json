@@ -1,21 +1,13 @@
 {
-  "version": "reach27-v0.28",
-  "parent": "4eef443f15b60ca9a5ef1862cb8c3343b6f528d07f51abf1a8803cf931752c60",
+  "version": "reach27-v0.30",
+  "parent": "74848da8cd792c8b7521999c866fdfc78a54ad0848d7aa29beab9e0dde35d04a",
   "parent_framework": "eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8",
   "parent_skill27": "63a4bb2f9ff0ec50709909b4ba4e06e90e88b8e3e3751551f63a069b98b3ff1d",
-  "regression": "63 tests tests_v28.log; pre-handoff same-input314/314 then intentional changed first400; original route admission archived; dynamic admission display names the admitted version and actual gate counts",
+  "regression": "68 unittest regressions plus paired identical-input400tick comparisons R055/1764 andR059/1790, both ACT-loaded and0rad difference; adds reproducible prefix comparator",
   "differences": {
-    "b2d/lab/reach27/state.py": {
-      "old": "416e0d8bc09be07916bd733516661a990548cf83959583cae42ea9ead6b03346",
-      "new": "49f3106cf9558c1af928b8485b4696d426c4022aef0e2e5b93217fde2cfbf96d"
-    },
-    "tests/research/reach27/test_approach_feasibility.py": {
+    "b2d/lab/reach27/prefix_compare.py": {
       "old": null,
-      "new": "8c0038342ffead52f6bf134eed5b27a12f8977e8f249971a4c7ac1c215f98450"
-    },
-    "tests/research/reach27/test_measured_handoff.py": {
-      "old": null,
-      "new": "0953fa12aa4b50c094008531e3f61be5ec3b15f4f791a215e4ab689e4d9f57ac"
+      "new": "b9927a77eda7cfaa206f16a17d566d1c964ff67ed7a30e4f439ce92ea53a8aad"
     }
   },
   "files": {
@@ -26,9 +18,10 @@
     "b2d/lab/reach27/assessment.py": "b089c326960a080732a5e943118bedfe05c3faf344691cd3c513e7b9b8bd869c",
     "b2d/lab/reach27/__init__.py": "f992ef8bd940ebb77badf07d9f3390cf91cbd0907a4eb6b4db65b9006ddb72c4",
     "b2d/lab/reach27/offline.py": "f5b93a38285efb70b4113bee31b9e14649119bea21ddcd9f419ee338279905a7",
-    "b2d/lab/reach27/review.py": "71da8513f49101e63e6f657d4a7788843eb4c760313889d5f631a1b33c6595d7",
-    "b2d/lab/reach27/report.py": "7885cd0ae588a53bdd881581167aa250ea4decc2d7fd668838338f7a6af5e7b9",
-    "b2d/lab/reach27/state.py": "49f3106cf9558c1af928b8485b4696d426c4022aef0e2e5b93217fde2cfbf96d",
+    "b2d/lab/reach27/review.py": "cae086b332988bc55c96decfa2674f403c595e84658c533a768663bb76f107b2",
+    "b2d/lab/reach27/report.py": "39dd681db11ac152332b6a47aac732a67458b7f2eab799ec3ae2202a5c4d0880",
+    "b2d/lab/reach27/prefix_compare.py": "b9927a77eda7cfaa206f16a17d566d1c964ff67ed7a30e4f439ce92ea53a8aad",
+    "b2d/lab/reach27/state.py": "401fb119a1b57a0063cf2218a2e9a9edda885e19a2d26be72a6bb9d0c9bee938",
     "b2d/lab/reach27/prefix_check.py": "972150283d15bed113dddbb39abdba9596d6e0675ee0e4269bd624cc26824eab",
     "b2d/lab/reach27/runner.py": "35254116976b38b3fe6304c4cce35a1934494b7e2bcfc9f3b6c88532c1dd0315",
     "b2d/lab/reach27/geometry.py": "ac651efba5f1f25281b6e9621554e1dbf039b3d804bba6d2529a3c529bfd3b0f",
@@ -48,6 +41,7 @@
     "tests/research/reach27/test_approach_feasibility.py": "8c0038342ffead52f6bf134eed5b27a12f8977e8f249971a4c7ac1c215f98450",
     "tests/research/reach27/test_measured_handoff.py": "0953fa12aa4b50c094008531e3f61be5ec3b15f4f791a215e4ab689e4d9f57ac",
     "tests/research/reach27/test_box_belief.py": "9e198a2155ea0d49ef3fd8d43d465e3343ec108f6b9c90bc8c2a1da79df6039c",
+    "tests/research/reach27/test_admission_routing.py": "b99944bfd9dd742e33915df5dc7923ba1b3523825e7f8dfef7e0a235ce3986b2",
     "tests/research/reach27/test_action_projection.py": "a1ec185e803a90af8094d1be69ecc8555fe0c085e833f6aa2a217e106848ef20",
     "tests/research/reach27/test_evidence.py": "d00c563cdf27fd7ef777254fcfc62e621a356ff9ed1cd721365a9bed779ec1e6"
   }

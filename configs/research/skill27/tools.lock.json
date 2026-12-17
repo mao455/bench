@@ -1,11 +1,11 @@
 {
-  "version": "skill27-v0.13",
-  "parent": "73ad1e54293f9f458c28818cb645415762c6c905d1265ae8e33e59928780eba9",
+  "version": "skill27-v0.15",
+  "parent": "a7f44268c3622f1fdbb553c82b632c13bdfc801ec75ffc312cde5850e9a09970",
   "files": {
     "b2d/lab/skill27/q1.py": "b4a3a4a42ba1a1a499f6410aa327c6ea4109190685b95db7eff2abbaba20fd94",
     "b2d/lab/skill27/__main__.py": "557a49eb47ff568317d1adb07ca51883a991f960f1b58122ce7e0d473286bd25",
     "b2d/lab/skill27/service.py": "922976979af3ccd885822af1af4e8b11394cc9b502c262267f295d5a8f589b9a",
-    "b2d/lab/skill27/tree.py": "87d3d147ac886df0ead98a6a3d9f3121118dcb04271f85600ee964b7c6436597",
+    "b2d/lab/skill27/tree.py": "d1faf600593225dcaec938f14efce2782971433d42b431080519d7e372646277",
     "b2d/lab/skill27/assessment.py": "f95670c3d1af3eb434491431eee395efa4286815d963ec40d794790928cfa131",
     "b2d/lab/skill27/__init__.py": "fceb81ec4a125152619ee39f06a96adc5c37bffe81864d52c1a467b82fda71bd",
     "b2d/lab/skill27/evaluation.py": "d86a5ee49bbc49a135f6e03ecc3d97796cfa4e10e34d7208adbbe5f442a1a50f",

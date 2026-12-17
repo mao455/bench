@@ -13,6 +13,12 @@ def sphere_centers(pose,offset):
     pose=np.asarray(pose)
     return (pose[:,:3]+Rotation.from_quat(pose[:,3:]).apply(offset)-T)@R
 
+def capture_window(transitions,n):
+    close=next((e['tick'] for e in transitions if e.get('next_mode')=='close'),None)
+    if close is None:return None,None
+    end=next((e['tick'] for e in transitions if e.get('next_mode')=='retry_open' and e['tick']>close),n)
+    return close,min(end,n)
+
 def analyze(run):
     run=Path(run);m=read(run/'manifest.json');groups=split_events(events(run));out=[]
     cfg=yaml.safe_load((PROJECT/'data/Bench2Dex/scenes/27_ball_box_loading.yaml').read_text())
@@ -37,7 +43,7 @@ def analyze(run):
         raised=next((e['tick'] for e in tr if e['next_mode']=='raise'),None)
         r=dict(run=run.name,episode=ep,Q1=grades.get(ep,{}).get('Q1','unknown'),G360=grades.get(ep,{}).get('G360'),first_close_tick=close,first_descent_tick=descent,first_raise_tick=raised,first_retry_tick=retry if retry<len(q) else None,peak_lift_mm=float(lift.max()*1000),first_lift25_tick=next((i for i,x in enumerate(lift) if x>.025),None),first_shift10_tick=next((i for i,x in enumerate(shift) if x>.01),None),retries=sum(e['next_mode']=='retry_open' for e in tr),loss_events=sum(e['skill_event']=='observed_carry_loss' for e in ev),transitions=[dict(tick=e['tick'],seconds=e['tick']/20,old=e['mode'],new=e['next_mode']) for e in tr])
         if close is not None:
-            end=min(retry,len(q));r.update(close_visual_error_mm=((est[close]-C[close])*1000).tolist(),preclose_shift_mm=float(shift[close]*1000),closure_shift_mm=float(np.linalg.norm(C[min(close+24,end-1),:2]-C[close,:2])*1000),first_attempt_peak_lift_mm=float(lift[close:end].max()*1000))
+            _,end=capture_window(tr,len(q));r['preclosure_retries']=sum(e['next_mode']=='retry_open' and e['tick']<close for e in tr);r.update(close_visual_error_mm=((est[close]-C[close])*1000).tolist(),preclose_shift_mm=float(shift[close]*1000),closure_shift_mm=float(np.linalg.norm(C[min(close+24,end-1),:2]-C[close,:2])*1000),first_attempt_peak_lift_mm=float(lift[close:end].max()*1000))
         if descent is not None and close is not None and close>descent:
             r['descent_peak_palm_mm_per_tick']=float(np.linalg.norm(np.diff(P[descent:close+1],axis=0),axis=1).max()*1000)
         out.append(r)

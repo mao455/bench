@@ -1,6 +1,6 @@
 {
-  "version": "skill27-v0.11",
-  "parent": "0bb87e7cd796de6da2ebf1d44bb807f2f165f6ee10e72874182e23938a9f7d1d",
+  "version": "skill27-v0.12",
+  "parent": "09e50dffcfd00ef8d753c6e29444db7e060d841107d53016a9c2ae505660b033",
   "files": {
     "b2d/lab/skill27/q1.py": "b4a3a4a42ba1a1a499f6410aa327c6ea4109190685b95db7eff2abbaba20fd94",
     "b2d/lab/skill27/__main__.py": "557a49eb47ff568317d1adb07ca51883a991f960f1b58122ce7e0d473286bd25",
@@ -13,9 +13,10 @@
     "b2d/lab/skill27/report.py": "1fc8bd5c85eda7da8d838955274d8f34a436b570c9ae9be88459f655d63a5e64",
     "b2d/lab/skill27/state.py": "1f77ec21fa655fcb2e6a289305d103a634b02c5cb36874b4dce583acf667a093",
     "b2d/lab/skill27/diagnostics.py": "78d29dfb945dfb63c572ee4fcd430c537871ce0905e936b12964aac444d3309d",
-    "b2d/lab/skill27/pairs.py": "ff7bc2e15e4b60aed537537b2e37eaae54e4f69bb000fb1134f38066764296c3",
+    "b2d/lab/skill27/pairs.py": "7fe775ca20d91dacce0e0624113846f403e8b6c46986f9aa942b33e96bfbb78e",
     "b2d/lab/skill27/runner.py": "689cbf116a25991c933fcc47a7d5c99c25dfe48d442c0bbe9fcc9f1dd0b9380e",
     "b2d/lab/skill27/geometry.py": "76bb8209830ee15303a78d512904d26db8735d26be8e5aaec5573c2b2b0c60bf",
+    "tests/research/skill27/test_pairs_missing.py": "6fa8172482023ed7cf1711a7cc795ba3128526b599d159b0773bab28439d4d52",
     "tests/research/skill27/test_diagnostics.py": "a59c85a01d5f86e2065687d2292893ee1f21af65afb0163e5e03c38881126254",
     "tests/research/skill27/test_audit_scope.py": "68011bb718b83c00d7bceb19e985802834ca824b1f3693491685f2bae9003669",
     "tests/research/skill27/test_stereo_identity.py": "1891df6e2648f1415907b803e7431a94c9f3fca935a257b5a6d681dfbb11f59f",

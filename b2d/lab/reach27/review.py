@@ -1,5 +1,5 @@
 """Independent harvest: numerical solver flags never substitute for measured delivery."""
-import operator,subprocess,sys,time,csv,os,fcntl
+import operator,subprocess,sys,time,csv,os,fcntl,psutil
 from collections import Counter
 from b2d.lab.core import *
 from .state import SP,mutex,live_pids,render
@@ -29,6 +29,7 @@ def choose_action(history):
     return '换法','未建立下游收益，按首故障选择上游干预'
 
 def predicate(spec,metrics):
+    if metrics.get('native_evidence_missing_count',0) and spec['metric'] in ('max_retained_ordered_stages','max_ordered_stages','full_native_count','full_strict_count'):return dict(verdict='unknown',metric=spec['metric'],reason='Native trajectory or terminal result missing; cannot infer measured failure from absent evidence')
     if spec['metric']=='intersection_episodes' and metrics.get('geometry_unknown_count',0):return dict(verdict='unknown',metric=spec['metric'],reason='Some geometry windows are unverified')
     value=metrics.get(spec['metric'])
     if value is None:return dict(verdict='unknown',metric=spec['metric'],reason='所需原始量缺失')
@@ -92,7 +93,7 @@ def _harvest(cid):
         full_M='fail' if g.get('geometry')=='intersection' else 'unknown'
         row=dict(retained_ordered_stages=retained_ordered_count(native.get('strict_audit',{}).get('events',[])),ordered_stages=ordered,later_policy_decisions=sum(e['mode']=='act_downstream' or e['mode'].startswith('second_') for e in dec),first_prefix_M=first_M,M_scope='first400 measured window; full self geometry reported separately and final all-ball withdrawal unknown',card_id=cid,run=run.name,episode=ep,split=c['split'],category=c['category'],version=Path(c['candidate']).name if c['candidate'] else 'P0',candidate_hash=c['candidate_hash'],steps=c['steps'],G360=p.get('G360'),Q1=p.get('Q1','unknown'),Q1_reason=p.get('reason',summary.get('error','missing')),M=g.get('M','unknown') if c['steps']==400 else first_M,M_full=full_M if c['steps']==1190 else 'not_evaluated',Q1_and_M=p.get('Q1')=='pass' and (g.get('M')=='pass' if c['steps']==400 else first_M=='pass'),first_fault=first_fault,geometry=g.get('geometry'),anomaly_ticks=g.get('anomaly_ticks'),phases=dict(phases),closed=bool(phases.get('close')),released=release is not None,release_tick=release,visible_decisions=sum(bool(e['visible']) for e in dec),changed_decisions=sum(e.get('actual_delta_rad',0)>1e-5 for e in dec),minimum_transport_error_mm=min(transport)*1000 if transport else None,full_native=native.get('native_success') if c['steps']==1190 else 'not_evaluated',full_strict=native.get('strict_success') if c['steps']==1190 else 'not_evaluated',geometry_evidence=str(gp.relative_to(PROJECT)))
         out.append(row)
-    metrics=dict(episodes=len(out),max_retained_ordered_stages=max((r['retained_ordered_stages'] for r in out),default=0),max_ordered_stages=max((r['ordered_stages'] for r in out),default=0),full_native_count=sum(r['full_native'] is True for r in out),full_strict_count=sum(r['full_strict'] is True for r in out),later_policy_decisions=sum(r['later_policy_decisions'] for r in out),geometry_unknown_count=sum(r['geometry'] in (None,'unknown') for r in out),Q1_count=sum(r['Q1']=='pass' for r in out),M_count=sum(r['M']=='pass' for r in out),Q1_and_M_count=sum(r['Q1_and_M'] for r in out),intersection_episodes=sum(r['geometry']=='intersection' for r in out),closed_episodes=sum(r['closed'] for r in out),released_episodes=sum(r['released'] for r in out),visible_decisions=sum(r['visible_decisions'] for r in out))
+    metrics=dict(episodes=len(out),native_evidence_missing_count=sum(r['full_native'] is None for r in out),max_retained_ordered_stages=max((r['retained_ordered_stages'] for r in out),default=0),max_ordered_stages=max((r['ordered_stages'] for r in out),default=0),full_native_count=sum(r['full_native'] is True for r in out),full_strict_count=sum(r['full_strict'] is True for r in out),later_policy_decisions=sum(r['later_policy_decisions'] for r in out),geometry_unknown_count=sum(r['geometry'] in (None,'unknown') for r in out),Q1_count=sum(r['Q1']=='pass' for r in out),M_count=sum(r['M']=='pass' for r in out),Q1_and_M_count=sum(r['Q1_and_M'] for r in out),intersection_episodes=sum(r['geometry']=='intersection' for r in out),closed_episodes=sum(r['closed'] for r in out),released_episodes=sum(r['released'] for r in out),visible_decisions=sum(r['visible_decisions'] for r in out))
     judgment=predicate(c['prediction'],metrics);kind,reason=choose_action([x.get('metrics',{}) for x in lines(SP/'reviews.jsonl')]+[metrics])
     nxt=c['on_refute'] if judgment['verdict']=='refuted' or kind=='回溯' else c.get('on_support',c['on_refute'])
     review=dict(card_id=cid,node=c['node'],freedom=c['freedom'],prediction=c['prediction'],judgment=judgment,metrics=metrics,first_fault=Counter(r['first_fault'] for r in out).most_common(1)[0][0],next_kind=kind,reason=reason,next_command=nxt,parent_decision=c['parent_decision'],proxy_only=(metrics['closed_episodes']==0 and metrics['visible_decisions']>0) or (metrics['later_policy_decisions']>0 and metrics['max_ordered_stages']<=1),score=f"Q1={metrics['Q1_count']}/{len(out)}，M={metrics['M_count']}/{len(out)}，Q1且M={metrics['Q1_and_M_count']}/{len(out)}",time=time.time())
@@ -114,7 +115,7 @@ def harvest(cid):
         try:fcntl.flock(lease,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise LabError('Original harvest process still owns this run')
         if any(pid!=os.getpid() for pid in live_pids(run)):raise LabError('Run still active, cannot harvest')
-        status=read(run/'status.json');status.update(owner_pid=os.getpid(),stage='harvesting');write(run/'status.json',status)
+        status=read(run/'status.json');status.update(owner_pid=os.getpid(),owner_created_at=psutil.Process(os.getpid()).create_time(),stage='harvesting');write(run/'status.json',status)
         import threading
         from b2d.lab.storage import heartbeat
         stop=threading.Event()
@@ -124,4 +125,4 @@ def harvest(cid):
         try:return _harvest(cid)
         finally:
             stop.set();watcher.join(timeout=1)
-            status=read(run/'status.json');status.pop('owner_pid',None);status['stage']='harvest_finished' if status.get('harvested') else 'harvest_interrupted';status['total_wall_seconds']=time.time()-status.get('started',time.time());write(run/'status.json',status)
+            status=read(run/'status.json');status.pop('owner_pid',None);status.pop('owner_created_at',None);status['stage']='harvest_finished' if status.get('harvested') else 'harvest_interrupted';status['total_wall_seconds']=time.time()-status.get('started',time.time());write(run/'status.json',status)

@@ -1,5 +1,5 @@
 """New ledger/admission and recovery, reuse only the locked native command builder."""
-import socket,subprocess,os,time,fcntl
+import socket,subprocess,os,time,fcntl,psutil
 from b2d import launch
 from b2d.lab.core import *
 from b2d.lab.storage import heartbeat
@@ -38,7 +38,7 @@ def execute(cid):
         manifest=dict(id=c['run_id'],study='reach27',task='27',condition='B',split=c['split'],candidate=c['candidate'] or 'act',candidate_hash=c['candidate_hash'],snapshot=str(snap),source_hash=snap.name,framework=verify_framework(),reach27_tools=tv,protocol_sha256=sha(PROTOCOL),created=time.time(),plan=plan,train=None,checkpoint=None,stress=None,parent=c.get('parent'),retention='evidence',allocated_steps=c['allocated_steps'],allocated_episodes=c['allocated_episodes'],card_id=cid,isolated_process=True,security_sandbox=False)
         write(run/'manifest.json',manifest);write(run/'commands.json',plan);write(run/'agent/selection.json',c)
         metadata={k:manifest[k] for k in ('study','split','allocated_steps','allocated_episodes','condition')}
-        status=dict(state='starting',run_id=c['run_id'],owner_pid=os.getpid(),started=time.time());write(run/'status.json',status);register('run',c['run_id'],run,'starting',metadata)
+        status=dict(state='starting',run_id=c['run_id'],owner_pid=os.getpid(),owner_created_at=psutil.Process(os.getpid()).create_time(),started=time.time());write(run/'status.json',status);register('run',c['run_id'],run,'starting',metadata)
         env=os.environ.copy()
         for k in list(env):
             if k.startswith(('B2D_','DEX2BENCH_')):del env[k]

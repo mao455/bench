@@ -92,7 +92,8 @@ def live_pids(run):
         if not pid:continue
         try:
             proc=psutil.Process(pid)
-            if proc.create_time()>=s.get('started',0)-5 and proc.is_running() and proc.status()!=psutil.STATUS_ZOMBIE:out.append(pid)
+            expected=s.get(key.replace('_pid','_created_at'));created=proc.create_time();bound=abs(created-expected)<.001 if expected is not None else created>=s.get('started',0)-5
+            if bound and proc.is_running() and proc.status()!=psutil.STATUS_ZOMBIE:out.append(pid)
         except psutil.NoSuchProcess:pass
     return out
 

@@ -1,21 +1,25 @@
 {
-  "version": "reach27-v0.15",
-  "parent": "63341fd8d2ab77f56a8fb3d986f60e8801e594fdb3acea1fde6172424720e236",
+  "version": "reach27-v0.17",
+  "parent": "607404ceda47240e5642a178111763c156215e3dce0b7d1f8f6c8d48b9a37aa8",
   "parent_framework": "eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8",
   "parent_skill27": "63a4bb2f9ff0ec50709909b4ba4e06e90e88b8e3e3751551f63a069b98b3ff1d",
-  "regression": "tests_v15.log:17 tests; retention_metric_regression.json; original score definitions unchanged",
+  "regression": "tests_v17.log:19 tests; bind owner PID to exact process creation time so shell exec continuity does not masquerade as exited harvest; mismatched creation excluded",
   "differences": {
     "b2d/lab/reach27/review.py": {
-      "old": "ac3958ab659e7b7df81af449bac02ee93b89cbd679e0d60915d5254d9e08c36a",
-      "new": "04a1b5ba756d70fa5ba0aecda0aeea88e39f37d17351565b2f3b091292aea28e"
+      "old": "ae63bf29246f371db141580daaf9fa72d946144c8eda330758b38c7cfb82682e",
+      "new": "71da8513f49101e63e6f657d4a7788843eb4c760313889d5f631a1b33c6595d7"
     },
-    "b2d/lab/reach27/report.py": {
-      "old": "776f6601fc8e20cb924ffcb3648466d83d96c39be452990af0eabc2b3c221b3b",
-      "new": "c2c074ae9e3c6b686fb5d9f4a56e3bff8ee4e6ebfc180a7dfea7edbb186a3496"
+    "b2d/lab/reach27/state.py": {
+      "old": "5e1858281384a54c53ddc8627ec29cbc0753265819016bf3c7fef0958e3cebde",
+      "new": "416e0d8bc09be07916bd733516661a990548cf83959583cae42ea9ead6b03346"
+    },
+    "b2d/lab/reach27/runner.py": {
+      "old": "3b4548cd389fbc26a13df92c01db164a3a9e5132ad97fa951a6ef58b77f268d2",
+      "new": "35254116976b38b3fe6304c4cce35a1934494b7e2bcfc9f3b6c88532c1dd0315"
     },
     "tests/research/reach27/test_retention.py": {
-      "old": null,
-      "new": "2326556815667fbbba395715be3873e2a535be4a4cbdc36c5ce13830cf79e094"
+      "old": "bd0ae2e4b358a6d846a22c559ee10c9284e133a1b0fc8c15ae5457301d446e6c",
+      "new": "c7f3d75c496b8a70441de678d2fbd5c732788b18d6f774e093c5127e4efb1ba5"
     }
   },
   "files": {
@@ -25,17 +29,17 @@
     "b2d/lab/reach27/assessment.py": "b089c326960a080732a5e943118bedfe05c3faf344691cd3c513e7b9b8bd869c",
     "b2d/lab/reach27/__init__.py": "f992ef8bd940ebb77badf07d9f3390cf91cbd0907a4eb6b4db65b9006ddb72c4",
     "b2d/lab/reach27/offline.py": "f5b93a38285efb70b4113bee31b9e14649119bea21ddcd9f419ee338279905a7",
-    "b2d/lab/reach27/review.py": "04a1b5ba756d70fa5ba0aecda0aeea88e39f37d17351565b2f3b091292aea28e",
-    "b2d/lab/reach27/report.py": "c2c074ae9e3c6b686fb5d9f4a56e3bff8ee4e6ebfc180a7dfea7edbb186a3496",
-    "b2d/lab/reach27/state.py": "5e1858281384a54c53ddc8627ec29cbc0753265819016bf3c7fef0958e3cebde",
+    "b2d/lab/reach27/review.py": "71da8513f49101e63e6f657d4a7788843eb4c760313889d5f631a1b33c6595d7",
+    "b2d/lab/reach27/report.py": "7885cd0ae588a53bdd881581167aa250ea4decc2d7fd668838338f7a6af5e7b9",
+    "b2d/lab/reach27/state.py": "416e0d8bc09be07916bd733516661a990548cf83959583cae42ea9ead6b03346",
     "b2d/lab/reach27/prefix_check.py": "972150283d15bed113dddbb39abdba9596d6e0675ee0e4269bd624cc26824eab",
-    "b2d/lab/reach27/runner.py": "3b4548cd389fbc26a13df92c01db164a3a9e5132ad97fa951a6ef58b77f268d2",
+    "b2d/lab/reach27/runner.py": "35254116976b38b3fe6304c4cce35a1934494b7e2bcfc9f3b6c88532c1dd0315",
     "b2d/lab/reach27/geometry.py": "ac651efba5f1f25281b6e9621554e1dbf039b3d804bba6d2529a3c529bfd3b0f",
     "configs/research/reach27/M-v1.json": "f92067af0c3cbe2f2be904068d6fd95ab1358e68ca3e67841577d15606449ad1",
     "configs/research/reach27/baseline_source.json": "34c02c0edca2715b5d2777be5b87e87865bf55b2f4b310c2f691763bf4d2d5bc",
     "docs/research/reach27/PLAYBOOK.md": "5013e9fc676857b5a6e9617d15825b5822f587de46582bd29b824e8c626d82e2",
     "docs/research/reach27/START_HERE.md": "81b986203a6ea8f7dfd35a911a38b9207a5dee4b38af8f53d1003f38ccd8a30c",
-    "tests/research/reach27/test_retention.py": "2326556815667fbbba395715be3873e2a535be4a4cbdc36c5ce13830cf79e094",
+    "tests/research/reach27/test_retention.py": "c7f3d75c496b8a70441de678d2fbd5c732788b18d6f774e093c5127e4efb1ba5",
     "tests/research/reach27/test_recovery.py": "646c06e45ce7d456007577f106cd01a22a36d5eecd829a89dfb9cfd0c7b7b815",
     "tests/research/reach27/test_evidence.py": "d00c563cdf27fd7ef777254fcfc62e621a356ff9ed1cd721365a9bed779ec1e6"
   }

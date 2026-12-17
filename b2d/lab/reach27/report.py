@@ -55,6 +55,14 @@ def build():
         for a,b in zip(rs[::2],rs[1::2]):
             try:pairs.append(pair(a,b))
             except Exception as e:pairs.append(dict(episode=ep,error=repr(e)))
+    for row in rows:
+        card=read(SP/'cards'/f"{row['card_id']}.json")
+        other_id=card.get('comparison_partner_card')
+        if other_id:
+            partner=next((r for r in rows if r['card_id']==other_id and r['episode']==row['episode']),None)
+            if partner:
+                try:pairs.append(dict(pair(partner,row),replacement_for_infrastructure_only=card.get('comparison_replaces'),retry_charged=True))
+                except Exception as e:pairs.append(dict(episode=row['episode'],error=repr(e)))
     csv_write(SP/'pairs.csv',pairs);write(SP/'pairs.json',pairs)
     geom=[];videos=[]
     for p in (SP/'geometry').glob('*.json'):
@@ -77,7 +85,9 @@ def build():
         rs=[r for r in rows if r['version']==version and r['category']==category];n=len(rs)
         cohorts.append(dict(version=version,category=category,attempts=n,layouts=len({r['episode'] for r in rs}),Q1=sum(r['Q1']=='pass' for r in rs),Q1_and_M=sum(r['Q1_and_M'] for r in rs),M_unknown=sum(r['M']=='unknown' for r in rs),full_native=sum(r['full_native'] is True for r in rs),full_strict=sum(r['full_strict'] is True for r in rs),max_ordered_stages=max((r.get('ordered_stages',0) for r in rs),default=0),Q1_Wilson=interval(sum(r['Q1']=='pass' for r in rs),n)))
     csv_write(SP/'cohorts.csv',cohorts)
-    reviews=lines(SP/'reviews.jsonl');write(SP/'report.json',dict(stats=stats,cohorts=cohorts,pairs=pairs,budget=budget(),prediction_coverage=len(reviews),prediction_supported=sum(r['judgment']['verdict']=='supported' for r in reviews),prediction_refuted=sum(r['judgment']['verdict']=='refuted' for r in reviews)))
+    reviews=lines(SP/'reviews.jsonl');corrections={r['card_id']:r for r in lines(SP/'review_corrections.jsonl')}
+    reviews=[dict(r,judgment=corrections[r['card_id']]['corrected_judgment']) if r['card_id'] in corrections else r for r in reviews]
+    write(SP/'report.json',dict(stats=stats,cohorts=cohorts,pairs=pairs,budget=budget(),prediction_coverage=len(reviews),prediction_supported=sum(r['judgment']['verdict']=='supported' for r in reviews),prediction_refuted=sum(r['judgment']['verdict']=='refuted' for r in reviews),prediction_unknown=sum(r['judgment']['verdict']=='unknown' for r in reviews)))
     text=['# reach27 实测报告（进行中）','','已建立独立账本、原样v41基线、完整路径候选和独立名义网格审计；尚未完成四球目标。','旧25局Q1原值保留18/25；几何23/25检出、2/25未检出、0未知。18个成功全部检出，M无通过；用户原录像局号未知。','同一抓姿的不同关节路线已在新布局真实执行；首球准入5/5、8/10、8/10达成。ACT桥接曾在新1743实交付前三球，四球尚未完成。下表为全部尝试分母，开发/考核/复测分层见cohorts.csv，不能当未筛泛化率。','','|版本|尝试|布局|Q1|M|Q1且M|M未知|相交局|','|---|---:|---:|---:|---:|---:|---:|---:|']
     for s in stats:text.append('|'+ '|'.join(str(s[k]) for k in ('version','attempts','layouts','Q1','M','Q1_and_M','M_unknown','intersection'))+'|')
     text.extend(['','分类样本、逐局事件、区间与首故障见 [episodes.csv](episodes.csv)、[report.json](report.json)。配对见 [pairs.csv](pairs.csv)，不因q前缀一致声称图像历史完全一致。','原始录像索引：[video_index.json](video_index.json)。几何与独立边线复核：[geometry.csv](geometry.csv)、[independent_overlap_review.json](independent_overlap_review.json)。','预算：[authorization.json](authorization.json)。恢复：`source scripts/activate.sh; python -m b2d.lab.reach27 resume`。继续reach27；未满足停止条件。'])

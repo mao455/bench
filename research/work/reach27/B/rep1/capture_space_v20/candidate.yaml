@@ -1,0 +1,7 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: observed_support_v19
+training_source: none; frozen ACT and measured tennis skill
+mechanism: preopen readiness is a settled measured hand with15mm-clear measured and commanded sphere-to-cavity corridors, instead of equality with one historical finger posture
+output: named absolute float32 [1,D]
+P0: false

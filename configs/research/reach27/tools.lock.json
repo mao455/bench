@@ -1,13 +1,13 @@
 {
-  "version": "reach27-v0.26",
-  "parent": "d05e2f93b20ed1776fc521a1f3996193d6bbac6d0e84a7370e8ca6fbbdb7acc0",
+  "version": "reach27-v0.27",
+  "parent": "686242e2e9f3631fece9f6bae60ec176c027fb0eaabb442c60e26664d2bfa7a9",
   "parent_framework": "eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8",
   "parent_skill27": "63a4bb2f9ff0ec50709909b4ba4e06e90e88b8e3e3751551f63a069b98b3ff1d",
-  "regression": "49 tests tests_v26.log; first400 identical400/400; stationary noncarried motion signal precedes support-blocked original attempts, checked held phases never pass; API ownership980 counterfactual only",
+  "regression": "54 tests tests_v27.log; first400 identical400/400; measured and command corridor clear at995 but old blocked hand fails; skill API reaches align1006, counterfactual only",
   "differences": {
-    "tests/research/reach27/test_approach_motion.py": {
+    "tests/research/reach27/test_capture_space.py": {
       "old": null,
-      "new": "bda97cf9a4bf400fe96f2a68c6a323f438cac1a46d065e76708b89869d247070"
+      "new": "741453fe0deecc50e8a53e90dd1f1d4ce3b857406caf42cd31a3d64d4656d1ea"
     }
   },
   "files": {
@@ -33,6 +33,7 @@
     "tests/research/reach27/test_timed_reference.py": "643cc19d551d56b1286d2fba27a0123c099861ebcc1cb2f634adac7b94e109bc",
     "tests/research/reach27/test_tennis_identity.py": "daee47e206e8da331c536f9acc56b952be966a956f4eafcdf5a1051acb6bfc41",
     "tests/research/reach27/test_approach_motion.py": "bda97cf9a4bf400fe96f2a68c6a323f438cac1a46d065e76708b89869d247070",
+    "tests/research/reach27/test_capture_space.py": "741453fe0deecc50e8a53e90dd1f1d4ce3b857406caf42cd31a3d64d4656d1ea",
     "tests/research/reach27/test_retention.py": "c7f3d75c496b8a70441de678d2fbd5c732788b18d6f774e093c5127e4efb1ba5",
     "tests/research/reach27/test_recovery.py": "646c06e45ce7d456007577f106cd01a22a36d5eecd829a89dfb9cfd0c7b7b815",
     "tests/research/reach27/test_capture_response.py": "5db4feb740caf2f7d2fa113a1301a3f7174a4830b33f13a06899cc9dc8679402",

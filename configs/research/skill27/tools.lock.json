@@ -1,6 +1,6 @@
 {
-  "version": "skill27-v0.10",
-  "parent": "5434e40406b1a7ac508f8314e5cd75a2cec3d6f220126fca1db3bf37ad7d52fc",
+  "version": "skill27-v0.11",
+  "parent": "0bb87e7cd796de6da2ebf1d44bb807f2f165f6ee10e72874182e23938a9f7d1d",
   "files": {
     "b2d/lab/skill27/q1.py": "b4a3a4a42ba1a1a499f6410aa327c6ea4109190685b95db7eff2abbaba20fd94",
     "b2d/lab/skill27/__main__.py": "557a49eb47ff568317d1adb07ca51883a991f960f1b58122ce7e0d473286bd25",
@@ -18,6 +18,7 @@
     "b2d/lab/skill27/geometry.py": "76bb8209830ee15303a78d512904d26db8735d26be8e5aaec5573c2b2b0c60bf",
     "tests/research/skill27/test_diagnostics.py": "a59c85a01d5f86e2065687d2292893ee1f21af65afb0163e5e03c38881126254",
     "tests/research/skill27/test_audit_scope.py": "68011bb718b83c00d7bceb19e985802834ca824b1f3693491685f2bae9003669",
+    "tests/research/skill27/test_stereo_identity.py": "1891df6e2648f1415907b803e7431a94c9f3fca935a257b5a6d681dfbb11f59f",
     "tests/research/skill27/test_contract.py": "2bfd5e8fafcc68134787260130d77533af38c35c3682f13e2d79cca39491b163",
     "tests/research/skill27/test_independent_policy.py": "189319f6f5309f9cf65cbaec19ae9fa77e5c565435f22b698ee904b3f4bc7339",
     "tests/research/skill27/test_assessment.py": "1884b710efbee0ac28ad8e5a6569859dacfc42544b614e669fb972ebc667f8b4",

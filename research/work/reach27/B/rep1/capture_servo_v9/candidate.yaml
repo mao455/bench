@@ -1,0 +1,8 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: bridge_handoff_v3
+weights_id: original_official_ACT_f2b3cb2f27d6237d14fe8ea6779eb7982bb2903dc1d7cfaec0305faf9567f851
+training_source: none, frozen pretrained inference
+mechanism: same admitted first400 and bridge; ACT defines the active grasp region, current RGB stereo/support and circle evidence correct the near-hand small-sphere capture; bounded Cartesian correction, original fingers, measured-q geometry guard
+output: named absolute float32 [1,D]
+P0: false

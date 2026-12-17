@@ -1,13 +1,13 @@
 {
-  "version": "reach27-v0.22",
-  "parent": "4d304d1870aa9ebecf10e2d001186cdeb51f2499fc1a066ee1aea9cf1bcfbd0a",
+  "version": "reach27-v0.24",
+  "parent": "bbb7846fe42610b08ac66196c513065989e75b6857642c485e1e15ded5507991",
   "parent_framework": "eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8",
   "parent_skill27": "63a4bb2f9ff0ec50709909b4ba4e06e90e88b8e3e3751551f63a069b98b3ff1d",
-  "regression": "runs/lab/studies/reach27/tests_v22.log; R042 masked-box legal replay with independent labels",
+  "regression": "40 tests tests_v24.log; first400 same-input400/400; nominal timing probe fixed5mm misses while budgeted arrives1158 with32ticks left, no collision; not physical rescue",
   "differences": {
-    "tests/research/reach27/test_box_belief.py": {
+    "tests/research/reach27/test_timed_reference.py": {
       "old": null,
-      "new": "9e198a2155ea0d49ef3fd8d43d465e3343ec108f6b9c90bc8c2a1da79df6039c"
+      "new": "643cc19d551d56b1286d2fba27a0123c099861ebcc1cb2f634adac7b94e109bc"
     }
   },
   "files": {
@@ -30,10 +30,12 @@
     "docs/research/reach27/START_HERE.md": "81b986203a6ea8f7dfd35a911a38b9207a5dee4b38af8f53d1003f38ccd8a30c",
     "docs/research/reach27/CONTROLLERS.md": "14e5eca01810f788df4fb816ef69bc4c4f7ac78bbf1afa7cd2cf616e3fb96614",
     "tests/research/reach27/test_transport_progress.py": "67ee228dc70e43fa2b8dc732aed4655f79c7931b2a28a3ab9e203d842540a1a5",
+    "tests/research/reach27/test_timed_reference.py": "643cc19d551d56b1286d2fba27a0123c099861ebcc1cb2f634adac7b94e109bc",
     "tests/research/reach27/test_retention.py": "c7f3d75c496b8a70441de678d2fbd5c732788b18d6f774e093c5127e4efb1ba5",
     "tests/research/reach27/test_recovery.py": "646c06e45ce7d456007577f106cd01a22a36d5eecd829a89dfb9cfd0c7b7b815",
     "tests/research/reach27/test_capture_response.py": "5db4feb740caf2f7d2fa113a1301a3f7174a4830b33f13a06899cc9dc8679402",
     "tests/research/reach27/test_box_belief.py": "9e198a2155ea0d49ef3fd8d43d465e3343ec108f6b9c90bc8c2a1da79df6039c",
+    "tests/research/reach27/test_action_projection.py": "a1ec185e803a90af8094d1be69ecc8555fe0c085e833f6aa2a217e106848ef20",
     "tests/research/reach27/test_evidence.py": "d00c563cdf27fd7ef777254fcfc62e621a356ff9ed1cd721365a9bed779ec1e6"
   }
 }

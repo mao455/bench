@@ -121,10 +121,15 @@ def render():
     import shutil
     episodes=lines(SP/'episodes.jsonl');full=[e for e in episodes if e['steps']==1190];best_stages=max((e.get('ordered_stages',0) for e in full),default=0)
     pending=unfinished();pids=[pid for card in pending for pid in live_pids(LAB/'runs'/card['run_id'])]
+    admission_summary='尚无首球准入'
+    if (SP/'first_ball_admission.json').exists():
+        admission=read(SP/'first_ball_admission.json');record=admission.get('record',{});basis=[e for e in episodes if e['card_id']==record.get('basis')];name=Path(record.get('candidate','unknown')).name
+        fractions=[f"{sum(bool(e['Q1_and_M']) for e in basis)}/{len(basis)}"]+[f"{b['Q1_and_M']}/{b['n']}" for b in admission.get('batches',[])]
+        admission_summary=f"已准入{name}：Q1且M"+'、'.join(fractions)+'；新前缀候选须单独准入'
     text='\n'.join([
       '01 目标 第一球可靠脱手留箱、几何复核，随后同局四球',
       f"02 版本 {c.get('candidate','尚未执行')}；原Q1与工程M分开",
-      f"03 成绩 首球准入5/5、8/10、8/10；整局最多{best_stages}/4球，原生{sum(e['full_native'] is True for e in full)}/{len(full)}；最近{r.get('score','待审计')}" if (SP/'first_ball_admission.json').exists() else f"03 成绩 {r.get('score','待审计')}",
+      f"03 成绩 {admission_summary}；整局最多{best_stages}/4球，原生{sum(e['full_native'] is True for e in full)}/{len(full)}；最近{r.get('score','待审计')}" if (SP/'first_ball_admission.json').exists() else f"03 成绩 {r.get('score','待审计')}",
       f"04 首故障 {r.get('first_fault','旧实测几何复核中，尚待独立验证')}",
       '05 成功反例 旧Q1成功不自动满足M；原绕臂录像局号未确认',
       f"06 已排除 {r.get('excluded','旧q/RPC逐帧一致；URDF/USD独立FK差<0.001mm；原成功相交非映射误报')}",

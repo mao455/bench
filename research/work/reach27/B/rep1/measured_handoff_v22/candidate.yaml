@@ -1,0 +1,9 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: approach_feasible_v21
+training_source: none; frozen ACT and measured tennis skill
+mechanism: begin checked empty-hand bridge once first-ball measured retain/open/visual conditions hold3ticks; remove unconditional400tick waiting; retain finite approach search and measured capture-space gate
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: true
+requires_new_first_ball_admission: true

@@ -1,13 +1,13 @@
 {
-  "version": "reach27-v0.24",
-  "parent": "bbb7846fe42610b08ac66196c513065989e75b6857642c485e1e15ded5507991",
+  "version": "reach27-v0.25",
+  "parent": "729e07c96f583c39c3b2f3c260b6fca58f5f5b3de40bd364ebaeda8a34fc237a",
   "parent_framework": "eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8",
   "parent_skill27": "63a4bb2f9ff0ec50709909b4ba4e06e90e88b8e3e3751551f63a069b98b3ff1d",
-  "regression": "40 tests tests_v24.log; first400 same-input400/400; nominal timing probe fixed5mm misses while budgeted arrives1158 with32ticks left, no collision; not physical rescue",
+  "regression": "44 tests tests_v25.log; first400 identical400/400; legal observer predictions before independent labels,33 detections across2 prior attempts all<=40mm; API ownership957 counterfactual only",
   "differences": {
-    "tests/research/reach27/test_timed_reference.py": {
+    "tests/research/reach27/test_tennis_identity.py": {
       "old": null,
-      "new": "643cc19d551d56b1286d2fba27a0123c099861ebcc1cb2f634adac7b94e109bc"
+      "new": "daee47e206e8da331c536f9acc56b952be966a956f4eafcdf5a1051acb6bfc41"
     }
   },
   "files": {
@@ -31,6 +31,7 @@
     "docs/research/reach27/CONTROLLERS.md": "14e5eca01810f788df4fb816ef69bc4c4f7ac78bbf1afa7cd2cf616e3fb96614",
     "tests/research/reach27/test_transport_progress.py": "67ee228dc70e43fa2b8dc732aed4655f79c7931b2a28a3ab9e203d842540a1a5",
     "tests/research/reach27/test_timed_reference.py": "643cc19d551d56b1286d2fba27a0123c099861ebcc1cb2f634adac7b94e109bc",
+    "tests/research/reach27/test_tennis_identity.py": "daee47e206e8da331c536f9acc56b952be966a956f4eafcdf5a1051acb6bfc41",
     "tests/research/reach27/test_retention.py": "c7f3d75c496b8a70441de678d2fbd5c732788b18d6f774e093c5127e4efb1ba5",
     "tests/research/reach27/test_recovery.py": "646c06e45ce7d456007577f106cd01a22a36d5eecd829a89dfb9cfd0c7b7b815",
     "tests/research/reach27/test_capture_response.py": "5db4feb740caf2f7d2fa113a1301a3f7174a4830b33f13a06899cc9dc8679402",

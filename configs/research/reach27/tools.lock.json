@@ -1,18 +1,18 @@
 {
-  "version": "reach27-v0.19",
-  "parent": "13b3b0a273e64969286ec4fd675641b26c86e1267901d4b6044b75821a0afc1c",
+  "version": "reach27-v0.20",
+  "parent": "2b6324a0f8002eaa7b8accd7042c6d726ee8f36c10fcbd723ba919bcce119586",
   "parent_framework": "eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8",
   "parent_skill27": "63a4bb2f9ff0ec50709909b4ba4e06e90e88b8e3e3751551f63a069b98b3ff1d",
-  "regression": "runs/lab/studies/reach27/tests_v18.log:23 passed; v19 only adds static controller provenance document",
+  "regression": "runs/lab/studies/reach27/tests_v20.log; R031 raw-run audit retains capture_counterexample",
   "differences": {
-    "docs/research/reach27/CONTROLLERS.md": {
-      "old": null,
-      "new": "14e5eca01810f788df4fb816ef69bc4c4f7ac78bbf1afa7cd2cf616e3fb96614"
+    "b2d/lab/reach27/capture_audit.py": {
+      "old": "a5dea9a3aae57be28436718f5e83a8317732774acda07cae04054a38c0e8cce7",
+      "new": "29381e04952f34158c02437bef7dcdb38fab66178afc41ce229f596873207964"
     }
   },
   "files": {
     "b2d/lab/reach27/evidence.py": "9736467a018fa04a7343699ba035006fa910ecfb752aabda668426adc6c37c7a",
-    "b2d/lab/reach27/capture_audit.py": "a5dea9a3aae57be28436718f5e83a8317732774acda07cae04054a38c0e8cce7",
+    "b2d/lab/reach27/capture_audit.py": "29381e04952f34158c02437bef7dcdb38fab66178afc41ce229f596873207964",
     "b2d/lab/reach27/__main__.py": "32806d981cb775899e7c05b182330b8eae946196f0b0e6ae72bea66cf1c492f2",
     "b2d/lab/reach27/handoff_diagnostic.py": "2d32b252b507703897f45776868a05f22ce4116eb2bf413d23f7d6a43010cfd2",
     "b2d/lab/reach27/assessment.py": "b089c326960a080732a5e943118bedfe05c3faf344691cd3c513e7b9b8bd869c",

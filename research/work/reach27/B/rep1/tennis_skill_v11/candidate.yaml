@@ -1,0 +1,7 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: bridge_handoff_v3
+training_source: none; frozen ACT before takeover, zero updates
+mechanism: measured local tennis approach transfers left-hand action ownership to align, closure, visual trial lift, fresh-box transport and measured release controller
+output: named absolute float32 [1,D]
+P0: false

@@ -1,6 +1,6 @@
 {
-  "version": "skill27-v0.17",
-  "parent": "4e7317c4aaf2241eda04d94b8767c55aa43302c8c6d239fa29bca5d438c2f160",
+  "version": "skill27-v0.18-docs-publication",
+  "parent": "06e50a09533f1d4d73e5c08ca6aa4adee710aaa41062685505078db605b455ad",
   "files": {
     "b2d/lab/skill27/q1.py": "b4a3a4a42ba1a1a499f6410aa327c6ea4109190685b95db7eff2abbaba20fd94",
     "b2d/lab/skill27/__main__.py": "557a49eb47ff568317d1adb07ca51883a991f960f1b58122ce7e0d473286bd25",
@@ -26,6 +26,13 @@
     "tests/research/skill27/test_assessment.py": "1884b710efbee0ac28ad8e5a6569859dacfc42544b614e669fb972ebc667f8b4",
     "docs/research/skill27/PLAYBOOK.md": "2ed587b0144580ad9fcc3739321410232bf038a8d3aa5f4b4e21913568953578",
     "docs/research/skill27/START_HERE.md": "bd41d9be202150df5f32f1f8e10a95b1ab5d5cef8a29f45c3926651b7c9e05da",
-    "docs/research/skill27/CONTROLLERS.md": "4496c985184429df3819d2b72a636a5e61e4c538a31b05cf3337015e4e3acfd5"
+    "docs/research/skill27/CONTROLLERS.md": "4496c985184429df3819d2b72a636a5e61e4c538a31b05cf3337015e4e3acfd5",
+    "docs/research/skill27/published/REPORT.md": "423e39b3ed436c2c6fc0a489b53359922c64be66133691ffe5ac66b3b9e79db7",
+    "docs/research/skill27/published/METHOD_TREE.md": "e01bcfe716c77500ffb535318e789162cfe24ec74e379e9465ab63282575ce30",
+    "docs/research/skill27/published/FINAL_REPORT.md": "acd735f9837a39e67864b43dd793c2c7f9f8ea44d6746ded460aa5cfe1dd39e0",
+    "docs/research/skill27/published/README.md": "4f13edf217fff7f5031d83c5211540708162acae61b69ba85cff60b42b5cc780",
+    "docs/research/skill27/published/NEXT.md": "4fbfa8a51ed4ce35c4e16948aba6ffb527e0250e1616932c95b8852dc416d751",
+    "docs/research/skill27/published/PREDICTION_REVIEW.md": "d5a23028626a0169916b3dbec1afdcce759be03e166939e6896f8bda441fd591",
+    "docs/research/skill27/published/NOW.md": "eb1fe41f75ed490705bb04b163b4c2606abf7649af5d22af62e27ff9ef85adf7"
   }
 }

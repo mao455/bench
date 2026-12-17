@@ -1,13 +1,13 @@
 {
-  "version": "reach27-v0.21",
-  "parent": "94b185bab9dc41f0133d18bb316d9d3c5e002e5ba9b023bbe5a3e1fd14a8b5ce",
+  "version": "reach27-v0.22",
+  "parent": "4d304d1870aa9ebecf10e2d001186cdeb51f2499fc1a066ee1aea9cf1bcfbd0a",
   "parent_framework": "eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8",
   "parent_skill27": "63a4bb2f9ff0ec50709909b4ba4e06e90e88b8e3e3751551f63a069b98b3ff1d",
-  "regression": "runs/lab/studies/reach27/tests_v21.log: real goal-switch regression and true-stall preservation",
+  "regression": "runs/lab/studies/reach27/tests_v22.log; R042 masked-box legal replay with independent labels",
   "differences": {
-    "tests/research/reach27/test_transport_progress.py": {
+    "tests/research/reach27/test_box_belief.py": {
       "old": null,
-      "new": "67ee228dc70e43fa2b8dc732aed4655f79c7931b2a28a3ab9e203d842540a1a5"
+      "new": "9e198a2155ea0d49ef3fd8d43d465e3343ec108f6b9c90bc8c2a1da79df6039c"
     }
   },
   "files": {
@@ -33,6 +33,7 @@
     "tests/research/reach27/test_retention.py": "c7f3d75c496b8a70441de678d2fbd5c732788b18d6f774e093c5127e4efb1ba5",
     "tests/research/reach27/test_recovery.py": "646c06e45ce7d456007577f106cd01a22a36d5eecd829a89dfb9cfd0c7b7b815",
     "tests/research/reach27/test_capture_response.py": "5db4feb740caf2f7d2fa113a1301a3f7174a4830b33f13a06899cc9dc8679402",
+    "tests/research/reach27/test_box_belief.py": "9e198a2155ea0d49ef3fd8d43d465e3343ec108f6b9c90bc8c2a1da79df6039c",
     "tests/research/reach27/test_evidence.py": "d00c563cdf27fd7ef777254fcfc62e621a356ff9ed1cd721365a9bed779ec1e6"
   }
 }

@@ -1,0 +1,7 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: tennis_transport_v14
+training_source: none; frozen ACT before takeover, zero updates
+mechanism: preserve capture; raise hand above observed box rim before horizontal transport, mask nominal robot pixels from stereo box fit, revise confirmed box changes and allow bounded stationarity only with measured hand clearance
+output: named absolute float32 [1,D]
+P0: false

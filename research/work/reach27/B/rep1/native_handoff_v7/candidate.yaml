@@ -1,0 +1,10 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: bridge_handoff_v3; admitted first400 and empty-hand bridge unchanged
+weights_id: original_official_ACT_f2b3cb2f27d6237d14fe8ea6779eb7982bb2903dc1d7cfaec0305faf9567f851
+training_source: none; frozen original pretrained inference, zero updates
+mechanism: after measured first-ball release and withdrawal, execute continuous empty-hand route checked against full nominal self geometry and estimated container envelope to legal historical posture; hand over to frozen ACT only after measured arrival; first400 unchanged
+output: named absolute float32 [1,D]
+P0: false
+
+ACT_action_intervention: remove added per-joint slew projection after the bridge; send original frozen ACT absolute target within runtime limits and nearest continuous arm branch, after nominal whole-robot segment sampling <=0.03rad; one geometric counterexample revokes downstream choice

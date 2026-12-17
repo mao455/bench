@@ -38,8 +38,14 @@ def pair(a,b):
     isaa=a['candidate_hash']==b['candidate_hash'];prefix=float(d[:end].max());timing=None if ta is None or tb is None else abs(ta-tb)
     da=[r for r in lines(ra/'audit/decisions.jsonl') if r['episode']==ep][:end];db=[r for r in lines(rb/'audit/decisions.jsonl') if r['episode']==ep][:end]
     camera_equal=sum(x.get('cameras')==y.get('cameras') for x,y in zip(da,db))
+    from .review import retained_ordered_count
+    def retained(row):
+        if 'retained_ordered_stages' in row:return row['retained_ordered_stages']
+        summary=read(LAB/'runs'/row['run']/'audit/summary.json');episode=next(e for e in summary['episodes'] if e['episode']==int(row['episode']))
+        return retained_ordered_count(episode['strict_audit'].get('events',[]))
+    retained_a,retained_b=retained(a),retained(b)
     qaok=a['Q1']=='pass';qbok=b['Q1']=='pass';ma=a['Q1_and_M'];mb=b['Q1_and_M']
-    return dict(episode=ep,A=a['version'],B=b['version'],run_A=a['run'],run_B=b['run'],AA=isaa,Q1_A=a['Q1'],Q1_B=b['Q1'],M_A=a['M'],M_B=b['M'],joint_A=ma,joint_B=mb,Q1_outcome='both_pass' if qaok and qbok else 'A_only' if qaok else 'B_only' if qbok else 'both_nonpass',joint_outcome='both_pass' if ma and mb else 'A_only' if ma else 'B_only' if mb else 'both_nonpass',prefix_max_rad=prefix,fork_A=ta,fork_B=tb,fork_difference_ticks=timing,prefix_tolerance_rad=.03,prefix_tolerance_ticks=2,prefix_matches=prefix<=.03 and timing is not None and timing<=2,exact_camera_history_equal=f'{camera_equal}/{min(len(da),len(db))}',first_measured_difference_over_003_tick=next((i for i,x in enumerate(d) if x>.03),None),full_max_measured_difference_rad=float(d.max()),full_max_command_difference_rad=float(np.max(np.abs(aa[:n]-ab[:n]))),causal_branch=causal_branch,causal_scope='layout-level; matching q/tick alone does not establish identical visual state')
+    return dict(retained_A=retained_a,retained_B=retained_b,retained_difference_B_minus_A=retained_b-retained_a,full_native_A=a['full_native'],full_native_B=b['full_native'],full_strict_A=a['full_strict'],full_strict_B=b['full_strict'],episode=ep,A=a['version'],B=b['version'],run_A=a['run'],run_B=b['run'],AA=isaa,Q1_A=a['Q1'],Q1_B=b['Q1'],M_A=a['M'],M_B=b['M'],joint_A=ma,joint_B=mb,Q1_outcome='both_pass' if qaok and qbok else 'A_only' if qaok else 'B_only' if qbok else 'both_nonpass',joint_outcome='both_pass' if ma and mb else 'A_only' if ma else 'B_only' if mb else 'both_nonpass',prefix_max_rad=prefix,fork_A=ta,fork_B=tb,fork_difference_ticks=timing,prefix_tolerance_rad=.03,prefix_tolerance_ticks=2,prefix_matches=prefix<=.03 and timing is not None and timing<=2,exact_camera_history_equal=f'{camera_equal}/{min(len(da),len(db))}',first_measured_difference_over_003_tick=next((i for i,x in enumerate(d) if x>.03),None),full_max_measured_difference_rad=float(d.max()),full_max_command_difference_rad=float(np.max(np.abs(aa[:n]-ab[:n]))),causal_branch=causal_branch,causal_scope='layout-level; matching q/tick alone does not establish identical visual state')
 
 def build():
     rows=lines(SP/'episodes.jsonl');csv_write(SP/'episodes.csv',rows);groups=defaultdict(list)

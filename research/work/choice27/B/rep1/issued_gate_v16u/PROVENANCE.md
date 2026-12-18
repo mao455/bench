@@ -1,3 +1,9 @@
+# issued_gate_v16u
+
+S021 selected before implementation; parent `issued_gate_v16t`, with its original v22-equivalent first400 behavior. Current change: shadow prediction only; original commands. No first-source v21 arbitration is inherited. Three actual Policy first400 same-input checks match parent; numerical capture forks and counterexamples are recorded separately from physical results. Eight40mm view candidates retain original M, floor, tracking, command and phase/total budgets, with an initial RGB box envelope. Fresh identity and independent G remain unproven until measured. Exact legal capture state is logged for independent same-input original-command reconstruction; no extra live ACT call.
+
+## Inherited history
+
 # distal_preshape_v8u
 
 S012 selected before implementation. Recurring right nonthumb distal shaping enabled=False; original first preshape, both arms, thumb and left hand retained. Rearm uses legal proximal closing intent or measured palm descent; neither certifies a held/empty hand. Release follows genuine current ACT distal values and completes only after path validation. Opening minimum persists through release, avoiding an unreachable closure threshold after rearm. One ACT proposal per original eligible call, all raw proposals recorded after400. Common transport time-check repair inherited. Old failures, wrong associations, left-hand anomalies and zero-trigger thumb-hold evidence retained.

@@ -69,7 +69,7 @@ class Capture:
             if np.linalg.norm(P[:3,3]-self.goal)<.01 and fresh:self.goal=self.C-self.R@self.local;self.transition('descend')
             elif self.C is not None and not fresh and np.linalg.norm(P[:3,3]-self.goal)<.01 and not self.view_tried:
                 self.view_tried=True;prediction=active_view.plan(p,obs,self.C,surface,checked)
-                p.event('choice27_active_view_prediction',sequence=0,enabled=VIEW_ENABLED,model_observed_tick=self.Ctick,phase_age=self.age,total_age=self.total,**prediction)
+                p.event('choice27_active_view_prediction',sequence=0,enabled=VIEW_ENABLED,model_observed_tick=self.Ctick,phase_age=self.age,total_age=self.total,capture_state=dict(R=self.R.tolist(),local=self.local.tolist(),goal=self.goal.tolist(),hand=dict(self.hand),center=self.C.tolist(),center_tick=self.Ctick,phase=self.phase,age=self.age,total=self.total,plane=None if self.plane is None else self.plane.tolist(),detector_selected=None if d is None else dict(center=np.asarray(d['center']).tolist(),observed_tick=int(d.get('observed_tick',tick)))),**prediction)
                 if VIEW_ENABLED:
                     if prediction['selected'] is None:self.finish('no_model_clear_active_view_handoff')
                     else:

@@ -7,6 +7,7 @@ from .state import SP,family
 from .active_view_cutoff import audit
 from .capture_batch_review import independent_result
 from .pairs import compare
+from .active_view_command_audit import audit as command_audit
 
 
 def review(sid):
@@ -21,7 +22,9 @@ def review(sid):
         triggers=[e for e in ev if e['skill_event']=='choice27_active_view_trigger'];arrivals=[e for e in ev if e['skill_event']=='choice27_active_view_arrived'];reacq=[e for e in ev if e['skill_event']=='choice27_active_view_reacquired'];commands=[e for e in ev if e['skill_event']=='choice27_active_view_command']
         owned=next((e for e in ev if e['skill_event']=='choice27_supported_takeover'),None);exited=next((e for e in ev if e['skill_event']=='choice27_capture_exit'),None);phases=[e for e in ev if e['skill_event']=='choice27_capture_transition']
         source=next((root/'recordings').rglob('*.hdf5'),None);motion=None;cutoff=dict(status='unknown_no_recording');G=None
-        fork=prediction['input_cutoff_tick'] if prediction is not None and prediction['enabled'] else None
+        command_check=command_audit(cid) if source is not None else dict(status='unknown_no_recording',rows=[])
+        attributed=next((x for x in command_check['rows'] if x['enabled'] and x['max_same_input_command_difference_rad']>1e-4),None)
+        fork=None if attributed is None else attributed['tick']
         if source is not None:
             with h5py.File(source) as f:q=f['robot/qpos'][:];a=f['action/commanded'][:]
             names=read(root/f'audit/layout_episode_{c["episodes"][0]:06d}.json')['active_joint_names']
@@ -30,7 +33,7 @@ def review(sid):
                 motion=dict(first_command_step_rad=float(np.max(abs(a[fork]-a[fork-1]))),measured15_palm_mm=float(np.linalg.norm(P1[:3,3]-P0[:3,3])*1000),measured15_displacement_mm=((P1[:3,3]-P0[:3,3])*1000).tolist(),actual_view_commands=len(commands))
             cutoff=audit(cid)
             if owned is not None:G=independent_result(root,c['episodes'][0],owned['tick'],exited['tick'] if exited else len(q))
-        rows.append(dict(r,prediction=prediction,trigger=triggers[0] if triggers else None,arrival=arrivals[0] if arrivals else None,reacquisition=reacq[0] if reacq else None,actual_fork=fork,motion=motion,cutoff=cutoff,owned_G=G,exit=exited,phases=phases))
+        rows.append(dict(r,prediction=prediction,trigger=triggers[0] if triggers else None,arrival=arrivals[0] if arrivals else None,reacquisition=reacq[0] if reacq else None,actual_fork=fork,command_audit=command_check,motion=motion,cutoff=cutoff,owned_G=G,exit=exited,phases=phases))
     pairs=[]
     for aid,bid in s['pairs']:
         A=next(r for r in rows if r['card_id']==aid);B=next(r for r in rows if r['card_id']==bid);fork=B['actual_fork']

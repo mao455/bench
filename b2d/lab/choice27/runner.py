@@ -28,6 +28,12 @@ def execute(cid):
             return harvest(cid)
         for other in entities('run'):
             if other['state'] in ('starting','running') and live_pids(other['path']):raise LabError('Existing native processes active')
+        from .state import eligibility
+        option=next((o for o in selection['options'] if o['name']==c['option']),None)
+        if option is None:raise LabError('Selected option missing; repair registration before run')
+        current=eligibility(option['method'],lines(SP/'evidence.jsonl'))
+        if not current['eligible'] and c['role'] not in ('AA','frozen_reference'):
+            raise LabError('New evidence suspended queued behavior: '+str(current['reasons'])+'; preserve allocation and reselect an evidenced action')
         tv=verify_tools();b=budget()
         if b['remaining_wall_s']<60:raise LabError('Wall budget exhausted')
         if candidate_hash(c['candidate'])!=c['candidate_hash']:raise LabError('Registered candidate mutated')

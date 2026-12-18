@@ -36,7 +36,7 @@ def review(selection):
     write(dest,report)
     for o in s['options']:
         if o['name'] not in s['chosen'] or o.get('role')!='intervention':continue
-        append(SP/'evidence.jsonl',dict(family=family(o['method']),batch=selection,complete_batch=True,arrivals=counts['candidate_arrivals'],effective=counts['candidate_command_changed']>0,first_failure=first_failure,new_discrimination=True,handoff_progress=any(r['G_delivered'] for r in interventions),selection_change=choice,evidence=str(dest.relative_to(PROJECT))))
+        append(SP/'evidence.jsonl',dict(family=family(o['method']),batch=selection,complete_batch=True,arrivals=counts['candidate_arrivals'],effective=counts['candidate_command_changed']>0,first_failure=first_failure,new_discrimination=counts['candidate_command_changed']>0 and not any(e.get('family')==family(o['method']) and e.get('first_failure')==first_failure for e in lines(SP/'evidence.jsonl')),handoff_progress=any(r['G_delivered'] for r in interventions),selection_change=choice,evidence=str(dest.relative_to(PROJECT))))
     append(SP/'choices_after_evidence.jsonl',dict(batch=selection,previous=s['without_new_evidence_next'],selected_next=choice,evidence_sha256=sha(dest),time=time.time()))
     return report
 if __name__=='__main__':

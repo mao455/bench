@@ -74,6 +74,9 @@ def preregister(spec):
         option=next(o for o in selection['options'] if o['name']==spec['option'])
         if option['name'] not in selection['chosen']:raise LabError('Option not selected')
         role=spec['role']
+        current=eligibility(option['method'],lines(SP/'evidence.jsonl'))
+        if not current['eligible'] and role not in ('AA','frozen_reference'):
+            raise LabError('Latest evidence suspended selected method; reselect with a concrete changed action: '+str(current['reasons']))
         for name,h in spec.get('prediction_sources',{}).items():
             if sha(within(PROJECT/name,PROJECT/'b2d/lab/choice27',True))!=h:raise LabError('Prospective source drift')
         if role not in ('AA','frozen_reference','intervention','assessment','retry'):raise LabError('Invalid experimental role')

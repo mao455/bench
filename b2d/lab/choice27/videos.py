@@ -28,6 +28,18 @@ def build(cards,archive=False):
                 if decoded!=expected:raise ValueError('Original/decoded count mismatch')
             summary=read(run/'audit/summary.json') if (run/'audit/summary.json').exists() else {};native=next((e for e in summary.get('episodes',[]) if e['episode']==ep),{})
             rows.append(dict(card=cid,run=run.name,episode=ep,version=Path(c['candidate']).name if c.get('candidate') else 'P0',file=target.name,source=str(source.relative_to(PROJECT)),source_sha256=sha(source),mp4_sha256=sha(target),decoded_frames=decoded,native=native.get('native_success'),strict=native.get('strict_success'),strict_status=native.get('strict_status','unknown'),evidence='original recorded execution camera frames; no resimulation',key_ticks={'R089':[434,454,626,1151],'R102':[1030],'R104':[771,824,1025]}.get(cid,[])))
+    from b2d.lab.reach27.geometry import events
+    scores={r['card_id']:r for r in lines(SP/'results.jsonl')}
+    for row in rows:
+        if 'run' not in row or 'file' not in row:continue
+        run=LAB/'runs'/row['run'];ev=events(run,row['episode'])
+        selected=[dict(tick=e['tick'],seconds=e['tick']/20,event=e['skill_event'],phase=e.get('next'),reason=e.get('reason')) for e in ev if e['skill_event'] in ('choice27_capture_transition','choice27_capture_exit','choice27_reference_prediction','choice27_cavity_correction_enabled','choice27_reference_integrator_enabled','choice27_residual_brake_trigger')]
+        row['key_events']=selected
+        if selected:row['key_ticks']=sorted(set(row['key_ticks']+[e['tick'] for e in selected]))
+        if row['card'] in scores:
+            score=scores[row['card']];row['engineering']={k:score[k] for k in ('Q1','M','J400','Jfull','native_strict_Jfull','retained_stages')};row['runtime']=read(run/'status.json').get('state')
+        if row['card']=='R089':row['joint_caution']='Native/strict success with right finger5 joint3 measured excess2.336244rad; not qualified deployment evidence.'
+        if row['card']=='R104':row['observation_caution']='Estimated palm-local center changes25.448mm but corrected true relative shift1.616mm; not proven deformation or slip.'
     write(dest/'index.json',rows)
     parts=['<!doctype html><html lang="zh"><meta charset="utf-8"><title>choice27 原执行录像</title><style>body{font:16px sans-serif;max-width:1100px;margin:30px auto}video{width:100%}article{margin-bottom:40px}</style><h1>choice27 原执行录像</h1><p>仅原始执行；分数与额外异常分列。关节合规不能由成功分代替。</p>']
     for r in rows:

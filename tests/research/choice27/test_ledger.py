@@ -30,6 +30,16 @@ class LedgerTests(unittest.TestCase):
         with patch.object(s,'verify_tools'),patch.object(s,'candidate_hash',return_value='hash'),patch.object(s,'reserve') as reserve:
             with self.assertRaises(LabError):s.preregister(request)
             reserve.assert_not_called()
+    def test_new_evidence_after_selection_blocks_registration(self):
+        s.select(self.spec)
+        for batch in ['x','y']:
+            append(self.sp/'evidence.jsonl',dict(family=s.family(self.m),batch=batch,complete_batch=True,arrivals=0))
+        request=dict(id='anonymous_run',selection='anon',option='method',role='intervention',candidate='unused',episodes=[1818])
+        with patch.object(s,'verify_tools'),patch.object(s,'reserve') as reserve:
+            with self.assertRaisesRegex(LabError,'Latest evidence suspended'):
+                s.preregister(request)
+            reserve.assert_not_called()
+
     def test_duplicate_card_never_charges(self):
         s.select(self.spec);append(self.sp/'experiments.jsonl',{'id':'anonymous_run'})
         with patch.object(s,'verify_tools'),patch.object(s,'reserve') as reserve:

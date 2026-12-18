@@ -24,6 +24,6 @@ def audit(run,ep,native_complete=True):
     with h5py.File(path) as f:q=f['robot/qpos'][:];a=f['action/commanded'][:];n=int(f['meta/frame_count'][()])
     if len(q)!=n:raise ValueError('Frame count mismatch')
     lo=np.asarray(layout['lower']);hi=np.asarray(layout['upper']);prefix=window(q[:400],a[:400],lo,hi,names,TOLERANCE_RAD);full=window(q,a,lo,hi,names,TOLERANCE_RAD)
-    if n<400:prefix['status']='unknown'
+    if n<400 and prefix['status']=='pass':prefix['status']='unknown'
     if not native_complete and full['status']=='pass':full['status']='unknown'
-    return dict(J400=prefix,Jfull=full,source_sha256=sha(path),layout_sha256=sha(run/f'audit/layout_episode_{ep:06d}.json'),model_sha256=sha(layout['urdf']),mapping_verified=True,bounded_joints_wrapped=False,diagnostic_threshold_rad=DIAGNOSTIC_RAD,scope='20Hz recorded preaction q; physical between-sample excursions unknown; J is numerical joint-limit conformance, not safety certification')
+    return dict(audit_version='choice27-joints-v2',J400=prefix,Jfull=full,source_sha256=sha(path),layout_sha256=sha(run/f'audit/layout_episode_{ep:06d}.json'),model_sha256=sha(layout['urdf']),mapping_verified=True,bounded_joints_wrapped=False,diagnostic_threshold_rad=DIAGNOSTIC_RAD,scope='20Hz recorded preaction q; physical between-sample excursions unknown; J is numerical joint-limit conformance, not safety certification')

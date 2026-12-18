@@ -10,10 +10,10 @@ def main(cid):
     from success.state_utils import quat_rotate_vector
     card=read(SP/'cards'/f'{cid}.json');run=LAB/'runs'/card['run_id'];ep=card['episodes'][0]
     names=read(run/f'audit/layout_episode_{ep:06d}.json')['active_joint_names'];g=Geometry();ev=events(run,ep)
-    trigger=next(e for e in ev if e['skill_event']=='choice27_residual_brake_trigger')['input_cutoff_tick']
+    entry=next(e for e in ev if e['skill_event'] in ['choice27_residual_brake_trigger','choice27_preshape_trigger']);trigger=entry['input_cutoff_tick'];horizon=81 if entry['skill_event']=='choice27_preshape_trigger' else 56
     R=np.array([[0.,-1,0],[1,0,0],[0,0,1]]);T=np.array([.5,-.43,.75]);rows=[]
     with h5py.File(next((run/'recordings').rglob('*.hdf5'))) as f:
-        for tick in range(trigger-5,min(trigger+56,len(f['robot/qpos'])),5):
+        for tick in range(trigger-5,min(trigger+horizon,len(f['robot/qpos'])),5):
             C=R.T@(quat_rotate_vector(f['objects/obj_058_golf_ball_4/pose_world'][tick],[-.0065395,-.0304375,.0209435])-T)
             ball=fcl.CollisionObject(fcl.Sphere(.021),fcl.Transform(np.eye(3),C));states={}
             for kind,key in [('measured','robot/qpos'),('issued','action/commanded')]:

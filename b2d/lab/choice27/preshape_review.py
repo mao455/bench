@@ -8,6 +8,7 @@ from .state import SP,family
 from .physics_audit import audit
 from .capture_batch_review import independent_result
 from .pairs import compare
+from .preshape_cutoff import audit as cutoff_audit
 
 def review(selection):
     s=read(SP/'selections'/f'{selection}.json');results={r['card_id']:r for r in lines(SP/'results.jsonl')}
@@ -35,7 +36,9 @@ def review(selection):
         pp=SP/'physics'/f'{run.name}_{ep}.json'
         if not pp.exists():audit(run,ep)
         phys=read(pp)
-        rows.append(dict(results[cid],run_complete=complete,trigger=trigger,prediction=pred,release=release,window=window,
+        cutoff=cutoff_audit(cid) if pred is not None and 'predictor_inputs' in pred else dict(status='missing_raw_forecast_inputs' if pred else 'not_reached')
+        tracking=[float(np.linalg.norm(np.asarray(current['measured_cavity_m'])-np.asarray(previous['issued_cavity_m']))*1000) for previous,current in zip(commands,commands[1:]) if current['tick']==previous['tick']+1]
+        rows.append(dict(results[cid],run_complete=complete,trigger=trigger,prediction=pred,release=release,window=window,cutoff_replay=cutoff,actual_cavity_tracking_median_mm=float(np.median(tracking)) if tracking else None,actual_cavity_tracking_max_mm=max(tracking) if tracking else None,
                          command_frames=len(commands),changed_commands=sum(e['accepted'] and e['command_difference_from_parent_rad']>1e-6 for e in commands),
                          path_rejections=sum(not e['accepted'] for e in commands),arm_compensations=sum(e['accepted'] and e['selection']=='cavity_compensated' for e in commands),
                          arm_tracking_fallbacks=sum(e['selection']=='arm_tracking_rejected_distal_only' for e in commands),
@@ -43,7 +46,7 @@ def review(selection):
                          issued_cavity_residual_median_mm=None if not commands else float(np.median([e['cavity_residual_mm'] for e in commands])),
                          extra_ACT_calls_logged=sum(e['extra_ACT_calls'] for e in commands),full_joint_peaks=phys['per_hand_peak_excess_rad'],
                          final_golf_delivered=results[cid]['retained_stages']>=2 if complete else None,
-                         prediction_audit='preaction event/source dataflow verified; exact runtime raw-ACT proposal not independently archived; lossy recorded RGB prevents claiming exact live full-policy cutoff replay' if pred else 'not_reached'))
+                         prediction_audit='recorded preaction predictor inputs independently recomputed and aligned with measured/issued history; no rawRGB reconstruction claim' if cutoff['status']=='verified' else 'preaction timing/source recorded but exact forecast input replay unverified'))
     pairs=[]
     for aid,bid in s['pairs']:
         A=next(r for r in rows if r['card_id']==aid);B=next(r for r in rows if r['card_id']==bid);fork=None if B['trigger'] is None else B['trigger']['input_cutoff_tick']
@@ -56,12 +59,23 @@ def review(selection):
         groups[version]=dict(assigned=len(rr),layouts=len({r['episode'] for r in rr}),arrived=sum(r['trigger'] is not None for r in rr),changed=sum(r['changed_commands']>0 for r in rr),
                             controlled_G_100ticks=sum(r['window'] is not None and r['window']['G_owned'] for r in rr),G_unknown_window=sum(r['window'] is None or (not r['window']['complete_horizon'] and not r['window']['G_owned']) for r in rr),final_golf_delivered=sum(r['final_golf_delivered'] is True for r in rr),
                             native_strict=sum(r['native'] is True and r['strict'] is True for r in rr),Jfull_pass=sum(r['Jfull']=='pass' for r in rr),
-                            recorded_prediction_regions=dict(Counter(r['prediction']['zone'] for r in preds)),exact_live_prediction_replay_verified=0)
-        if version=='cavity_preshape_v9':
+                            recorded_prediction_regions=dict(Counter(r['prediction']['zone'] for r in preds)),exact_live_prediction_replay_verified=sum(r['cutoff_replay']['status']=='verified' for r in rr))
+        if any(r['prediction'].get('compensate',False) for r in preds):
             groups[version]['recorded_C_G_forecast_outcomes']=dict(hit=sum(r['prediction']['forecast_C_G'] is True and r['window']['G_owned'] for r in preds),
                 false_positive=sum(r['prediction']['forecast_C_G'] is True and not r['window']['G_owned'] and r['window']['complete_horizon'] for r in preds),
                 unknown=sum(not r['window']['complete_horizon'] or r['prediction']['forecast_C_G'] is None for r in preds),not_reached=len(rr)-len(preds),
-                limitation='Timing and source legal-input path are recorded; exact live raw-proposal cutoff replay remains unverified, do not call this a fully audited success domain.')
+                limitation='Recorded counts include all prospective events; see audited_C_G_forecast_outcomes and each row cutoff_replay for independently verified subset.')
+        compensated=[r for r in preds if r['prediction'].get('compensate',False)]
+        if compensated:
+            verified=[r for r in compensated if r['cutoff_replay']['status']=='verified']
+            groups[version]['audited_C_G_forecast_outcomes']=dict(
+                hit=sum(r['prediction']['forecast_C_G'] is True and r['window']['G_owned'] for r in verified),
+                false_positive=sum(r['prediction']['forecast_C_G'] is True and not r['window']['G_owned'] and r['window']['complete_horizon'] for r in verified),
+                abstained=sum(r['prediction']['forecast_C_G'] is None for r in verified),
+                unknown_horizon=sum(not r['window']['complete_horizon'] and not r['window']['G_owned'] for r in verified),
+                unverified=len(compensated)-len(verified),not_reached=len(rr)-len(preds),
+                false_negative=None,true_negative=None,
+                scope='Only actually executed compensated methods with verified preaction inputs; no negative-G prediction defined. Direct-method counterfactual C forecasts are not extra executed C samples.')
     children=[r for r in rows if r['role']=='intervention']
     recommendation='freeze_and_repeat_shape_with_complete_prediction_input_recording' if any(r['final_golf_delivered'] for r in children) else 'inspect_actual_preshape_contact_or_rejected_path_before_new_local_tuning'
     out=dict(selection=selection,complete=True,assigned=len(rows),layouts=len({r['episode'] for r in rows}),rows=rows,pairs=pairs,groups=groups,new_next=recommendation,time=time.time());write(dest,out)

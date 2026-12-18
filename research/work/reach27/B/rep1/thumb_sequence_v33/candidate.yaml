@@ -1,0 +1,9 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: partner_activity_v32
+training_source: none; frozen ACT
+mechanism: before first later-ball grasp, delay thumb opposition until other fingers close or measured lift begins; retain arm and other fingers
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: false
+first_prefix_parent: measured_handoff_v22

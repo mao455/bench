@@ -22,3 +22,7 @@ class ForkEvidenceTests(unittest.TestCase):
  def test_partner_waits_until_parent_would_take_control(self):
   ev=[dict(skill_event='partner_activity_prospective',tick=625,parent_would_handoff=False,deferred=True),dict(skill_event='partner_activity_prospective',tick=627,parent_would_handoff=True,deferred=True)]
   self.assertEqual(intervention_ticks('full_partner_activity_pair',ev,[])['tick_a'],627)
+
+ def test_finger_feedback_requires_sent_change(self):
+  ev=[dict(skill_event='finger_feedback_prospective',tick=436,active=True,command_changed=False),dict(skill_event='finger_feedback_prospective',tick=438,active=True,command_changed=True)]
+  self.assertEqual(intervention_ticks('full_finger_feedback_pair',ev,[])['tick_a'],438)

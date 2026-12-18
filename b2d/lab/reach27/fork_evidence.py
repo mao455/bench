@@ -5,6 +5,8 @@ def intervention_ticks(category,events_a,events_b):
             return next((e['tick'] for e in events if e.get('skill_event')=='ACT_forecast_age_rule_changed'),None)
         if category=='full_measured_reference_pair':
             return next((e['tick'] for e in events if e.get('skill_event')=='ACT_measured_reference_choice' and (e.get('proposal_changed') or e.get('selected')=='checked_arm_brake')),None)
+        if category=='full_finger_feedback_pair':
+            return next((e['tick'] for e in events if e.get('skill_event')=='finger_feedback_prospective' and e.get('command_changed')),None)
         if category=='full_partner_activity_pair':
             return next((e['tick'] for e in events if e.get('skill_event')=='partner_activity_prospective' and e.get('parent_would_handoff') and e.get('deferred')),None)
         if category=='full_golf_lateral_pair':
@@ -19,7 +21,7 @@ def intervention_ticks(category,events_a,events_b):
                 if all(w.get('eligible') and not w.get('fixed_prior_gate') for w in window):return t
             return None
         return None
-    known=category in ('full_ACT_recency_pair','full_measured_reference_pair','full_capture_motion_pair','full_sphere_route_pair','full_golf_lateral_pair','full_partner_activity_pair')
+    known=category in ('full_ACT_recency_pair','full_measured_reference_pair','full_capture_motion_pair','full_sphere_route_pair','full_golf_lateral_pair','full_partner_activity_pair','full_finger_feedback_pair')
     if not known:return None
     a,b=first(events_a),first(events_b)
     if a is None and b is None:return dict(reached=False,tick_a=None,tick_b=None,branch=category,scope='mechanism not reached; no causal-prefix pass inferred from first-ball handoff')

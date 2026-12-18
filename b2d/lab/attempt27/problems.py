@@ -7,14 +7,14 @@ def discover(records):
  for r in records:
   for e in r.get('events',[]):
    kind=e.get('kind')
-   if kind in ('joint_excursion','joint_numerical_excursion'): key=('command_to_measured_motion','joint_compliance')
+   if kind in ('joint_excursion','joint_numerical_excursion','support_guard_expired_with_unsafe_proposal'): key=('command_to_measured_motion','joint_compliance')
    elif kind=='repeated_encirclement': key=('approach_capture','retry_without_changed_entry')
    elif kind=='container_motion': key=('transport_contact','side_effect_on_container')
    elif kind=='lost_after_lift': key=('lift_to_transport','unverified_possession')
    elif kind=='completion_without_object_progress': key=('observer_disable','unverified_cycle_exit')
    elif kind=='source_discontinuity': key=('observe_to_close','inconsistent_target_version')
    elif kind=='held_without_delivery': key=('transport_target','held_but_unreachable_delivery')
-   elif kind in ('ineffective_motion','stalled_with_remaining_work'): key=('continuation_or_handoff','no_object_progress')
+   elif kind in ('ineffective_motion','stalled_with_remaining_work','unconfirmed_acquisition_stale','preparation_without_approach_progress'): key=('continuation_or_handoff','no_object_progress')
    elif kind=='not_reached': key=('predecessor_handoff','unreached_method')
    else: continue
    groups[key].append(dict(run=r['run'],layout=r.get('layout'),event=e))

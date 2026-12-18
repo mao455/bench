@@ -9,11 +9,17 @@
 |S005|unverified_cycle_exit|final issued reference checked against current stereo support margin；observed-object completion replaces hand-height cycle completion|surface_domain_v1, verified_cycle_v1|4/4|
 |S006|joint_compliance|final command support-clearance reference；final support clearance using agreement of two independently registered rigid arms|distal_preshape_v8r, consensus_surface_v1|4/4|
 |S007|no_object_progress|observation source acceptance before target integration；reject below-support source before integrating descent goal|distal_preshape_v8r, support_source_v1|10/10|
-|S008|joint_compliance|final support clearance using agreement of two independently registered rigid arms；admit final finger setpoint only with interior joint reserve and parent path/support checks|consensus_surface_v1, joint_interior_v1|0/4|
+|S008|joint_compliance|final support clearance using agreement of two independently registered rigid arms；admit final finger setpoint only with interior joint reserve and parent path/support checks|consensus_surface_v1, joint_interior_v1|4/4|
 |S009|no_object_progress|reject below-support source before integrating descent goal|support_source_v1|0/20|
+|S010|joint_compliance|final support clearance using agreement of two independently registered rigid arms；fixed support model validity at final command boundary|consensus_surface_v1, static_support_v1|4/4|
+|S011|no_object_progress|final support clearance using agreement of two independently registered rigid arms；retain imposed distal preparation or return distal target ownership to existing ACT proposal|consensus_surface_v1, preparation_exit_v1|0/4|
 
-每次chosen前保存实测事件、候选问题、最强替代、分歧预测、完整样本顺序和证据哈希。未知收益不虚构分数。新名字或数字阈值不能清空同一机制的失败。
+每次chosen前保存实测事件、候选问题、最强替代、分歧预测、完整顺序和证据哈希。新名字或数字阈值不能清空同一机制的失败。未知收益不虚构分数。
 
-S008的新证据来自A018物理步1218：首次轻微越界发生时名义手指与桌面145mm、任务球至少102mm、箱AABB104mm分离。目标此前贴近下限；没有原生接触力，其他扰动仍未知。该反例使“只改支持面”不足，选择同臂控制下的手指内部目标余量对照。移除/加入实际反例会改变下一实验；A018和A019同输入真实最终边界均在400拍改令。S008保留S006没有净交付收益、接触异常及下游失败，不因此获得默认资格。
+S008由A018物理步1218的反例选择：首次轻微越界时名义指面距桌145mm、任务球至少102mm、箱AABB104mm。此前目标贴近下限；没有接触力证明。该反例使单靠支持面解释不足，选择同臂控制下的手指目标内部余量。
 
-S007首个四球成功A022在同输入JPEG前缀回放没有改令；同状态抽样也为零。来源筛选发生不等于动作变化，不能据该成功归因控制收益。A012的局部改令仍是真实离线证据，闭环覆盖继续单列。
+S010由通用保护失效扫描选择：原守护在模型年龄10→11拍时撤去已接受的抬高修正。移除/加入实际事件改变下一方法，实际登记并执行固定支持面模型有效性对照。模型未更新的真实年龄保留，初始标定误差及缺模型仍未知。A031636拍、A032786拍真实同输入边界分别改令0.080000/0.020526rad，父重建误差<6e−8rad。
+
+初始停滞扫描还发现未确认的第一帧中心长期限制后续搜索。重新建轨候选在A03416拍和A02936拍真实改令0.04rad，父重建误差0，但全量提名13条记录的离线检测筛查出现152.143mm错误接受。该候选被否定，仿真分配0；三帧一致不能当成身份正确。完整失败代码和测试保留，不以新阈值改名继续。
+
+S011准备退出候选由全量实测扫描提名：只有同一1895布局的两条轨迹满足连续100拍观测、远离捕获区且接近无进展。A028539拍、A027544拍同输入真实边界改令0.06rad，父重建误差<3e−8rad；原四球成功A022无分叉。候选保留支持面及原保护，新布局1921/1922四卡冻结并排在S009之后；未宣称闭环收益。

@@ -1,10 +1,17 @@
-"""Small current research receipt, preserves the original study clock."""
+"""Current recovery receipt from authoritative ledgers; clock never restarts."""
 from datetime import datetime
-from b2d.lab.core import PROJECT,LAB,write,read,lines,sha
-from .state import status
-SP=LAB/'studies/attempt27'
+import subprocess
+from b2d.lab.core import LAB,write,read,lines
+from .state import status,SP
+
 def main():
- out=dict(status=status(),active_batch='S007 A021-A030 serial; S008 A031-A034 queued behind it; original deadline unchanged',next_work=['S008 registered1897/1898, joint_interior_v1 final hand reserve; actual replay A018/A019 forks400; RPC first10 unchanged; pipeline session55557 and watcher92355','S006 complete: parent1/3 versus calibrated1/2; no net delivery gain, major excursions reduced but numerical J still fails; S007 running','consensus_surface_v1 changes real replay C035412 and C006448; independent consensus calibration49/60 accepted, max7.172mm','S007 A022 four native/strict balls but Jfull fail; same-input replay and sampled same-state source replay no command fork, so no attributed benefit; A0231 ball/A0243 balls','284 historical strict-success/late-object/box records have physical subsegment ledgers; still need multiview validation of counts; A017 systematic and first alarm sheet reviewed','publish new core code and Chinese static reports before final; original12hour deadline unchanged'],local_evidence=dict(C035_original='runs/lab/studies/choice27/videos/C035_1830_distal_preshape_v8r.mp4',clips='runs/lab/studies/attempt27/media/index.html',historical_scan='runs/lab/studies/attempt27/all_scan_radii_corrected.json',first_fork='runs/lab/studies/attempt27/C035_C036_first_fork.json'),known_limits=['attempt segmenter reports physical proximity episodes, not yet a validated first-grasp denominator','no closed-loop improvement claim yet','C035 right and left peak times differ; camera exposure stamps absent','radius correction and box initial orientation correction preserved prior frozen evidence','source contract observer identity remains a visual-track hypothesis'])
- write(SP/'RECOVERY.json',out)
- print(out['status'])
+ current=status();scores={r['card_id']:r for r in lines(SP/'results.jsonl')}
+ selections=lines(SP/'selections.jsonl');batches=[]
+ for s in selections:
+  complete=[i for i in s['order'] if i in scores];pending=[i for i in s['order'] if i not in scores]
+  batches.append(dict(batch=s['id'],completed=complete,pending=pending))
+ queue_path=SP/'queue_revision_S010_priority.json'
+ queue=max((read(p) for p in SP.glob('queue_revision*.json')),key=lambda d:d.get('time',0),default=None)
+ out=dict(updated_at=datetime.now().astimezone().isoformat(),status=current,batches=batches,queue_revision=queue,publication_sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),next_work=['Inspect actual PIDs/results and latest queue receipt, which supersede old session IDs; never launch a second simulator','S010 complete: parent[1,1],candidate[1,1]; expiry branch0/2, candidate Jfull0/2; do not attribute changed surface corrections to persistence','Complete frozen S00910+10 qualification; S011 A059..A062 queued after it, inspect actual PIDs/queue receipt' ,'Follow automatic all-stage events to earliest changeable decision; if model expiry fix fails, inspect initial model/calibration or capture preconditions rather than rename expiry thresholds','Update public core/reports and verify GitHub SHA before final delivery; original deadline remains2026-12-19T14:53:08+08:00'],local_evidence=dict(C035_original='runs/lab/studies/choice27/videos/C035_1830_distal_preshape_v8r.mp4',clips='runs/lab/studies/attempt27/media/index.html',all_viewer='runs/lab/studies/attempt27/review.html',historical_scan='runs/lab/studies/attempt27/all_scan_radii_corrected.json'),known_limits=['physical attempt counts remain provisional until multiview validation','no qualified net four-ball improvement','layout-paired prefixes often differ before intervention; no matched-prefix attribution','camera exposure timestamps absent','static support persistence does not bound initial calibration error','A026 native success but strict unknown at early stop; never upgrade missing stable window'])
+ write(SP/'RECOVERY.json',out);print(current)
 if __name__=='__main__':main()

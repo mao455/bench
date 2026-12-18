@@ -33,6 +33,13 @@ def main(ids):
      lo,hi=st['attempt_count_interval'];o=st['object']
      entries=[a for a in attributed['rows'] if a['object_index']==o and (a['countable'] or a['uncertain'])]
      if hi>1 and entries:row['events'].append(dict(kind='repeated_encirclement',object=o,count=None if lo!=hi else lo,count_interval=[lo,hi],first_tick=entries[0]['start'],delivery_tick=st['delivery_tick'],lost_delivery=st['delivery_tick'] is None,scope='physical screen excluding incidental proximity and post-delivery interactions'))
+   if (r/'policy.log').exists():
+    from .support_expiration_scan import find as expiration_events
+    row['events']+=expiration_events(r,c['episodes'][0])
+    from .acquisition_scan import find as acquisition_events
+    row['events']+=acquisition_events(r,c['episodes'][0])
+    from .preshape_stall_scan import find as preparation_events
+    row['events']+=preparation_events(r,c['episodes'][0])
    write(SP/'new_scans'/f'{cid}.json',row);done.add(cid);new.append(row)
    if cid in (read(SP/'blind_review_cards.json').get('cards',[]) if (SP/'blind_review_cards.json').exists() else []):
     dest=SP/'blind_rankings'/f'{cid}.json'

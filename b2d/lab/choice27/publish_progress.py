@@ -17,9 +17,24 @@ def interval(k,n):
  z=1.96;p=k/n;den=1+z*z/n;mid=(p+z*z/(2*n))/den;d=z*sqrt(p*(1-p)/n+z*z/(4*n*n))/den
  return f'{100*(mid-d):.1f}–{100*(mid+d):.1f}%'
 
+def recurrent_summary():
+ path=SP/'batch_reviews/S012_recurrent.json'
+ if not path.exists():return ''
+ review=read(path)
+ text='\n## S012 后续手型复用：独立复核\n\n|方法|分配|首次手型到达|后续重启到达|实际改令|首轮G100|首个重启G100|最终高尔夫|末态依次保留|原生且严格|Jfull通过|\n|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|\n'
+ for name,g in review['groups'].items():
+  text+=f'|{name}|{g["assigned"]}|{g["initial_arrived"]}|{g["recurrent_arrived"]}|{g["recurrent_executed"]}|{g["initial_G100"]}|{g["first_rearm_G100"]}|{g["final_golf"]}|{g["retained_stages"]}|{g["native_strict"]}|{g["Jfull_pass"]}|\n'
+ text+='\n父法影子触发不是执行；同局多个周期不增加独立布局数。G100按各窗口起点重新计算举升，已在运输或已交付的球须结合最终保留解释。纯几何预测只涉及名义指面，不宣称抓取成功。\n'
+ for row in review['rows']:
+  text+=f'\n{row["card_id"]}：合法输入与实际下发独立复核为{row["cutoff"]["status"]}，后续周期{len(row["cycles"])}个。'
+ for pair in review['pairs']:
+  text+=f'\n{pair["A"]}/{pair["B"]}：真实候选分叉{pair["actual_B_fork"]}拍，前缀匹配{pair["prefix"]["same_history_prefix"]}，末态保留B减A为{pair["retained_B_minus_A"]}。'
+ text+=f'\n证据后的下一选择：`{review["selected_next"]}`。尚未形成部署资格。\n'
+ return text
+
 def latest_preshape_summary():
  text='\n## 接触前预形的新证据\n\nS008旧补偿对固定ACT意图累积约800–812mm腔中心漂移；用绝对ACT参考的实际生产函数数值回放消除漂移。这是实现反例，不是物理成功。S009保留同一手形与保护，只更正该参考，并记录完整事前向量。\n'
- for sid in ['S008','S009','S010']:
+ for sid in ['S008','S009','S010','S011']:
   path=SP/'batch_reviews'/f'{sid}.json'
   if not path.exists():
    text+=f'\n{sid}尚未完成整批复核，单侧成绩不代替完整配对。\n';continue
@@ -43,11 +58,18 @@ def latest_preshape_summary():
   text+='\nS010已选择两新布局1832/1833，固定A直接预形、B将拇指joint3/4加入相同0.6/0.5rad形状，指令每拍最多0.06rad。首400同输入命令/状态相同；两段ACT调用59/54未增。独立旁路在单次Policy调用后、RPC发令前记录完整合法输入和指面升高预测；尚未完成配对时不填收益。\n'
  if (SP/'C037_transport_budget_first_probe.json').exists():
   cost=read(SP/'C037_transport_budget_first_probe.json')
-  text+=f'\nC037超时的实际函数数值复现：原规划{cost["original_wall_s"]:.3f}秒，45条路线至少需要{cost["minimum_required_ticks"]}拍，实际剩{cost["original_remaining_ticks"]}拍。仅将已有时间排除条件提前到几何检查前，耗时{cost["budget_first_wall_s"]:.3f}秒，所有45条时间估计与无解决定相同；尚未进入当前冻结候选。原RPC30秒、物理与判据未改。\n'
+  text+=f'\nC037超时的实际函数数值复现：原规划{cost["original_wall_s"]:.3f}秒，45条路线至少需要{cost["minimum_required_ticks"]}拍，实际剩{cost["original_remaining_ticks"]}拍。仅将已有时间排除条件提前到几何检查前，耗时{cost["budget_first_wall_s"]:.3f}秒，所有45条时间估计与无解决定相同；S011/S012共同继承该修复。原RPC30秒、物理与判据未改；新的物理回合尚须实际到达相应运输分支。\n'
  if (SP/'batch_reviews/S010_thumb.json').exists():
   text+='\nS010真实到达的布局1833：A直接预形G与最终高尔夫均通过、末态3球；B固定拇指预形G与最终高尔夫均失败、末态1球。首100拍拇指峰分别0.003951535/0.003266573rad，差0.000684962rad，不支持显著减轻严重异常。1832两法在首球识别失败，均未触发修改。固定拇指形状不再优先。\n'
  if (SP/'selections/S011.json').exists():
   text+='\nS011改为更窄的编码器限位趋势：连续两拍向下运动均超过0.01rad、目标减实测超过0.03rad、尚未越过名义下界且线性预测5拍内到界。C035/C036原记录在419/421拍预警，C038/C041/C042不预警；这些是开发证据。新B保持预警时实测右臂关节构型，不额外抬高，保留原手指闭合；A只记录同一预测。两个新布局1834/1835按A/B、B/A顺序执行。两法共同提前原运输时间排除判断；原物理、预算和RPC保护不改。\n'
+ if (SP/'batch_reviews/S011_contact_hold.json').exists():
+  text+='\nS011四次均到达首次预形，但限位趋势预警0次、实际保持0次；97/99/112/124条预测均通过独立截断重算。G100为0/4，父法后续高尔夫交付1/2，候选0/2，不能归因于未触发保持。C043/C046首次预形期间非拇指远端越界峰0，结束后分别1.524593/1.604920rad，说明后续接近的手形恢复是当前实际异常路径。\n'
+ if (SP/'selections/S012.json').exists():
+  text+='\nS012已选后续右手预形复用：首次预形与两臂、拇指、左手保持原流程；在已完成打开之后，新的近端闭合意图或实测向下接近重新启用原远端形状。打开始终跟随当前一次ACT提案，经过实际限速与路径检查完成；不把打开命令当作物体已释放证据。新布局1836/1837按A/B、B/A配对，尚未收齐前不报告物理收益。\n'
+ if (SP/'C047_initial_box_route_probe.json').exists():
+  text+='\nS012的C047在首球阶段即停止：第3拍两个箱体观测相差973.824mm，各自名义误差40mm，旧代码仍把立体估计锁为持久模型。第6拍原路线无解；在同一实测q上仅改用当拍已有俯视RGB估计，原生产规划器找到完整名义路线。C048则在第298拍进入await_box后等待至终局，两局均未进入新手型分支。另一视角估计并非真值，此数值对照只证明观测选择会改变可行路线，不是抓取恢复。\n'
+ text+=recurrent_summary()
  return text
 
 def build():
@@ -162,13 +184,16 @@ R104视觉持点改变25.448mm，而正确根偏置后的掌内真位移1.616mm�
  physics+='\nS006实际反例：C020掌高约123mm不变，ACT转腕仍令食指目标最低表面从-14.8mm降到约-41.6mm。相对FK参考不是真桌面或接触实测。右手全局越界峰0.762952rad，左手1.195323rad，不能仅看短暂残差恢复。与C019前缀最大实测差0.111627rad，超过原容差，只能作布局级比较。S007修正该模型假设，原速度、几何和物理配置不改。\n'
  physics+=latest_preshape_summary()
  atomic(public/'PHYSICS_AND_CONTROL.md',physics)
+ latest_selection=lines(SP/'selections.jsonl')[-1]
+ latest_cards=[c for c in cards if c['selection']==latest_selection['id']]
+ current_stage='执行中' if any(c['selection']==latest_selection['id'] for c in pending) else '本批已收割' if latest_cards else '尚未发卡，实施与回放中'
  now=f'''# choice27 当前状态
 更新时间：{stamp}
 起时：{b['started_at']}；截止以本机authorization.json为准，恢复不重置。
 已登记{len(cards)}，已收割{len(rows)}，剩余墙钟约{b['remaining_wall_s']/3600:.2f}小时。
-父版：冻结v31仅作带异常的诊断参考；首400继承v22行为。
+父版：直接非拇指预形；首400继承v22行为；全程关节异常仍未解决。
 瓶颈：接触前非拇指预形已能抓持；拇指与后续双手实测越界仍未解决。
-当前批次：S011直接预形对照与限位趋势触发的实测姿态保持，两个新布局配对。
+当前选择：{latest_selection['id']}，{current_stage}；方法：{' / '.join(latest_selection['chosen'])}。
 原生严格成功不能覆盖Jfull失败；新修正未触发不能归因。
 命令：`.envs/policy/bin/python -m b2d.lab.choice27 resume`
 查看：`.envs/policy/bin/python -m b2d.lab.choice27 status`

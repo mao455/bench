@@ -246,6 +246,10 @@ def late_box_summary():
 
 
 def build(docs=None, update_local=True):
+ if docs is None and (SP/'FINAL_RECEIPT.json').exists():
+  sealed=read(SP/'FINAL_RECEIPT.json')
+  if sealed['results_sha256']!=sha(SP/'results.jsonl'):raise ValueError('Scores changed after sealing; use a new staged final review')
+  return dict(sealed=True,report='docs/research/choice27/published/FINAL_REPORT.md')
  docs=Path(docs) if docs is not None else PROJECT/'docs/research/choice27';public=docs/'published';rows=lines(SP/'results.jsonl');cards=lines(SP/'experiments.jsonl');assert len({r['card_id'] for r in rows})==len(rows);by=defaultdict(list)
  for r in rows:by[r['version']].append(r)
  stamp=datetime.now().astimezone().isoformat(timespec='seconds');b=budget();pending=[c for c in cards if c['id'] not in {r['card_id'] for r in rows}]
@@ -344,7 +348,7 @@ C003最早联合异常比400拍风险预测晚50拍。这一提前量只支持�
 
 R089共52个有界转动关节，运行时全序与活跃序一致、无mimic、单位rad，URDF限位一致，不可换周。HDF预动作q恰等于上一控制区间第三个60Hz物理后状态，最大差0。原始动作和完整目标映射差0。
 
-右小指joint3下界-0.4804rad，峰值实测-2.816644rad，超界2.336244rad；当时命令约-0.038602rad且合法。首次超过0.005rad在物理步1300，峰1361（HDF第454拍）。右/左全程峰越界2.336244/0.470486rad。它不是命令裁剪问题，也没有足够力证据确定接触病因。独立接管把早期预形和下降改到更早；是否代价过大由整局交付保留判断。
+右小指joint3下界-0.4804rad，峰值实测-2.816644rad，超界2.336244rad；当时命令约-0.038602rad且合法。全体关节首次超过0.005rad在物理步1300，首先是右食指joint3；峰值小指joint3首次超过该带在1322，峰1361（HDF第454拍）。右/左全程峰越界2.336244/0.470486rad。它不是命令裁剪问题，也没有足够力证据确定接触病因。独立接管把早期预形和下降改到更早；是否代价过大由整局交付保留判断。
 
 历史135个Q1且M样本中，首400超过0.005rad为12个，全记录超过该带为89个；窗口不能混用。v22成功异常分别是Q021/1776的0.045244rad和R059/1790的0.005607rad；不能都归到准入批。J400/Jfull使用1e-4rad数值比较容差，0.005rad仅历史诊断带。缺尾段不补帧；60Hz补充审计与20Hz原分母分列。
 

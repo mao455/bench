@@ -40,13 +40,15 @@ def collect():
             Q1_M_J400=sum(bool(r.get('Q1_M_J400')) for r in known),
             J400=dict(Counter(r.get('J400','unknown') for r in known)),Jfull=dict(Counter(r.get('Jfull','unknown') for r in known)),
             geometry=dict(Counter(r.get('full_geometry','unknown') for r in known)),
+            completed_geometry=dict(Counter(r.get('full_geometry','unknown') for r in complete)),
             completed_ordered=dict(Counter(str(r.get('ordered_stages')) for r in complete)),
             completed_retained=dict(Counter(str(r.get('retained_stages')) for r in complete)))
     groups=defaultdict(list);parts=defaultdict(list)
     for r in joined:groups[(r['version'],r['partition'])].append(r);parts[r['partition']].append(r)
-    sources=['authorization.json','experiments.jsonl','results.jsonl','historical_audit.json','final_regression.log']
+    sources=['authorization.json','experiments.jsonl','results.jsonl','choices_after_evidence.jsonl','historical_audit.json','final_regression.log']
     sources += [str(p.relative_to(SP)) for p in sorted((SP/'batch_reviews').glob('*.json'))]
     sources += [p.name for p in SP.glob('S02*_actual*json')]
+    sources += [n for n in ['S025_bounded_reproduction_disposition.json','C118_takeover_tracking_audit.json','tracking_wait_v26_divergence.json','video_final_append_receipt.json','ball_asset_audit.json','R089_first_vs_peak_joint_clarification.json','C125_inherited_source_physical_audit.json','C125_source_switch_command_audit.json'] if (SP/n).exists()]
     evidence={p:sha(SP/p) for p in sources if (SP/p).exists()}
     return dict(created=datetime.now().astimezone().isoformat(timespec='seconds'),budget=budget(),
         total=count(joined),partitions={p:count(rr) for p,rr in parts.items()},
@@ -72,13 +74,13 @@ def prepare(publish=False, stop_reason=None):
     shutil.copytree(dest,stage,dirs_exist_ok=True)
     progress(stage,update_local=False)
     public=stage/'published'; t=facts['total']
-    counts=['# choice27 分区与版本分母\n','按唯一卡号和唯一评分去重。每个区内的布局去重，跨区可能复用，不能相加当独立布局。原生与严格未知不补成失败；运行截断另列。Wilson区间是分配层描述，重复布局相关性未校正，不能作为泛化置信区间。\n']
+    counts=['# choice27 分区与版本分母\n','按唯一卡号和唯一评分去重。每个区内的布局去重，跨区可能复用，不能相加当独立布局。自然新布局分区包括既有父法的固定配对；同布局A/B是两次分配、一个布局。原生与严格未知不补成失败；运行截断另列。Wilson区间是分配层描述，重复布局相关性未校正，不能作为泛化置信区间。\n']
     counts.append(table(['分区','分配/评分','区内布局','运行状态','Q1∩M','Q1∩M∩J400','原生∩严格','再∩Jfull','严格P/F/U'],[
         [p,f"{v['allocated']}/{v['scored']}",v['layouts'],v['runtime'],v['Q1_M'],v['Q1_M_J400'],v['native_strict'],v['native_strict_Jfull'],'/'.join(str(v['strict'].get(k,0)) for k in ['pass','fail','unknown'])] for p,v in facts['partitions'].items()]))
     counts.append(table(['版本','分区','分配','布局','Q1∩M∩J400','原生∩严格','95% Wilson','Jfull P/F/U'],[
         [r['version'],r['partition'],r['allocated'],r['layouts'],r['Q1_M_J400'],r['native_strict'],interval(r['native_strict'],r['allocated']),'/'.join(str(r['Jfull'].get(k,0)) for k in ['pass','fail','unknown'])] for r in facts['versions']]))
     counts += ['\n完整执行回合的最多顺序达成阶段：'+str(t['completed_ordered'])+'。末态顺序保留：'+str(t['completed_retained'])+'。非顺序的单球成功不填入顺序进度。\n',
-        '\n完整规定几何检查：'+str(t['geometry'])+'。J400：'+str(t['J400'])+'；Jfull：'+str(t['Jfull'])+'。关节检查基于20Hz记录，采样间60Hz异常不由此排除。\n',
+        '\n已记录范围几何结果（截断不认证整局）：'+str(t['geometry'])+'；完整执行回合几何结果：'+str(t['completed_geometry'])+'。J400：'+str(t['J400'])+'；Jfull：'+str(t['Jfull'])+'。关节检查基于20Hz记录，采样间60Hz异常不由此排除。\n',
         '\n严格未知卡：'+', '.join(facts['unknown_cards'])+'。非完整执行卡：'+', '.join(facts['incomplete_cards'])+'。\n']
     atomic(public/'FINAL_COUNTS.md','\n'.join(counts));write(public/'FINAL_COUNTS.json',facts)
     paired=[];score={r['card_id']:r for r in facts['rows']}
@@ -89,7 +91,7 @@ def prepare(publish=False, stop_reason=None):
             a,b=[score[c] for c in pair]
             def outcome(r):return None if r.get('strict_status')=='unknown' or not r['scored'] else r.get('native') is True and r.get('strict_status')=='pass'
             aa,bb=outcome(a),outcome(b);win='未知' if aa is None or bb is None else '同成' if aa and bb else 'A独胜' if aa else 'B独胜' if bb else '同败'
-            delta=None if a.get('retained_stages') is None or b.get('retained_stages') is None or a.get('launch_failure') or b.get('launch_failure') else b['retained_stages']-a['retained_stages']
+            delta=None if a['runtime']!='executed' or b['runtime']!='executed' or a.get('retained_stages') is None or b.get('retained_stages') is None or a.get('launch_failure') or b.get('launch_failure') else b['retained_stages']-a['retained_stages']
             paired.append([s['id'],pair[0],pair[1],a['episode'],win,delta,a['partition']])
     atomic(public/'FINAL_PAIRS.md','# choice27 固定指派的布局级配对\n\n结果为原生∩严格；净得失为末态顺序保留B−A。这里只汇总预登记二元pair，不补造三法比较或考核配对。共同前缀和真正分叉的因果证据仍查各批复核；不由同布局推定同物理历史。\n\n'+table(['批','A','B','布局','原生∩严格','末态净得失','分区'],paired))
     report=f'''# choice27 最终报告
@@ -100,7 +102,7 @@ def prepare(publish=False, stop_reason=None):
 
 ## 1. 机器人具体如何执行，ACT替代到哪一步
 
-首球沿已有RGB定位、几何规划、闭合、运输、释放和桥接；首400拍并非始终不调用ACT。C065同输入首400含28次ACT调用，不能把已有规划段再次算成本轮移除ACT。后续父法由ACT给动作意图，并有实测参考、步长/路径和视觉平面修正。
+起始冻结父法选择v31的可回放原生且严格成功记录；v35的R102严格未知，不因更新便自动升级。两者均不能当关节合规示范。首球沿已有RGB定位、几何规划、闭合、运输、释放和桥接；首400拍并非始终不调用ACT。C065同输入首400含28次ACT调用，不能把已有规划段再次算成本轮移除ACT。后续父法由ACT给动作意图，并有实测参考、步长/路径和视觉平面修正。
 
 独立高尔夫捕获段拥有右臂与右手、左侧保持上一实际目标，按预形→转向/对齐→下降→闭合→试抬执行；未知、路径或跟随拒绝时，从当前RGB/q回交ACT并清掉旧聚合。S002两次实际接管111/172拍，ACT调用0；但两布局第二球均父法独胜，末态3对1、4对0。S013候选1/2实际接管、到达对齐1/2、闭合0/2，独立G=0；其四球成功发生在后续父法，不能计为独立捕获成功。S017直接对比保留接管与交给ACT，两边G220和最终高尔夫均0/2。
 
@@ -108,9 +110,9 @@ def prepare(publish=False, stop_reason=None):
 
 ## 2. 物体模型、关节异常和代价
 
-四球实际都为原RigidObject/convexDecomposition，未发现形变自由度。仿真配置质量依次0.2/0.046/0.18/0.058kg，尺度0.05/1/1.2/1；不是现实材料测量。高尔夫根到球心偏置(-6.5395,-30.4375,20.9435)mm随姿态旋转。接触柔顺、摩擦滑移、数值穿透的具体病因仍不能从渲染判定。原物理不变。[完整来源及限制](PHYSICS_AND_CONTROL.md)。
+四球实际都为原RigidObject/convexDecomposition，未发现形变自由度。仿真配置质量依次0.2/0.046/0.18/0.058kg，尺度0.05/1/1.2/1；不是现实材料测量。高尔夫根到球心偏置(-6.5395,-30.4375,20.9435)mm随姿态旋转。接触柔顺、摩擦滑移、数值穿透的具体病因仍不能从渲染判定。原物理不变。[逐球资产与模型限制](ASSET_MODEL_SCOPE.md)，[物理控制复核](PHYSICS_AND_CONTROL.md)。
 
-R089实际52个有界转动关节，命名、映射、rad单位、限位和20/60Hz同步已经复核；右小指joint3下界−0.4804rad，实测−2.816644rad，峰超界2.336244rad，命令约−0.038602rad合法。首次0.005rad越界在物理步1300，峰1361；不是角度换周或命令超界。缺少足够接触力记录，具体受载原因未解。
+R089实际52个有界转动关节，命名、映射、rad单位、限位和20/60Hz同步已经复核；右小指joint3下界−0.4804rad，实测−2.816644rad，峰超界2.336244rad，命令约−0.038602rad合法。全体关节首次0.005rad越界在物理步1300（右食指joint3）；峰值小指joint3首次为1322，峰1361；不是角度换周或命令超界。缺少足够接触力记录，具体受载原因未解。
 
 历史135个Q1∩M样本，首400超过0.005rad为12个，整段89个。Q021/1776与R059/1790首球异常分别0.045244/0.005607rad，不能都归在准入批。J用1e−4rad数值容差，0.005rad只作历史诊断带。R104视觉持点变化25.448mm、校正根偏置后的掌内真变化1.616mm，撤销了“大幅滑移/软球形变”的推断。
 
@@ -127,6 +129,8 @@ S006父法两次异常风险预告提前3/9拍=0.15/0.45s，均命中近期异�
 S022、S023各四次自然Full分配，新增窗口均0到达；S024四次也未到箱体恢复条件。未到达不是误报0或修复有效。[所有分母与条件](DOMAIN_REPORT.md)。
 
 ## 4. 哪条证据真正改变了选择
+
+一个已经真正改令并实动的反例链是S008→S009：旧协同补偿对固定ACT意图仍累计约800–812mm漂移，数值复核推翻了增量参考假设。S009改为绝对ACT参考，再在两个新布局固定配对。C036第400拍实际相对父提案改令0.060543rad，累计106条改令；15拍后非拇指远端实测约0.5992–0.5995rad/0.49995–0.49998rad，目标为0.6/0.5rad。100拍内达到G、球最高升246.664mm，但最终只保留1球，父对照C035保留4球。另一候选C037首令402拍、138条改令，腔中心跟随中位1.510mm，球在100拍内升0mm；后续运行截断，最终交付未知。该证据说明参考错误已修、实际动作执行，却不证明几何补偿能交付；下一选择转向首次接触/拇指异常。按布局比较，不因输入回放相同就假定物理前缀相同。这里仍使用ACT意图，不计作完整独立捕获移除ACT。
 
 原计划把C107第二球固定原地转腕+对角接近改为联合转向/接近。离线直接路线在原40mm箱体误差包络之外仍有1.811mm最小余量，同时遵守0.04rad与5mm步长需74拍运输、共157拍，剩209拍；旧“200+10>209”误重复计算稳定时间已撤回。C110所试路线全部拒绝，不能声称通用可行。
 
@@ -150,7 +154,7 @@ S024完整新布局：A末态[4,1]、B[4,2]，各1/2原生∩严格，全4局Jfu
 
 ## 6. 证据、资源、状态与恢复
 
-起时2026-12-18 13:58:05+08，原截止2026-12-19 01:58:05+08。单worker、每次上限1800s、1190拍、60/20Hz、K=1；已预分配{facts['allocated_steps']}决策拍，运行记录串行墙钟{facts['run_wall_seconds']/3600:.3f}h。离线工作与仿真重叠，不能与墙钟重复相加。训练/official/holdout均0。当前剩余墙钟{facts['budget']['remaining_wall_s']:.1f}s。额外最终回归47项通过，先前专项55项检查与回放证据保持。
+起时2026-12-18 13:58:05+08，原截止2026-12-19 01:58:05+08。单worker、每次上限1800s、1190拍、60/20Hz、K=1；已预分配{facts['allocated_steps']}决策拍，运行记录串行墙钟{facts['run_wall_seconds']/3600:.3f}h。离线工作与仿真重叠，不能与墙钟重复相加。训练/official/holdout均0。当前剩余墙钟{facts['budget']['remaining_wall_s']:.1f}s。额外最终回归48项通过，先前专项55项检查与回放证据保持。
 
 停止原因：{stop_reason or '研究仍在执行；本文件仅预览，不能冒充已经停止。'}
 
@@ -159,6 +163,8 @@ S024完整新布局：A末态[4,1]、B[4,2]，各1/2原生∩严格，全4局Jfu
 原录像仅本机`runs/lab/studies/choice27/videos/index.html`，私有包`runs/lab/studies/choice27/review_videos.zip`；均由实际HDF相机帧或原MP4导出，无仿真重演。代表原片R089、C035、C105、C113、C115；具体文件名和校验见同目录index.json。公开仅源码、静态配置与报告，不上传原轨迹、权重或视频。
 '''
     report += '\n'+late_box_summary()
+    if (SP/'S025_bounded_reproduction_disposition.json').exists():
+        report+='\nS025已经用完事前四次定向复现上限；不再按通用审计器的重试建议盲目加局。正式追加处置见本机S025_bounded_reproduction_disposition.json；实际下一选择为从完整S024的C118证据启动S026。原S025评分回执保持不变。\n'
     s26=SP/'batch_reviews/S026_tracking_admission.json'
     if s26.exists():
         r=read(s26)
@@ -169,6 +175,12 @@ S024完整新布局：A末态[4,1]、B[4,2]，各1/2原生∩严格，全4局Jfu
         for view in ['METHOD_TREE.md','DOMAIN_REPORT.md','PHYSICS_AND_CONTROL.md']:
             fp=public/view;atomic(fp,fp.read_text()+extra)
 
+    if (SP/'C125_inherited_source_physical_audit.json').exists():
+        detail='\n## C125：最后实际到达的失败链\n\n新增接管等待没有触发；原有腕部观察恢复却首次在本批真实改令。501拍接管，515拍换视角、522到达；537拍当前腕部历史允许恢复，实际相对原来源指令在肘关节改变0.021778226rad，随后15拍掌实动44.393mm。43条当前lossless腕部记录、原视角选择及未来篡改审计通过。此收益属于继承的腕部来源分支，不能记为tracking_wait_v26收益。源码见[来源优先条件](../../../../b2d/lab/choice27/post_view_wrist.py)和[实际闭合入口](../../../../research/work/choice27/B/rep1/tracking_wait_v26/geometric_capture.py)。\n\n实际堵点随后出现：545拍两个合法来源相距111.249mm，腕部来源仍仅8拍旧、在原10拍期限内，新的原支持面来源却被优先采用；下降目标随之跳变。556拍又切回腕部，558拍再退回原来源。565拍抵达的是此前腕部目标，但闭合入口只检验位置误差小于8mm，未同时要求当前中心新鲜/一致；它把20拍旧的另一来源写为闭合中心，超过本段原10拍新鲜条件。闭合20拍掌实际移动99.740mm，试抬未确认，625拍回交ACT。\n\n离线原生解释：537拍视觉球心误差35.078mm，565拍106.071mm，585拍125.073mm；末段球未受控举升。501–625独立段ACT调用0，20Hz关节超限峰0，独立G失败，最终顺序保留1球、整局Jfull仍失败。这里的FK指尖原点距离只是几何标记，未冒充原生接触。\n\n因此下一次有预算的修复应优先核对来源冲突后的控制权，以及闭合目标与当前模型的时间/身份一致性，不能继续只调跟随阈值或把三帧一致当成位置正确。本轮原1800s登记余量已经不足，未添加无法完成正常Full配对的新补丁；保留这条真实失败与已有冻结版本。\n'
+        report+=detail
+        atomic(public/'C125_SOURCE_SWITCH.md','# 实际来源恢复与后续闭合失败\n'+detail)
+        for view in ['METHOD_TREE.md','DOMAIN_REPORT.md','PHYSICS_AND_CONTROL.md']:
+            fp=public/view;atomic(fp,fp.read_text()+detail)
     report += '\n## 证据哈希（原件仅本机）\n\n'+table(['研究目录相对文件','SHA256'],facts['sources'].items())
     atomic(public/'FINAL_REPORT.md',report)
     if publish:

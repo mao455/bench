@@ -6,4 +6,4 @@
 
 首批冻结父法是 v31 的逐文件一致副本，仅作异常诊断对照。v22首球29局中24局Q1且M通过；这不认证全部关节。原R089全局成功同时有2.336244rad实测指关节越界，不能作为合格部署示范。新方法从首400拍后接管ACT的右手接近，前瞻记录后再发第一条不同动作。
 
-当前事实以本机追加式 `selections.jsonl`、`experiments.jsonl`、`results.jsonl` 为准。未执行的替代收益未知，不把离线动作分歧计为物理成功。研究仍在执行；[当前结果](published/PROGRESS_REPORT.md)、[逐卡结果](published/EXPERIMENTS.md)、[方法树](published/METHOD_TREE.md)、[定义域](published/DOMAIN_REPORT.md)、[当前恢复状态](NOW.md)。最终报告尚未生成。
+当前事实以本机追加式 `selections.jsonl`、`experiments.jsonl`、`results.jsonl` 为准。未执行的替代收益未知，不把离线动作分歧计为物理成功。本轮已停止；[当前结果](published/PROGRESS_REPORT.md)、[逐卡结果](published/EXPERIMENTS.md)、[方法树](published/METHOD_TREE.md)、[定义域](published/DOMAIN_REPORT.md)、[当前恢复状态](NOW.md)。[最终报告](published/FINAL_REPORT.md)与[按分区的最终计数](published/FINAL_COUNTS.md)已经封存。

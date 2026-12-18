@@ -106,6 +106,9 @@ def status():
 
 def next_action():
     pending=unfinished()
+    if not pending and (SP/'FINAL_RECEIPT.json').exists():
+        sealed=read(SP/'FINAL_RECEIPT.json')
+        return dict(action='stop',reason=sealed['reason'],budget=budget(),final_report='docs/research/choice27/published/FINAL_REPORT.md',clock_reset=False)
     if not pending:
         choices=lines(SP/'choices_after_evidence.jsonl');selections=lines(SP/'selections.jsonl');evidence=lines(SP/'evidence.jsonl')
         current=selections[-1] if selections else None

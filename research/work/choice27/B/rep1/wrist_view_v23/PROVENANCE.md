@@ -1,0 +1,3 @@
+# wrist_view_v23
+
+S022 selected before implementation after sealed S021. Parent active_view_v22, original first400 unchanged. Independent current wrist history after actual view: enabled=True. Known21mm radius,35mm correspondence,3distinct observations with15mm spread, original20tick association/10tick freshness, nominal36mm robot exclusion. Supports only original-missing/expired view-observe and resumed align/descent. Original floor, view15tick, phase90/total220, command/tracking/M and ACT handoff remain. This is no grasp/identity certificate; C095 andC061counterexamples retained. No raw truth or outcome used online.

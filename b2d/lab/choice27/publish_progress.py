@@ -200,12 +200,21 @@ def first_source_summary():
 def active_view_summary():
  text='\n## 主动换视角与首球准入边界\n'
  p=SP/'S020_firstblock_qualification_counterexample.json'
- if p.exists():text+='\nS020连续前10局C083–C092仅7/10满足Q1∩M，低于8/10，因此同版5+20整体准入不成立；剩余锁定10局继续完成，不按事后无望而删减分母。S021退回首400未改的issued_gate_v16t父版。\n'
+ if p.exists():
+  complete=SP/'batch_reviews/S020_first_source.json'
+  tail='后10局已完整完成8/10，合计15/20，20局J400全部通过，原生且严格0/20。' if complete.exists() else '剩余锁定10局继续完成，不按事后无望而删减分母。'
+  text+='\nS020连续前10局C083–C092仅7/10满足Q1∩M，低于8/10，因此同版5+20整体准入不成立；'+tail+'S021退回首400未改的issued_gate_v16t父版。\n'
  if (SP/'selections/S021.json').exists():text+='\nS021仅在第二球align实测误差小于10mm、模型超过10拍旧时选择一次40mm横移视角。八方向有限搜索保留原M、5mm参考步长、0.04rad关节步长、0.08rad跟随、桌面和RGB箱体不确定包络保护；最多15拍等待三条不同时间的运动后观测、15mm一致性和当前21mm腕部估计35mm以内相符。可见性预测与身份、抓取G分开。C073/C084实际Capture数值首令分别改变0.016932367/0.006879817rad；C082无安全包络路径而拒绝，C061错误身份在无新观测数值夹具中24拍有限回交。这些还不是物理成功。\n'
  for p in sorted((SP/'batch_reviews').glob('*_active_view.json')):
   r=read(p);text+=f'\n### {r["selection"]}完整物理复核\n\n|方法|分配|分支到达|模型可行|实际换视角|视角到达|重新观测|独立段G|末态保留|原生且严格|Jfull通过|\n|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|\n'
   for name,g in r['groups'].items():text+=f'|{name}|{g["assigned"]}|{g["branch_arrived"]}|{g["model_feasible"]}|{g["view_triggered"]}|{g["view_arrived"]}|{g["fresh_reacquired"]}|{g["owned_G"]}|{g["retained"]}|{g["native_strict"]}|{g["Jfull_pass"]}|\n'
   text+=f'\n证据后的下一选择：`{r["selected_next"]}`。前缀不匹配仅报告布局级净得失；影子父法不计候选执行。\n'
+ if (SP/'selections/S022.json').exists():
+  text+='\nS022由完整S021反例改选：C105实际503拍改令，15拍掌移动40.145mm，512到达新视角，但513–527原支持面检测全缺失，独立G失败。当前腕部516/520/527三次估计在原15mm一致性内，527源历史spread7.995mm，旧代码因另一来源缺失而不读取腕部。新B只在已到达视角后的观测及返回align/descend使用此独立来源，原21mm半径、35mm对应、36mm机器人排除区、10拍新鲜度与全部动作保护/预算保留；A仅旁路记录。真实Capture同输入527拍新命令差0.038203816rad；首400三历史命令与控制状态完全一致，15条当前lossless输入和未来篡改检查通过。原独立审计器曾把tuple/list关节名表示差异误报为不匹配，修正仅规范表示，旧失败回执保留。物理收益以新配对为准。\n'
+ for p in sorted((SP/'batch_reviews').glob('*_post_view_wrist.json')):
+  r=read(p);text+=f'\n### {r["selection"]}独立腕部来源完整复核\n\n|方法|分配|到达来源窗口|历史有效|实际应用|实际改令|下降|闭合|独立G|末态保留|原生且严格|Jfull通过|\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|\n'
+  for name,g in r['groups'].items():text+=f'|{name}|{g["assigned"]}|{g["source_stage_arrivals"]}|{g["eligible_runs"]}|{g["applied_runs"]}|{g["command_changed_runs"]}|{g["descend"]}|{g["close"]}|{g["owned_G"]}|{g["retained"]}|{g["native_strict"]}|{g["Jfull_pass"]}|\n'
+  text+=f'\n下一选择：`{r["selected_next"]}`；当前观察一致不等于身份或抓取成功；前缀不匹配仅布局级比较。\n'
  return text
 
 
@@ -328,7 +337,7 @@ R104视觉持点改变25.448mm，而正确根偏置后的掌内真位移1.616mm�
 更新时间：{stamp}
 起时：{b['started_at']}；截止以本机authorization.json为准，恢复不重置。
 已登记{len(cards)}，已收割{len(rows)}，剩余墙钟约{b['remaining_wall_s']/3600:.2f}小时。
-首球：父版继承v22；S019候选改变来源选择，按5+20重新准入；全程关节异常仍未解决。
+首球：父版继承v22；S020来源候选5+20准入失败，S021保留原父版首400；全程关节异常仍未解决。
 瓶颈：球身份错认、遮挡后控制权交接、早期失持；双手实测越界仍未解决。
 当前选择：{latest_selection['id']}，{current_stage}；方法：{' / '.join(latest_selection['chosen'])}。
 原生严格成功不能覆盖Jfull失败；新修正未触发不能归因。

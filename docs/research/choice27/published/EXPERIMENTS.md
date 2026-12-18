@@ -1,6 +1,6 @@
 # choice27 实验卡摘要
 
-更新：2026-12-18T22:45:21+08:00。未运行或运行中不填零分。
+更新：2026-12-18T23:51:18+08:00。未运行或运行中不填零分。
 
 |卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|
 |---|---|---:|---|---|---|---|---:|---|
@@ -98,14 +98,22 @@
 |C092|source_consistency_v21|1862|assessment|False/fail|pass/pass|pass/fail|2|20261218_214901_c67efeca|
 |C093|source_consistency_v21|1863|assessment|False/fail|pass/pass|pass/fail|1|20261218_214901_97a799ec|
 |C094|source_consistency_v21|1864|assessment|False/fail|pass/pass|pass/fail|0|20261218_214902_207068a1|
-|C095|source_consistency_v21|1865|assessment|待完成|未知|未知|未知|20261218_214902_d80ed30c|
-|C096|source_consistency_v21|1866|assessment|待完成|未知|未知|未知|20261218_214902_aee9ce37|
-|C097|source_consistency_v21|1867|assessment|待完成|未知|未知|未知|20261218_214903_02036259|
-|C098|source_consistency_v21|1868|assessment|待完成|未知|未知|未知|20261218_214903_ad636053|
-|C099|source_consistency_v21|1869|assessment|待完成|未知|未知|未知|20261218_214903_d6ae2e6a|
-|C100|source_consistency_v21|1870|assessment|待完成|未知|未知|未知|20261218_214903_303f0577|
-|C101|source_consistency_v21|1871|assessment|待完成|未知|未知|未知|20261218_214904_0048875a|
-|C102|source_consistency_v21|1872|assessment|待完成|未知|未知|未知|20261218_214904_87ab5b46|
+|C095|source_consistency_v21|1865|assessment|False/fail|pass/pass|pass/fail|1|20261218_214902_d80ed30c|
+|C096|source_consistency_v21|1866|assessment|False/fail|pass/pass|pass/fail|1|20261218_214902_aee9ce37|
+|C097|source_consistency_v21|1867|assessment|False/fail|pass/pass|pass/fail|1|20261218_214903_02036259|
+|C098|source_consistency_v21|1868|assessment|False/fail|fail/unknown|pass/fail|0|20261218_214903_ad636053|
+|C099|source_consistency_v21|1869|assessment|False/fail|fail/unknown|pass/pass|0|20261218_214903_d6ae2e6a|
+|C100|source_consistency_v21|1870|assessment|False/fail|pass/pass|pass/fail|1|20261218_214903_303f0577|
+|C101|source_consistency_v21|1871|assessment|False/fail|pass/pass|pass/fail|1|20261218_214904_0048875a|
+|C102|source_consistency_v21|1872|assessment|False/fail|pass/pass|pass/fail|1|20261218_214904_87ab5b46|
+|C103|issued_gate_v16u|1873|frozen_reference|False/fail|fail/unknown|pass/pass|0|20261218_231748_0a032a2d|
+|C104|active_view_v22|1873|intervention|False/fail|fail/pass|pass/fail|1|20261218_231748_8c1309db|
+|C105|active_view_v22|1874|intervention|False/fail|pass/pass|pass/fail|2|20261218_231748_308a87e4|
+|C106|issued_gate_v16u|1874|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_231748_9a9181ec|
+|C107|active_view_v22r|1875|frozen_reference|待完成|未知|未知|未知|20261218_234936_4e53d807|
+|C108|wrist_view_v23|1875|intervention|待完成|未知|未知|未知|20261218_234937_63d80dab|
+|C109|wrist_view_v23|1876|intervention|待完成|未知|未知|未知|20261218_234937_4ace09b4|
+|C110|active_view_v22r|1876|frozen_reference|待完成|未知|未知|未知|20261218_234937_495952c9|
 
 每次1190决策拍预分配，原生早停保留。失败、截断和重试均计费；S004不是新的独立布局。无训练、official或holdout。
 
@@ -113,7 +121,7 @@
 
 |文件（相对研究目录）|SHA256|
 |---|---|
-|`results.jsonl`|`fee47703f155c3a18b6fb8b929d3081ae30b5c7c280fcbd396cefc23e2f91c9e`|
+|`results.jsonl`|`09afd507ae16d92970360fed77a27fe869f5887cd0c7e9e8830bc6e1dbdb3973`|
 |`historical_audit.json`|`954de0872d8675739bee6a09ec657a0ce3ff17ae2f387e79335286fed181794c`|
 |`AA_review.json`|`38247e946abc3001b84cd0809de14dff16df3a531802b5832d035b8a787c9dfb`|
 |`C009_runtime_error.json`|`9029c1dac82a498fa16fb9b102ccc748e666ef8e2e0c5b2772f3e2b39f9d251e`|

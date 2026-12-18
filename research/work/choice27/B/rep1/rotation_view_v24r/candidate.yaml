@@ -1,0 +1,16 @@
+entry: controller.py
+input_fields:
+- q
+- rgb
+- instruction
+parent: rotation_view_v24
+training_source: none; frozen ACT outside independent capture
+mechanism: After400 current maskedstereo box recovery after incompatible overheadhistory;
+  shadow only
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: false
+first_prefix_parent: measured_handoff_v22
+name: rotation_view_v24r
+choice27_rotation_view_enabled: true
+choice27_late_box_enabled: false

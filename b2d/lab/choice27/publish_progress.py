@@ -229,6 +229,19 @@ def rotation_view_summary():
   r=read(p);text+=f'\n### {r["selection"]}转向后视角恢复完整复核\n\n|方法|分配|到达|模型可行|实际换视角|到达视角|重新观测|独立G|末态保留|原生且严格|Jfull通过|\n|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|\n'
   for name,g in r['groups'].items():text+=f'|{name}|{g["assigned"]}|{g["branch_arrived"]}|{g["model_feasible"]}|{g["view_triggered"]}|{g["view_arrived"]}|{g["fresh_reacquired"]}|{g["owned_G"]}|{g["retained"]}|{g["native_strict"]}|{g["Jfull_pass"]}|\n'
   text+=f'\n下一选择：`{r["selected_next"]}`。保持全部指派分母；未到达、错误预测与真实接管分开。\n'
+ return text+late_box_summary()
+
+
+def late_box_summary():
+ text=''
+ if (SP/'selections/S024.json').exists():
+  text+='\n## S024：持球运输中的箱体来源恢复\n\n完整S023两法均未触发转向后视角分支，A保留[0,3]、B[0,0]。原本已准备直接联合转腕/接近，但C113的新证据改变选择：首球实际已升高约250mm且掌内位置保持稳定，箱体原生XY位移为0，原俯视箱体估计却漂移320.284mm，误差中位120.656mm。早期没有建立双目锚点，离开observe/clearance后原代码不再尝试该来源，运输持续追逐错误目标到1190拍。\n'
+  text+='\n已有MaskedBox用当前编码器投影整机并遮除机器人，再用当前双目RGB找箱体；普通未遮罩双目在400/420/430拍会选到机器人。S024不再优先第二球路径，改为400拍后、无初始锚点且仍在首球raise/transport/await_box时，发现最近10条且20拍内原箱体XY观测跨度>80mm（两份原40mm误差带）后使用现有MaskedBox/BoxBelief。每5拍更新当前双目；沿用三次25mm位置一致性、50mm尺寸门槛、新鲜5拍、手面高于箱沿60mm时至多40拍历史模型。未知则持球等待；没有永久锚点或虚构新观测时刻。\n'
+  text+='\n实际first_ball.Policy数值回放：A重现C113的400–430拍全部原命令；B在404拍停止追逐旧箱体，转入await_box，实际目标差0.022934675rad，并在首次分歧停止借用父反馈。三段实际Policy首400命令与状态完全一致；新候选仅更新自己的first_ball源码校验，原加载保护保留。27条/1条因果预测、12张/2张当前双目图和未来篡改检查通过；归档证明使用JPEG，实跑记录lossless。55项检查通过。新首球恢复仍是开发候选，未重新完成5+20首球或整局准入，不能由首400同输入一致宣称部署资格。\n'
+ for p in sorted((SP/'batch_reviews').glob('*_late_box.json')):
+  r=read(p);text+=f'\n### {r["selection"]}完整物理复核\n\n|方法|分配|来源恢复到达|模型可用|实际改令|分叉后首球交付|末态保留|原生且严格|Jfull通过|\n|---|---:|---:|---:|---:|---:|---|---:|---:|\n'
+  for n,g in r['groups'].items():text+=f'|{n}|{g["assigned"]}|{g["arrived"]}|{g["usable_runs"]}|{g["actual_command_runs"]}|{g["postfork_firstball_delivery"]}|{g["retained"]}|{g["native_strict"]}|{g["Jfull_pass"]}|\n'
+  text+=f'\n下一选择：`{r["selected_next"]}`。原生、严格、关节与前缀因果范围分别报告；原首球段早已不调用ACT，本修复不重复计为移除ACT。\n'
  return text
 
 

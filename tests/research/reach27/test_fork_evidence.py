@@ -1,0 +1,12 @@
+import unittest
+from b2d.lab.reach27.fork_evidence import intervention_ticks
+class ForkEvidenceTests(unittest.TestCase):
+ def test_recency_uses_change_not_first_ball_handoff(self):
+  a=[dict(skill_event='prepare_ACT_handoff',tick=310),dict(skill_event='ACT_forecast_age_rule_changed',tick=400)];r=intervention_ticks('full_ACT_recency_pair',a,[]);self.assertEqual((r['tick_a'],r['tick_b']),(400,400))
+ def test_reference_waits_for_changed_command(self):
+  a=[dict(skill_event='ACT_measured_reference_choice',tick=400,proposal_changed=False),dict(skill_event='ACT_measured_reference_choice',tick=455,proposal_changed=True)];r=intervention_ticks('full_measured_reference_pair',a,[]);self.assertEqual(r['tick_a'],455)
+ def test_unreached_capture_does_not_claim_prefix_match(self):
+  r=intervention_ticks('full_capture_motion_pair',[dict(skill_event='prepare_ACT_handoff',tick=300)],[]);self.assertFalse(r['reached']);self.assertIsNone(r['tick_a'])
+ def test_capture_requires_real_handover_from_three_disagreeing_frames(self):
+  e=[dict(skill_event='tennis_capture_motion_witness',tick=t,eligible=True,fixed_prior_gate=False) for t in [100,101,102]];self.assertFalse(intervention_ticks('full_capture_motion_pair',e,[])['reached']);e.append(dict(skill_event='tennis_trial_lift_observed',tick=102));self.assertEqual(intervention_ticks('full_capture_motion_pair',e,[])['tick_a'],102)
+ def test_existing_original_categories_are_left_to_original_fork(self):self.assertIsNone(intervention_ticks('AA_repeat',[],[]))

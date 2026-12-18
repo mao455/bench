@@ -34,6 +34,10 @@ def pair(a,b):
         ta,tb=ha,hb;causal_branch='after_admitted_first_ball'
         if ta is None:ta=400
         if tb is None:tb=400
+    from .fork_evidence import intervention_ticks
+    intervention=intervention_ticks(a.get('category'),ea,eb) if a.get('category')==b.get('category') else None
+    if intervention is not None:
+        ta,tb=intervention['tick_a'],intervention['tick_b'];causal_branch=intervention['branch']
     end=min(ta,tb)+1 if ta is not None and tb is not None else 1
     isaa=a['candidate_hash']==b['candidate_hash'];prefix=float(d[:end].max());timing=None if ta is None or tb is None else abs(ta-tb)
     da=[r for r in lines(ra/'audit/decisions.jsonl') if r['episode']==ep][:end];db=[r for r in lines(rb/'audit/decisions.jsonl') if r['episode']==ep][:end]

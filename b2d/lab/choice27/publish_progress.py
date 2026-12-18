@@ -1,0 +1,134 @@
+"""Small static public views from the one private ledger; raw evidence stays local."""
+from collections import Counter,defaultdict
+from datetime import datetime
+from math import sqrt
+from pathlib import Path
+import os,tempfile
+from b2d.lab.core import PROJECT,read,lines,sha
+from .state import SP,budget
+
+def atomic(path,text):
+ path.parent.mkdir(parents=True,exist_ok=True)
+ with tempfile.NamedTemporaryFile('w',dir=path.parent,delete=False) as f:f.write(text);name=f.name
+ os.replace(name,path)
+
+def interval(k,n):
+ if not n:return '未知'
+ z=1.96;p=k/n;den=1+z*z/n;mid=(p+z*z/(2*n))/den;d=z*sqrt(p*(1-p)/n+z*z/(4*n*n))/den
+ return f'{100*(mid-d):.1f}–{100*(mid+d):.1f}%'
+
+def build():
+ docs=PROJECT/'docs/research/choice27';public=docs/'published';rows=lines(SP/'results.jsonl');cards=lines(SP/'experiments.jsonl');assert len({r['card_id'] for r in rows})==len(rows);by=defaultdict(list)
+ for r in rows:by[r['version']].append(r)
+ stamp=datetime.now().astimezone().isoformat(timespec='seconds');b=budget();pending=[c for c in cards if c['id'] not in {r['card_id'] for r in rows}]
+ table=['|版本|已收割分配数|Q1∩M∩J400|原生∩严格|其95% Wilson区间|Jfull通过/失败/未知|末态依次保留球数|','|---|---:|---:|---:|---|---|---|']
+ for name,rs in by.items():
+  n=len(rs);k=sum(r['native'] is True and r['strict'] is True for r in rs);js=Counter(r['Jfull'] for r in rs);table.append(f"|{name}|{n}|{sum(r['Q1_M_J400'] for r in rs)}|{k}|{interval(k,n)}|{js['pass']}/{js['fail']}/{js['unknown']}|{', '.join(str(r['retained_stages']) for r in rs)}|")
+ overview=f'''# choice27 进行中结果
+
+更新时间：{stamp}。研究仍在执行；这不是完成报告。
+
+已预分配 {len(cards)} 次，已收割 {len(rows)} 次，待完成 {len(pending)} 次。原生且严格通过 {sum(r['native'] is True and r['strict'] is True for r in rows)} 次；同时满足 Jfull 的整局通过 {sum(r['native_strict_Jfull'] for r in rows)} 次。不同方法、A/A、自然新布局和基础设施重试不合并为一个方法的成功率。下表分母是已收割的分配数，包含已分配后截断的失败。
+
+'''+ '\n'.join(table)+'''
+
+C006、C008 原生和严格通过，但 Jfull 失败。C008 的新参考修正未触发，不能将其成功归于该修正。C009/C010 因退出事件包含 numpy.bool_ 而截断；严格及完整关节结论保留未知。原生失败分不改写，但截断不能当成完整物理失败。
+
+S001 父版 A/A 在第141拍已超过0.03rad前缀容差，首400拍最大差2.7097rad；图像也不同。物理配对只能逐局核验前缀，不放宽容差。相同输入的隔离数值回放另计。
+
+S002 的两个新布局1818/1819分别为父版与独立接管。最终保留3对1、4对0；两组均父版独胜于第二球最终交付。新方法实际拥有111/172拍且ACT调用为零，但闭合前即退出。
+
+S003 的4次分配、2个新布局均到达预测器，新的参考见证触发0次。布局1820两法最终保留3/4球，仍不能归因于零触发修正；布局1821两局退出日志错误，完整配对结果未知。S004是在1821上各一次基础设施重试，独立记账。
+
+目前改变下一选择的证据是：① C004完整固定方向IK有解，推翻“固定方向不可达”的猜测；② 12mm见证排除了仍在10mm到达阈值外的11.8mm停滞；③ C009/C010闭合令两指沿轴相对靠近28.740/23.148mm，同时中点横向漂移15.682/12.957mm，球却未形成受控举升。S005因此分别比较连续参考和闭合时的掌部补偿，避免将两个机制合成单一因果结论。
+
+[方法与选择](METHOD_TREE.md) · [前瞻判区](DOMAIN_REPORT.md) · [物理与控制](PHYSICS_AND_CONTROL.md) · [逐卡结果](EXPERIMENTS.md) · [恢复入口](../START_HERE.md)
+
+原轨迹、视频和逐帧诊断仅本机：`runs/lab/studies/choice27/` 与 `runs/lab/runs/`。本报告没有部署或真机成功含义。
+'''
+ atomic(public/'PROGRESS_REPORT.md',overview)
+ ex=['# choice27 实验卡摘要',f'\n更新：{stamp}。未运行或运行中不填零分。\n','|卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|','|---|---|---:|---|---|---|---|---:|---|']
+ for c in cards:
+  r=next((r for r in rows if r['card_id']==c['id']),None)
+  ex.append(f"|{c['id']}|{Path(c['candidate']).name}|{c['episodes'][0]}|{c['role']}|{str(r['native'])+'/'+r['strict_status'] if r else '待完成'}|{r['Q1']+'/'+r['M'] if r else '未知'}|{r['J400']+'/'+r['Jfull'] if r else '未知'}|{r['retained_stages'] if r else '未知'}|{c['run_id']}|")
+ ex+=['\n每次1190决策拍预分配，原生早停保留。失败、截断和重试均计费；S004不是新的独立布局。无训练、official或holdout。','\n## 证据校验（原件仅本机）\n','|文件（相对研究目录）|SHA256|','|---|---|']
+ for file in ['results.jsonl','historical_audit.json','AA_review.json','C009_runtime_error.json','C009_closure_probe.json','C010_closure_probe.json','batch_reviews/S002.json','batch_reviews/S003.json','batch_reviews/S004.json']:
+  p=SP/file
+  if p.exists():ex.append(f'|`{file}`|`{sha(p)}`|')
+ atomic(public/'EXPERIMENTS.md','\n'.join(ex)+'\n')
+ method='''# choice27 方法树与选择变更
+
+|物理结果|当前实现与控制者|反例与资格|下一比较|
+|---|---|---|---|
+|首球留箱并撤离|继承v22规划、视觉反馈和桥接；后续部分已由ACT控制|29次旧首球24次Q1且M；两个成功例仍越界；不将原准入当关节认证|新段在400拍后，成功/失败/边界三段历史同输入命令与状态相同|
+|高尔夫可运输|冻结v31 ACT基准；独立几何段拥有全部右关节，左侧保持|S002两个布局独立段均在闭合前停止，整局更差；不能宣称稳定替代ACT|先修实际参考和闭合目标，再与最好父版比较|
+|对齐/下降进展|每拍从实测掌推进5mm；v2仅在停滞见证后改参考|C004还有22.963mm误差，命令只变0.000158rad；完整IK可解。S003新见证0/4，12mm阈值漏掉11.8mm停滞|v3连续推进已发目标FK，保留步长、跟随、完整路径与原预算|
+|形成两侧夹持|旧实现固定掌、手指joint1各增0.22rad|C009闭合相对轴减距28.740mm，却使腔中心横漂15.682mm；球未动。C010横漂12.957mm，最高仅0.662mm|v4用目标手形FK同步补偿掌部；与共享v3接近的控制比较|
+|闭合退出与回交|实际当前RGB/q交回ACT并清空旧聚合|C009/C010日志numpy.bool_导致截断；原始失败不删除|v1r/v2r仅修日志类型；重试独立记账|
+|持球运输与释放|继承父版已有规划/视觉反馈及ACT段|R104视觉持点变25.448mm，真相对运动仅1.616mm；旧两批零触发不能归因|未证明独立抓持前不继续调下游持点阈值|
+
+S005是在新布局1822/1823按A→B→C、C→B→A的6次整局对照：A=v1r，B=连续参考v3，C=协同闭合v4。A/B分叉是首次align动作；B/C分叉是首次close动作。实际前缀不匹配只报布局级结果。不能拿C后来状态反筛早期A/B分配。
+
+选择记录与后续修订只追加。S004再次零见证使旧参考见证方法暂停；S005显式重新打开的是具有实际离线分歧的参考推进，不清空旧家族历史。若目标改变而实测不动，停止调参考增益；若腔中心跟随而球不动，撤回中点模型的充分性，退回接触面、观测或抓法。
+
+代码：[入口](../../../../b2d/lab/choice27/__main__.py)、[选择与登记](../../../../b2d/lab/choice27/state.py)、[参考见证](../../../../b2d/lab/choice27/reference_watch.py)、[腔中心预测](../../../../b2d/lab/choice27/cavity_boundary.py)、[协同闭合](../../../../research/work/choice27/B/rep1/coordinated_capture_v4/geometric_capture.py)。
+'''
+ atomic(public/'METHOD_TREE.md',method)
+ domain='''# choice27 前瞻判区
+
+目前没有被新局验证的可靠抓取成功域。诊断量、运动预言和最终任务成功分别计分。
+
+|批次与决策时点|合法特征/规则|事前分配|到达/有效预测|候选触发|抓取成功预测覆盖|结果与限制|
+|---|---|---:|---|---:|---|---|
+|S002 接近前|指面最低高度与历史捕获锚点构成余量，0±15mm|4次/2布局|4/4|2次真实独立接管|0/4，全部弃判B成功|两个布局父版第二球交付独胜；不能把风险预测当B成功预测|
+|S003 对齐/下降|5拍进展<2mm、目标漂移≤3mm、残差>12mm、已发FK差≥3mm|4次/2布局|4到达预测器|0|0/4|0次B运动预言成立不是0误报的证据；预测覆盖为零。11.8mm残差被门槛排除|
+|S004 原布局重试|相同参考见证，仅修退出日志类型|2次/1既有布局|2到达|0|0/2|单列基础设施重试，不能增加独立布局分母|
+|S005 close之前|计划闭合导致的横向腔中心漂移；半球半径10.5mm±暂定3mm|6次/2新布局|进行中|进行中|进行中|高漂移预测协同掌指更有利于受控举升；3mm不是已标定物体误差。若腔对齐仍抓空则反驳该解释|
+
+S003截断回放：C007的120个、C008的115个事前见证均与原记录匹配；截止历史重算不变，未读取未来帧或评分。首400命令同输入验证覆盖R055成功、R056失败、Q021边界；它不证明物理复跑的前缀一致。
+
+C003最早联合异常比400拍风险预测晚50拍。这一提前量只支持该回合风险预告，不能说明成功方法已选对。S005会单独统计C成功的命中、误报、漏报、正确拒绝、弃判和未到达；对谁赢另计B独胜、C独胜、同成、同败及不可比。A/A漂移不允许放宽原0.03rad/2拍界限。
+'''
+ atomic(public/'DOMAIN_REPORT.md',domain)
+ physics='''# choice27 物理与控制复核
+
+四球在当前仿真实例均为RigidObject与convexDecomposition碰撞网格，无形变自由度证据。现实材质不直接决定仿真实例；接触柔顺、滑移、渲染穿入和形变不能混为一谈。
+
+|球|USD质量 kg|实例尺度|表示与模型限制|
+|---|---:|---|---|
+|乒乓球|0.2|0.05|刚体网格；不是现实乒乓球质量声明|
+|高尔夫|0.046|1|刚体；根到几何中心偏置(-6.5395,-30.4375,20.9435)mm，必须随姿态旋转|
+|迷你足球|0.18|1.2|刚体；不能从画面判定软体变形|
+|网球|0.058|1|刚体；掌内位置仍可因滑移变化|
+
+动态对象装配覆盖16位置/1速度迭代、最大退穿速度5m/s。未核实的材料默认项保持未知。碰撞网格诊断不是原生接触力记录。原官方物理未改。
+
+R089共52个有界转动关节，运行时全序与活跃序一致、无mimic、单位rad，URDF限位一致，不可换周。HDF预动作q恰等于上一控制区间第三个60Hz物理后状态，最大差0。原始动作和完整目标映射差0。
+
+右小指joint3下界-0.4804rad，峰值实测-2.816644rad，超界2.336244rad；当时命令约-0.038602rad且合法。首次超过0.005rad在物理步1300，峰1361（HDF第454拍）。右/左全程峰越界2.336244/0.470486rad。它不是命令裁剪问题，也没有足够力证据确定接触病因。独立接管把早期预形和下降改到更早；是否代价过大由整局交付保留判断。
+
+历史135个Q1且M样本中，首400超过0.005rad为12个，全记录超过该带为89个；窗口不能混用。v22成功异常分别是Q021/1776的0.045244rad和R059/1790的0.005607rad；不能都归到准入批。J400/Jfull使用1e-4rad数值比较容差，0.005rad仅历史诊断带。缺尾段不补帧；60Hz补充审计与20Hz原分母分列。
+
+S003两个进入close的原始回合，在已记录独立段没有关节越界，但C009球最高升0mm，C010仅0.662mm。末尾均被日志错误截断，不能宣称整局合规。C009/C010指间靠拢与腔中心横向漂移是两个不同量，后者令固定掌假设失效；数值掌补偿最大需0.0310/0.0335rad，名义路径通过，物理效果待新布局验证。
+
+R104视觉持点改变25.448mm，而正确根偏置后的掌内真位移1.616mm，不支持25mm滑移或变形归因。本轮一个独立观测诊断的v0误用了wxyz；在作控制选择前已改为HDF的xyzw，与官方quat_rotate_vector逐项核对，旧诊断和更正SHA保留。原评分和物理审计没有该错误。
+
+独立段没有ACT调用；结束后丢弃旧动作聚合，从当前RGB/q回交。此前已经由规划控制的首球、桥接、运输不重复计作本轮移除ACT。S002真实接管成立，但稳定替代尚不成立。
+'''
+ atomic(public/'PHYSICS_AND_CONTROL.md',physics)
+ now=f'''# choice27 当前状态
+更新时间：{stamp}
+起时：{b['started_at']}；截止以本机authorization.json为准，恢复不重置。
+已登记{len(cards)}，已收割{len(rows)}，剩余墙钟约{b['remaining_wall_s']/3600:.2f}小时。
+父版：冻结v31仅作带异常的诊断参考；首400继承v22行为。
+瓶颈：参考推进停滞；进入闭合后腔中心随手形横移。
+当前批次：S005，两个新布局比较固定掌、连续参考、协同掌指。
+原生严格成功不能覆盖Jfull失败；新修正未触发不能归因。
+命令：`.envs/policy/bin/python -m b2d.lab.choice27 resume`
+查看：`.envs/policy/bin/python -m b2d.lab.choice27 status`
+报告：[进行中结果](published/PROGRESS_REPORT.md)
+停止条件尚未满足；继续有价值的合法控制实验。
+'''
+ atomic(docs/'NOW.md',now);atomic(SP/'NOW.md',now)
+ return dict(harvested=len(rows),pending=len(pending),public_files=[p.name for p in public.glob('*.md')])
+if __name__=='__main__':print(build())

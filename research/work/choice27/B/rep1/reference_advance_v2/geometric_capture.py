@@ -1,0 +1,91 @@
+"""Small-ball capture from RGB and named measured FK; no ACT proposal inputs."""
+import numpy as np
+from scipy.optimize import least_squares
+from scipy.spatial.transform import Rotation
+from golf_plane import PlaneGolf
+from golf_vision import ray_locate
+from vision import world
+from tracking_guard import checked
+RADIUS=.021
+ERROR_BAND_MM=15.
+
+from b2d.lab.choice27.boundary import boundary
+from b2d.lab.choice27.reference_watch import ReferenceWatch
+
+class Capture:
+    def __init__(self,policy,obs):
+        self.p=policy;self.start=policy.t-1;self.phase='raise_observe';self.age=0;self.total=0;self.done=False;self.reason=None;self.detector=PlaneGolf();self.C=None;self.Ctick=None;self.plane=None;self.center0=None;self.hold_history=[];self.held=False;self.reference_watch=ReferenceWatch();self.advance_reference=False
+        q=dict(zip(policy.layout.names,map(float,obs.q)));P=policy.robot.pose(q);self.R=P[:3,:3].copy();self.origin=P[:3,3].copy();forward=self.R[:2,2];forward=forward/max(np.linalg.norm(forward),1e-9);self.goal=self.origin+np.r_[-.06*forward,.06];self.fixed=policy.last_target.astype(float).copy();self.ref=self.origin.copy();self.local=None;self.hand={n:q[n] for n in policy.layout.groups['right_hand']}
+        for i in range(2,6):self.hand[f'right_finger{i}_joint3']=.6;self.hand[f'right_finger{i}_joint4']=.5
+        self.original_actor_calls=policy.act_queries;self.entry_feature=boundary(policy.robot,policy.routes.geometry,q,policy.golf_local)
+        policy.event('choice27_prediction',sequence=0,input_cutoff_tick=self.start,before_divergent_action=True,method='geometric_capture_v1',**self.entry_feature)
+        policy.event('choice27_owner_change',previous='ACT_right_approach',next='independent_geometric_capture',scope='all right joints; left holds last issued target',ACT_calls_during_segment=0)
+    def transition(self,phase):self.p.event('choice27_capture_transition',previous=self.phase,next=phase);self.phase=phase;self.age=0
+    def finish(self,reason):self.done=True;self.reason=reason;self.p.event('choice27_capture_exit',reason=reason,observed_held=self.held,ACT_calls_during_segment=self.p.act_queries-self.original_actor_calls,remaining_ticks=1190-(self.p.t-1))
+    def step(self,obs):
+        p=self.p;tick=p.t-1
+        qp=dict(zip(p.layout.names,map(float,obs.q)));measured_pose=p.robot.pose(qp);issued_pose=p.robot.pose(dict(zip(p.layout.names,map(float,p.last_target))))
+        witness=self.reference_watch.update(tick,measured_pose[:3,3],issued_pose[:3,3],self.goal,self.phase)
+        if witness['eligible'] and not self.advance_reference:
+            self.advance_reference=True;p.event('choice27_reference_prediction',before_divergent_action=True,**witness)
+        self.age+=1;self.total+=1;q=dict(zip(p.layout.names,map(float,obs.q)));P=p.robot.pose(q);g=p.routes.geometry;poses=g.poses(q)
+        anchor=P[:3,:3]@p.golf_local+P[:3,3]
+        d=self.detector.update(tick,obs.rgb,anchor)
+        if self.detector.plane is not None:self.plane=self.detector.plane.copy()
+        if self.phase=='trial_lift':
+            alt=ray_locate(obs,q,p.robot,p.calibration,self.C)
+            if alt is not None:d=alt
+        if d is not None:self.C=np.asarray(d['center']).copy();self.Ctick=tick
+        fresh=self.C is not None and tick-self.Ctick<=10
+        low=min(float((v@poses[n][:3,:3].T+poses[n][:3,3])[:,2].min()) for n,(v,_) in zip(g.names,g.meshes) if n.startswith('right_finger'))
+        surface=None
+        if self.plane is not None:
+            W=world(P[:3,3]);surface=float(self.plane[0]*W[0]+self.plane[1]*W[1]+self.plane[2]-.75)
+        handidx=[p.layout.names.index(n) for n in self.hand];err=max(abs(q[n]-v) for n,v in self.hand.items())
+        if self.phase=='raise_observe':
+            if np.linalg.norm(P[:3,3]-self.goal)<.012 and err<.12:
+                if fresh:
+                    a=poses['right_finger1_tip_link'][:3,3];b=poses['right_finger2_tip_link'][:3,3];self.local=P[:3,:3].T@((a+b)/2-P[:3,3]);self.goal=self.C-self.R@self.local+[0,0,.07];self.transition('align')
+                elif self.age>=55:self.finish('no_stable_supported_sphere_after_independent_view_change')
+        elif self.phase=='align':
+            if fresh:self.goal=self.C-self.R@self.local+[0,0,.07]
+            if np.linalg.norm(P[:3,3]-self.goal)<.01 and fresh:self.goal=self.C-self.R@self.local;self.transition('descend')
+        elif self.phase=='descend':
+            if fresh:self.goal=self.C-self.R@self.local
+            if surface is not None:
+                self.goal[2]=max(self.goal[2],surface+(P[2,3]-low)+.005)
+            if np.linalg.norm(P[:3,3]-self.goal)<.008:
+                self.center0=None if self.C is None else self.C.copy();self.goal=P[:3,3].copy()
+                for i in range(1,6):
+                    n=f'right_finger{i}_joint1';j=p.layout.names.index(n);self.hand[n]=min(p.layout.upper[j]-.05,max(q[n],self.hand[n])+.22)
+                self.transition('close')
+        elif self.phase=='close':
+            if self.age>=20:self.lift_origin=P[:3,3].copy();self.goal=P[:3,3]+[0,0,.06];self.transition('trial_lift')
+        elif self.phase=='trial_lift':
+            if fresh and self.center0 is not None:
+                local=P[:3,:3].T@(self.C-P[:3,3]);self.hold_history.append(local);self.hold_history=self.hold_history[-10:]
+                self.held=len(self.hold_history)==10 and self.C[2]-self.center0[2]>.03 and np.max(np.linalg.norm(np.array(self.hold_history)-np.mean(self.hold_history,axis=0),axis=1))<.015
+            if self.held:self.finish('observed_capture_handoff')
+            elif self.age>=40:self.finish('trial_lift_unconfirmed_handoff_to_parent')
+        if self.total>=220 or self.age>=90:self.finish('finite_segment_budget_handoff')
+        target=p.last_target.astype(float).copy()
+        for n,v in self.hand.items():
+            i=p.layout.names.index(n);target[i]+=np.clip(v-target[i],-.06,.06)
+        if self.done:return p.last_target.astype(float).copy()
+        arm=p.layout.groups['right_arm'];ai=[p.layout.names.index(n) for n in arm];seed=target[ai].copy();lo=np.maximum(p.layout.lower[ai]+1e-5,seed-.04);hi=np.minimum(p.layout.upper[ai]-1e-5,seed+.04)
+        reference_origin=issued_pose[:3,3] if self.advance_reference else P[:3,3]
+        delta=self.goal-reference_origin;ref=reference_origin+delta*min(1.,.005/max(np.linalg.norm(delta),1e-9))
+        def residual(x):
+            trial=dict(zip(p.layout.names,map(float,target)));trial.update(zip(arm,x));T=p.robot.pose(trial);return np.r_[T[:3,3]-ref,.12*Rotation.from_matrix(self.R.T@T[:3,:3]).as_rotvec(),.002*(x-seed)]
+        fit=least_squares(residual,np.maximum(lo+1e-7,np.minimum(hi-1e-7,seed)),bounds=(lo,hi),max_nfev=20);target[ai]=fit.x
+        if max(abs(target[ai]-np.asarray(obs.q)[ai]))>.08:
+            self.finish('arm_tracking_requires_parent_recovery');target=p.last_target.astype(float).copy()
+        valid,bad,samples=checked(g,p.layout.names,np.asarray(obs.q),target)
+        if not valid:self.finish('nominal_path_rejected');target=p.last_target.astype(float).copy()
+        if surface is not None and self.phase in ('align','descend'):
+            tp=g.poses(dict(zip(p.layout.names,map(float,target))));tlow=min(float((v@tp[n][:3,:3].T+tp[n][:3,3])[:,2].min()) for n,(v,_) in zip(g.names,g.meshes) if n.startswith('right_finger'))
+            if tlow<surface+.002 and tlow<low-.0001:
+                target[ai]=p.last_target[ai];p.event('choice27_floor_descent_rejected',measured_low_m=low,target_low_m=tlow,support_m=surface)
+        p.event('choice27_independent_command',phase=self.phase,palm_m=P[:3,3].tolist(),goal_m=self.goal.tolist(),sphere_m=None if self.C is None else self.C.tolist(),observation_age_ticks=None if self.Ctick is None else tick-self.Ctick,support_z_m=surface,minimum_finger_z_m=low,tracking_rad=err,command_delta_rad=float(np.max(abs(target-p.last_target))),path_valid=valid,path_samples=samples,ACT_calls=0)
+        p.event('decision',actor='choice27_independent_capture',visible=fresh,center=None if self.C is None else self.C.tolist(),box=None,palm=P[:3,3].tolist(),goal=self.goal.tolist(),command_delta_rad=float(np.max(abs(target-p.last_target))),actual_delta_rad=p.measured_step)
+        return target

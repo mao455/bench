@@ -1,0 +1,9 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: bilateral_feedback_v35
+training_source: none; frozen ACT
+mechanism: allow checked left tennis capture while right ACT continues; shared transport waits measured partner quiet
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: false
+first_prefix_parent: measured_handoff_v22

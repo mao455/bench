@@ -1,21 +1,18 @@
 {
-  "version": "reach27-v0.44",
-  "parent": "68c75351dc5ba4ecc5b7aaba798315a092c1b2c481d38367fa73fac9cb843f15",
+  "version": "reach27-v0.48",
+  "parent": "0490ccceddb33b48d73657e5d5688a7cbfaf01aeec6ed92e9a6381707c33ffc6",
   "parent_framework": "eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8",
   "parent_skill27": "63a4bb2f9ff0ec50709909b4ba4e06e90e88b8e3e3751551f63a069b98b3ff1d",
   "regression": {
-    "passed": 140,
-    "test_log": "runs/lab/studies/reach27/tests_v45.log",
-    "change": "actual contact-order intervention index; inherited bilateral feedback is not the new branch"
+    "prior_tests": 146,
+    "prior_test_log": "runs/lab/studies/reach27/tests_v49.log",
+    "static_links_checked": 7,
+    "change": "current control ownership/source map and strict-unknown limits; no code change since v0.47"
   },
   "differences": {
-    "b2d/lab/reach27/fork_evidence.py": {
-      "old": "2171cd82fe6674b3afb68ecf10a55f05cd9c1ea87bd7035cf044ec8d695e25fc",
-      "new": "9355b77f94014e7c770717f32a53ba5ea12960d09ece62d25beb7d264a0e73c5"
-    },
-    "tests/research/reach27/test_fork_evidence.py": {
-      "old": "29115605013a94ca04cfcff60f3b5e4fcca25a00665f33b0138e0dcde64c08b8",
-      "new": "fe4d1701b520e6a7036177baab92aa720eeac3c4b7a6f2df37cfade63188c723"
+    "docs/research/reach27/CONTROLLERS.md": {
+      "old": "14e5eca01810f788df4fb816ef69bc4c4f7ac78bbf1afa7cd2cf616e3fb96614",
+      "new": "ac66b6c095c9c8c5e4722f9ea4a4bbec8438bd652a18188fc9c4994c14e67668"
     }
   },
   "files": {
@@ -28,30 +25,32 @@
     "b2d/lab/reach27/offline.py": "f5b93a38285efb70b4113bee31b9e14649119bea21ddcd9f419ee338279905a7",
     "b2d/lab/reach27/prefix_engineering.py": "fae00123a1d51742751e75baeb1b6fe83732ba45519a65bbd62e66f04bd1718b",
     "b2d/lab/reach27/disposition.py": "2508e3b98117187837db9ac1f3888f5fae256d74fd086c92d7328d7b058f9e0c",
-    "b2d/lab/reach27/review.py": "c808d928c68a2854e2a1b7f5e3fe658e1a03482956d3eeb1cf209def7897944d",
-    "b2d/lab/reach27/report.py": "912eb9cffb99502adb4068a7a1aa0de3b004a2b92efde990c029ecfb3d4b7b5d",
+    "b2d/lab/reach27/review.py": "a21acbd8a8bd586c8ac1cf2855193669bf427dc0d1f25d4f63cabfb3222c8e36",
+    "b2d/lab/reach27/report.py": "d44ce71bc13de5d5343ab5210459fadbafd5b717b4fee2f50f821cfcd5c343e0",
     "b2d/lab/reach27/prefix_compare.py": "1417335b7600be5e871d1fe08024f366967e43e8945fcfc7cbcf2dbf3e9d9da7",
     "b2d/lab/reach27/state.py": "38623cf9407dc1e13b8ca9f1df640531a1cca17bc0e25718a3a7151d1a441a01",
     "b2d/lab/reach27/prefix_check.py": "972150283d15bed113dddbb39abdba9596d6e0675ee0e4269bd624cc26824eab",
-    "b2d/lab/reach27/fork_evidence.py": "9355b77f94014e7c770717f32a53ba5ea12960d09ece62d25beb7d264a0e73c5",
+    "b2d/lab/reach27/fork_evidence.py": "ffc5587067194e8df2add0bbfdbf6f9b48e3412c34b3602ba0e2768ad0d757fd",
     "b2d/lab/reach27/runner.py": "c135468b32595502ca6555af08c6072184974629e2af063736c1224b85ad6c3c",
     "b2d/lab/reach27/geometry.py": "ac651efba5f1f25281b6e9621554e1dbf039b3d804bba6d2529a3c529bfd3b0f",
     "configs/research/reach27/M-v1.json": "f92067af0c3cbe2f2be904068d6fd95ab1358e68ca3e67841577d15606449ad1",
     "configs/research/reach27/baseline_source.json": "34c02c0edca2715b5d2777be5b87e87865bf55b2f4b310c2f691763bf4d2d5bc",
     "docs/research/reach27/PLAYBOOK.md": "5013e9fc676857b5a6e9617d15825b5822f587de46582bd29b824e8c626d82e2",
     "docs/research/reach27/START_HERE.md": "81b986203a6ea8f7dfd35a911a38b9207a5dee4b38af8f53d1003f38ccd8a30c",
-    "docs/research/reach27/CONTROLLERS.md": "14e5eca01810f788df4fb816ef69bc4c4f7ac78bbf1afa7cd2cf616e3fb96614",
+    "docs/research/reach27/CONTROLLERS.md": "ac66b6c095c9c8c5e4722f9ea4a4bbec8438bd652a18188fc9c4994c14e67668",
     "tests/research/reach27/test_transport_progress.py": "67ee228dc70e43fa2b8dc732aed4655f79c7931b2a28a3ab9e203d842540a1a5",
     "tests/research/reach27/test_timed_reference.py": "643cc19d551d56b1286d2fba27a0123c099861ebcc1cb2f634adac7b94e109bc",
     "tests/research/reach27/test_prefix_engineering.py": "1028a4261640275bafde06bc27cf78b9f62040a36895689a0d866f9684a4bf65",
     "tests/research/reach27/test_tennis_identity.py": "daee47e206e8da331c536f9acc56b952be966a956f4eafcdf5a1051acb6bfc41",
     "tests/research/reach27/test_finger_feedback.py": "2ca24a0e1ccea248268b77c67e0a80caf616e8e17710216e71333997761c047f",
+    "tests/research/reach27/test_split_control.py": "f115c0d41cd808a50bc5dbe3d7e29483f3b379bafd04a70d18d0fd2ad5bf165c",
     "tests/research/reach27/test_approach_motion.py": "bda97cf9a4bf400fe96f2a68c6a323f438cac1a46d065e76708b89869d247070",
     "tests/research/reach27/test_capture_space.py": "741453fe0deecc50e8a53e90dd1f1d4ce3b857406caf42cd31a3d64d4656d1ea",
     "tests/research/reach27/test_retention.py": "c7f3d75c496b8a70441de678d2fbd5c732788b18d6f774e093c5127e4efb1ba5",
     "tests/research/reach27/test_recovery.py": "646c06e45ce7d456007577f106cd01a22a36d5eecd829a89dfb9cfd0c7b7b815",
     "tests/research/reach27/test_thumb_sequence.py": "007014eb85344ef2964af451e8c7e033c6aeb55246ec8dd20fe432fee72dee69",
-    "tests/research/reach27/test_fork_evidence.py": "fe4d1701b520e6a7036177baab92aa720eeac3c4b7a6f2df37cfade63188c723",
+    "tests/research/reach27/test_fork_evidence.py": "7846d85b39b8563578c533eaa2c9f58acc2ac60f2ce616c1c6bbb875e970bc7e",
+    "tests/research/reach27/test_strict_unknown.py": "1f8c9a09c8d4a56c4622ce6a7a4b918c9a8e2abac7af8bf2818eb85a4e63f9f9",
     "tests/research/reach27/test_tracking_reference.py": "8a27d24120af0dbe139b7917f3b0ff5fb4844b4c00b8fb270cdd8be0b4a276b6",
     "tests/research/reach27/test_bilateral_selection.py": "1747e2b53742ff1c52fe7cd2a83a3a43e5d73cb6f315aba551cde2d1a6b923df",
     "tests/research/reach27/test_partner_activity.py": "d8b1c3bceccbbdf0b769f92524e35b1b17088a5170e53f89a50cc9d77f53ad36",

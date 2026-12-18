@@ -35,3 +35,7 @@ class ForkEvidenceTests(unittest.TestCase):
   ev=[dict(skill_event='golf_thumb_sequence_prospective',tick=410,command_changed=False),dict(skill_event='golf_thumb_sequence_prospective',tick=413,command_changed=True)]
   self.assertEqual(intervention_ticks('full_contact_order_pair',ev,[])['tick_a'],413)
   self.assertFalse(intervention_ticks('full_contact_order_pair',ev[:1],[])['reached'])
+
+ def test_split_ownership_requires_actual_left_change(self):
+  ev=[dict(skill_event='split_control_command',tick=890,command_changed=False),dict(skill_event='split_control_command',tick=891,command_changed=True)]
+  self.assertEqual(intervention_ticks('full_split_ownership_pair',ev,[])['tick_a'],891)

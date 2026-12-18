@@ -1,25 +1,49 @@
 {
-  "version": "reach27-v0.49",
-  "parent": "ac527924fdf6933360108c306988c6f9923dcfbe401db68af5f595dc4400ca9b",
-  "parent_framework": "eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8",
+  "version": "reach27-v0.50-docs-publication",
+  "parent": "026704fe4241e462d90f7f1248b11b072d0acd6ecfeaebb33628c74e39af935e",
+  "parent_framework": "802d442fdade46961bdc79fbfae2d838151336750cc5dd202b362b4c6bebbd12",
   "parent_skill27": "63a4bb2f9ff0ec50709909b4ba4e06e90e88b8e3e3751551f63a069b98b3ff1d",
-  "regression": {
-    "passed": 151,
-    "test_log": "runs/lab/studies/reach27/tests_v51.log",
-    "change": "finite measured held-reference update, unchanged release predicate, actual new-command fork"
-  },
+  "regression": "documentation-only: unchanged runtime and original evidence hashes; publication links, sizes and scope validated; prior 151 control tests retained without rerun",
   "differences": {
-    "b2d/lab/reach27/fork_evidence.py": {
-      "old": "ffc5587067194e8df2add0bbfdbf6f9b48e3412c34b3602ba0e2768ad0d757fd",
-      "new": "e0cc4ba093d38cfa16d30d7b5c335605fa565e2d8c4471174f34407e005c8228"
+    "docs/research/reach27/PLAYBOOK.md": {
+      "old": "5013e9fc676857b5a6e9617d15825b5822f587de46582bd29b824e8c626d82e2",
+      "new": "42ec318c1891922deca9a75c53434afbd5cd7f2100d3320f2e5bc91aaf45c9ae"
     },
-    "tests/research/reach27/test_held_feedback.py": {
+    "docs/research/reach27/START_HERE.md": {
+      "old": "81b986203a6ea8f7dfd35a911a38b9207a5dee4b38af8f53d1003f38ccd8a30c",
+      "new": "a8919ed28efd33557b4044c865c0095b4a738a17b65b7a868bf6e009c23805b1"
+    },
+    "docs/research/reach27/published/GEOMETRY_CORRECTION.md": {
       "old": null,
-      "new": "59d8f4370f2f727b60cf68b570ef4cdc30626e0dfdbf8f9c71a14a0a3b86510d"
+      "new": "b76a2763c16157bbc92bccc1d7310861ae7102a4e15b7dac6fadcc217247709e"
     },
-    "tests/research/reach27/test_fork_evidence.py": {
-      "old": "7846d85b39b8563578c533eaa2c9f58acc2ac60f2ce616c1c6bbb875e970bc7e",
-      "new": "d690c4fdca8b2c55cefc5d77b19cd936a6d476aae7df24fff121d1f35c5092a5"
+    "docs/research/reach27/published/METHOD_TREE.md": {
+      "old": null,
+      "new": "efe89bf2d61b4b248b4e5d2e77740d9cad50477539c3c85521552477e9cace4b"
+    },
+    "docs/research/reach27/published/FINAL_REPORT.md": {
+      "old": null,
+      "new": "44d26b52088fc64d4c9fa48b81227c6c0e86bcbb51bc41169636b1df36281172"
+    },
+    "docs/research/reach27/published/README.md": {
+      "old": null,
+      "new": "89fc63fb54ba93976a0da5aaa7b264e96e29ee6bd88208f8fe793681526e65ac"
+    },
+    "docs/research/reach27/published/EXPERIMENTS.md": {
+      "old": null,
+      "new": "71d620950dee285d5fe5970dbfbae53d97ddf9a26d6fc5cb06eec468c820277d"
+    },
+    "docs/research/reach27/published/PREDICTION_REVIEW.md": {
+      "old": null,
+      "new": "044dfe30b3cc2cbd55c91d2e0a510c6d675004bb44d5d06518981163c1c7cbb0"
+    },
+    "docs/research/reach27/published/METHOD_TREE_HISTORY.md": {
+      "old": null,
+      "new": "3c3298f1625c59391ae0415a40d32a246fcad88425346ed58bbd4060b08fc3f0"
+    },
+    "docs/research/reach27/published/NOW.md": {
+      "old": null,
+      "new": "bbdf2ceae435293813bee2318c154c6dc98ac1437906b85b4a0b5ac8cdf1a860"
     }
   },
   "files": {
@@ -42,9 +66,17 @@
     "b2d/lab/reach27/geometry.py": "ac651efba5f1f25281b6e9621554e1dbf039b3d804bba6d2529a3c529bfd3b0f",
     "configs/research/reach27/M-v1.json": "f92067af0c3cbe2f2be904068d6fd95ab1358e68ca3e67841577d15606449ad1",
     "configs/research/reach27/baseline_source.json": "34c02c0edca2715b5d2777be5b87e87865bf55b2f4b310c2f691763bf4d2d5bc",
-    "docs/research/reach27/PLAYBOOK.md": "5013e9fc676857b5a6e9617d15825b5822f587de46582bd29b824e8c626d82e2",
-    "docs/research/reach27/START_HERE.md": "81b986203a6ea8f7dfd35a911a38b9207a5dee4b38af8f53d1003f38ccd8a30c",
+    "docs/research/reach27/PLAYBOOK.md": "42ec318c1891922deca9a75c53434afbd5cd7f2100d3320f2e5bc91aaf45c9ae",
+    "docs/research/reach27/START_HERE.md": "a8919ed28efd33557b4044c865c0095b4a738a17b65b7a868bf6e009c23805b1",
     "docs/research/reach27/CONTROLLERS.md": "ac66b6c095c9c8c5e4722f9ea4a4bbec8438bd652a18188fc9c4994c14e67668",
+    "docs/research/reach27/published/GEOMETRY_CORRECTION.md": "b76a2763c16157bbc92bccc1d7310861ae7102a4e15b7dac6fadcc217247709e",
+    "docs/research/reach27/published/METHOD_TREE.md": "efe89bf2d61b4b248b4e5d2e77740d9cad50477539c3c85521552477e9cace4b",
+    "docs/research/reach27/published/FINAL_REPORT.md": "44d26b52088fc64d4c9fa48b81227c6c0e86bcbb51bc41169636b1df36281172",
+    "docs/research/reach27/published/README.md": "89fc63fb54ba93976a0da5aaa7b264e96e29ee6bd88208f8fe793681526e65ac",
+    "docs/research/reach27/published/EXPERIMENTS.md": "71d620950dee285d5fe5970dbfbae53d97ddf9a26d6fc5cb06eec468c820277d",
+    "docs/research/reach27/published/PREDICTION_REVIEW.md": "044dfe30b3cc2cbd55c91d2e0a510c6d675004bb44d5d06518981163c1c7cbb0",
+    "docs/research/reach27/published/METHOD_TREE_HISTORY.md": "3c3298f1625c59391ae0415a40d32a246fcad88425346ed58bbd4060b08fc3f0",
+    "docs/research/reach27/published/NOW.md": "bbdf2ceae435293813bee2318c154c6dc98ac1437906b85b4a0b5ac8cdf1a860",
     "tests/research/reach27/test_transport_progress.py": "67ee228dc70e43fa2b8dc732aed4655f79c7931b2a28a3ab9e203d842540a1a5",
     "tests/research/reach27/test_timed_reference.py": "643cc19d551d56b1286d2fba27a0123c099861ebcc1cb2f634adac7b94e109bc",
     "tests/research/reach27/test_prefix_engineering.py": "1028a4261640275bafde06bc27cf78b9f62040a36895689a0d866f9684a4bf65",

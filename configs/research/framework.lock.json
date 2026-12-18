@@ -1,5 +1,5 @@
 {
-  "version": "lab-v1.2-github-sync",
+  "version": "lab-v1.3-report-publication",
   "files": {
     "b2d/lab/act_adapter.py": "d4953bc259cba58604f83047a58040fb3962812419bcbaa338ee98699bf27ad1",
     "b2d/lab/__main__.py": "8ff997fd7b490463b74e255555d972f9e7abda6db3d47f845aff894a99cca220",
@@ -37,9 +37,9 @@
     "tests/research/test_lab.py": "ae0b34c79bef7b416273d40a904d04d847f9e29c965c673ebbab56a36dedaddc",
     "tests/research/test_integrity.py": "72b582ef28e55d8330834aaa8a81d647b698298ee7a78611bae6e1eeb1923b40",
     "tests/research/test_rl.py": "9e123d87eb7f3d06eb8d472a4f8f728245d63d98ac8b62c259c9d43f33da4752",
-    "AGENTS.md": "ae523ef0bfd823892987c458af2093aaa7f6b2cacaeebdf20b897af661ec836c",
+    "AGENTS.md": "4aba2d4bf4572157f60b498e4447da2e1ff092b5995344b68247c5f33aa72094",
     "README.md": "7cb228768383d66f363fd46d55dc69f826d9ef381ceb47fac1c645e7f70b3f37",
-    "docs/research/GITHUB_SYNC.md": "686bf4f67b7820c3afdc189240ec606220821e9ffc7947fb89fcaf58c14c8faf"
+    "docs/research/GITHUB_SYNC.md": "a02b4a48f7b531351bcd90b8c1b3c74a2906d45404379bb39f53c4764f09e53d"
   },
   "tests": {
     "research": 33,
@@ -47,22 +47,21 @@
     "official_rpc": "passed"
   },
   "scope": "research framework only; candidate workspaces remain editable",
-  "parent_lock_sha256": "ae9ff06bf469e2e126c6d083b8cbba29b1b2d247b9462a18f02557070c666859",
+  "parent_lock_sha256": "eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8",
   "change": {
     "kind": "documentation_and_publication_policy",
-    "policy_version": "github-sync-v1",
-    "authorization_date": "2026-12-16",
+    "policy_version": "github-sync-v2",
+    "authorization_date": "2026-12-18",
     "files": [
       "AGENTS.md",
-      "README.md",
-      "docs/research/README.md",
       "docs/research/GITHUB_SYNC.md"
     ],
-    "previous_lock_archive": "runs/lab/framework_versions/lab-v1.1-accepted-ae9ff06bf469e2e126c6d083b8cbba29b1b2d247b9462a18f02557070c666859.json",
+    "previous_lock_archive": "runs/lab/framework_versions/lab-v1.2-github-sync-eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8.json",
     "protocol_unchanged": {
       "configs/research/protocol.yaml": "f1cde3f8969555b105024c4509000d1aaed1ac52109e92357566ebb572f63b3b",
       "configs/research/protocol.lock.json": "d8c0aa624f3cf291db8ffcc5c5c9ba0cc52ad6d42f7a795986f7a9e80431ef8c"
     },
-    "runtime_code_unchanged": true
+    "runtime_code_unchanged": true,
+    "validation": "parent lock verified before edits; only two synchronization documents changed; source hashes, public links and publication scope checked"
   }
 }

@@ -32,7 +32,7 @@ def review(selection):
             R1=g.poses(dict(zip(names,map(float,q[after]))))['right_palm_link'][:3,:3]
             motion=dict(measured15_orientation_change_rad=float(np.linalg.norm(Rotation.from_matrix(R0.T@R1).as_rotvec())),
                         first_issued_step_rad=float(np.max(abs(a[t]-a[t-1]))),
-                        changed_command_frames=sum(np.max(abs(a[e['input_cutoff_tick']]-a[e['input_cutoff_tick']-1]))>1e-6 for e in commands),
+                        changed_command_frames=int(sum(np.max(abs(a[e['input_cutoff_tick']]-a[e['input_cutoff_tick']-1]))>1e-6 for e in commands)),
                         maximum_logged_tracking_rad=max((e['tracking_rad'] for e in commands),default=None),
                         arrival_forecast_horizon=trigger['rotation_forecast_ticks'],
                         arrival_forecast_result=bool(arrived and arrived['elapsed_ticks']<=trigger['rotation_forecast_ticks']))

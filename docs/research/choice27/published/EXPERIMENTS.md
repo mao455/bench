@@ -1,6 +1,6 @@
 # choice27 实验卡摘要
 
-更新：2026-12-18T19:13:10+08:00。未运行或运行中不填零分。
+更新：2026-12-18T19:39:05+08:00。未运行或运行中不填零分。
 
 |卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|
 |---|---|---:|---|---|---|---|---:|---|
@@ -58,10 +58,16 @@
 |C052|supported_capture_v14|1838|intervention|False/fail|pass/pass|pass/fail|1|20261218_184451_a47ce96a|
 |C053|supported_capture_v14|1839|intervention|True/pass|pass/pass|pass/fail|4|20261218_184452_0d3e97fa|
 |C054|distal_preshape_v8w|1839|frozen_reference|True/pass|pass/pass|pass/fail|4|20261218_184452_daa5edb2|
-|C055|supported_capture_v14r|1840|frozen_reference|待完成|未知|未知|未知|20261218_191202_591057d4|
-|C056|away_capture_v15|1840|intervention|待完成|未知|未知|未知|20261218_191202_90ec5c5d|
-|C057|away_capture_v15|1841|intervention|待完成|未知|未知|未知|20261218_191202_4bc44838|
-|C058|supported_capture_v14r|1841|frozen_reference|待完成|未知|未知|未知|20261218_191202_175e9da7|
+|C055|supported_capture_v14r|1840|frozen_reference|False/fail|fail/unknown|pass/fail|0|20261218_191202_591057d4|
+|C056|away_capture_v15|1840|intervention|False/fail|fail/unknown|pass/pass|0|20261218_191202_90ec5c5d|
+|C057|away_capture_v15|1841|intervention|False/fail|pass/pass|pass/fail|1|20261218_191202_4bc44838|
+|C058|supported_capture_v14r|1841|frozen_reference|False/fail|pass/pass|pass/pass|1|20261218_191202_175e9da7|
+|C059|away_capture_v15r|1842|frozen_reference|待完成|未知|未知|未知|20261218_193826_9d06eb98|
+|C060|issued_gate_v16|1842|intervention|待完成|未知|未知|未知|20261218_193826_019eb563|
+|C061|preopen_return_v17|1842|intervention|待完成|未知|未知|未知|20261218_193826_5f2db04c|
+|C062|preopen_return_v17|1843|intervention|待完成|未知|未知|未知|20261218_193826_27de9be0|
+|C063|issued_gate_v16|1843|intervention|待完成|未知|未知|未知|20261218_193827_92b76266|
+|C064|away_capture_v15r|1843|frozen_reference|待完成|未知|未知|未知|20261218_193827_2bf691cb|
 
 每次1190决策拍预分配，原生早停保留。失败、截断和重试均计费；S004不是新的独立布局。无训练、official或holdout。
 
@@ -69,7 +75,7 @@
 
 |文件（相对研究目录）|SHA256|
 |---|---|
-|`results.jsonl`|`c0b24350b17181c21bbb9b519babc8852171d65d4fd29f20086e7b22f33ed0c1`|
+|`results.jsonl`|`abec0edda0a49a56773f799a2e9a92ba0966cfd48dbfeb9a80308483f54b13ca`|
 |`historical_audit.json`|`954de0872d8675739bee6a09ec657a0ce3ff17ae2f387e79335286fed181794c`|
 |`AA_review.json`|`38247e946abc3001b84cd0809de14dff16df3a531802b5832d035b8a787c9dfb`|
 |`C009_runtime_error.json`|`9029c1dac82a498fa16fb9b102ccc748e666ef8e2e0c5b2772f3e2b39f9d251e`|

@@ -78,8 +78,35 @@ def latest_preshape_summary():
   text+='\nS013完整结果：1838两法均保留1球，1839两法均原生且严格通过、保留4球；四局Jfull全部失败。C052候选400拍真正接管，410进入对齐、451进入下降、480因0.08rad原跟随保护退出，未到闭合；独立段ACT调用0。C053虽四球成功，但420次预测均缺少可选球体历史，新接管0次，不能归因于本轮独立控制。全部现场预测独立重算通过；实际分叉前缀C051/C052差0.203914rad，只能作布局级比较。\n'
  if (SP/'C052_owned_environment_probe.json').exists():
   text+='\nC052跟随退出不是继续推压的充分理由：480拍肘实测1.677090rad、前目标1.745134rad、新目标1.759105rad，误差0.082015rad。步长减半数值上可降至0.075043rad，但455拍起目标腕部/法兰已与离线箱体模型相交，实测腕部距箱体约2.4–6.2mm，指面仍离球60–90mm。模型相交不是原生接触力证据。选择因此退回接近侧和腕姿，不放宽原保护。四元数按xyzw，与归一化官方旋转函数核对；原float32范数产生约1.14e-8m差异单独记录。\n'
+ if (SP/'C052_box_instance_addendum.json').exists():
+  text+='\nC052箱体实例补核：场景资产尺度[0.15,0.15,0.15]沿装配代码原样传给任务箱体；记录的任务随机化是位置、偏航与桌高，0.8–1.2尺度随机化属于独立干扰物。未记录实例USD/PhysX形状转储，故此为配置与装配溯源，不是原生接触测量；冻结的原网格证据保持不改。\n'
  if (SP/'selections/S014.json').exists():
   text+='\nS014比较冻结独立捕获与改变接近侧：初始预形到达后，按合法箱体→球方向选择30°步进的腕偏航，使掌相对球的向外投影至少40mm，并要求完整名义旋转/对齐/下降路线可行。C052数值例中原投影−96.910mm，−30/−60/−90°分别为−56.757/−1.397/+54.337mm，规则选−90°；完全转向的−150.72°在当前有限IK搜索无解。离线箱体网格只作解释，控制不读取其真姿态；0.04rad步长、0.08rad跟随和220拍预算均保留。新布局1840/1841，尚未完成配对前不宣称物理改进。\n'
+
+ if (SP/'batch_reviews/S014_away.json').exists():
+  text+='\nS014四局全部完成：1840两法均首球观测失败、保留0球；1841两法均保留1球，偏航预测和实际旋转均0次。四局原生/严格均失败；Jfull分别失败/通过/失败/通过，空手或静止通过不能当受载恢复。C057的400拍球观测已20拍旧，后续447–450拍名义预抓路径与左手相交；同输入有限外向偏航也未找到完整路径，因此不能只放宽观测年龄。\n'
+ if (SP/'selections/S015.json').exists():
+  text+='\nS015由真实停滞改选：C057/C058在左手预张开时，旧门控仍用接管时尚未求解的臂目标。首次误拒485/459拍；实际q与真正下发目标的15mm捕获通道均清楚，旧目标却判阻挡。旧/真目标最大差0.072696/0.013039rad；前者随后在502拍永久保持。新A仅加旁路记录；B在最终目标生成后检查同一通道；C保留旧门控，但仅在原30拍预张开超时、尚未闭合时回交当前观测ACT，并清除旧聚合、禁止重复接管。新布局1842/1843按A/B/C、C/B/A执行。\n'
+  text+='\nS015数值证据：C057完整Policy.act同输入回放中，B在490拍改变状态、500拍才改变实际命令；C在502拍回交、503拍改变命令，ACT调用从69变101。两法首400命令/状态与A完全一致；A全部535命令与原v15相同。C053原成功局的JPEG全流程回放未到下游，不能冒充成功保持；另用当时实测交接和已记录合法观测调用真正Policy.act，三法36拍全部命令一致。43项针对性检查通过，物理收益等待新局。\n'
+ return text
+
+
+def away_summary():
+ path=SP/'batch_reviews/S014_away.json'
+ if not path.exists():return ''
+ r=read(path)
+ text='\n## S014 改变接近方向：完整配对\n\n|方法|分配|到达偏航预测|找到名义路径|实际旋转|旋转到达|进入闭合|独立G|末态保留|原生且严格|Jfull通过|\n|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|\n'
+ for name,g in r['groups'].items():
+  text+=f'|{name}|{g["assigned"]}|{g["yaw_prediction_arrived"]}|{g["selected_nominal_yaw"]}|{g["actual_yaw"]}|{g["actual_arrival"]}|{g["close_arrived"]}|{g["independent_G"]}|{g["retained"]}|{g["native_strict"]}|{g["Jfull_pass"]}|\n'
+ for row in r['rows']:
+  trigger=row['trigger'];motion=row['motion']
+  text+=f'\n{row["card"]}：实际偏航起点{None if trigger is None else trigger["input_cutoff_tick"]}拍，合法输入复核{row["cutoff"]["status"]}。'
+  if motion:text+=f'15拍实测腕姿变化{motion["measured15_orientation_change_rad"]:.6f}rad，第一条目标增量{motion["first_issued_step_rad"]:.6f}rad，旋转预测窗口命中{motion["arrival_forecast_result"]}。'
+  if row['exit']:text+=f'独立段退出：{row["exit"]["reason"]}。'
+ for pair in r['pairs']:
+  text+=f'\n{pair["A"]}/{pair["B"]}：真实偏航分叉{pair["actual_yaw_fork"]}拍，前缀匹配{pair["prefix"]["same_history_prefix"]}，末态保留B减A={pair["retained_B_minus_A"]}。'
+ text+='\n提前接管与实际偏航分叉分开；未触发的分支不能解释最终得失。名义外向投影不是接触或抓取证据。\n'
+ text+=f'证据后的下一检查：`{r["selected_next"]}`。\n'
  return text
 
 def build():
@@ -111,7 +138,7 @@ S003 的4次分配、2个新布局均到达预测器，新的参考见证触发0
 
 原轨迹、视频和逐帧诊断仅本机：`runs/lab/studies/choice27/` 与 `runs/lab/runs/`。本报告没有部署或真机成功含义。
 '''
- overview+=latest_preshape_summary()
+ overview+=latest_preshape_summary()+away_summary()
  atomic(public/'PROGRESS_REPORT.md',overview)
  ex=['# choice27 实验卡摘要',f'\n更新：{stamp}。未运行或运行中不填零分。\n','|卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|','|---|---|---:|---|---|---|---|---:|---|']
  for c in cards:

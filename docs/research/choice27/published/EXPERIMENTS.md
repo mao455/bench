@@ -1,6 +1,6 @@
 # choice27 实验卡摘要
 
-更新：2026-12-18T21:52:09+08:00。未运行或运行中不填零分。
+更新：2026-12-18T22:45:21+08:00。未运行或运行中不填零分。
 
 |卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|
 |---|---|---:|---|---|---|---|---:|---|
@@ -86,18 +86,18 @@
 |C080|issued_gate_v16t|1851|frozen_reference|False/fail|fail/unknown|pass/pass|0|20261218_210541_c91ba996|
 |C081|issued_gate_v16t|1852|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_210541_704a5f1c|
 |C082|source_consistency_v21|1852|intervention|False/fail|pass/pass|pass/fail|3|20261218_210541_d1b2cc74|
-|C083|source_consistency_v21|1853|assessment|待完成|未知|未知|未知|20261218_214858_f921fac7|
-|C084|source_consistency_v21|1854|assessment|待完成|未知|未知|未知|20261218_214859_c8479329|
-|C085|source_consistency_v21|1855|assessment|待完成|未知|未知|未知|20261218_214859_12e3a962|
-|C086|source_consistency_v21|1856|assessment|待完成|未知|未知|未知|20261218_214859_e60ed960|
-|C087|source_consistency_v21|1857|assessment|待完成|未知|未知|未知|20261218_214859_dc2c80da|
-|C088|source_consistency_v21|1858|assessment|待完成|未知|未知|未知|20261218_214900_664e57ff|
-|C089|source_consistency_v21|1859|assessment|待完成|未知|未知|未知|20261218_214900_4feff14d|
-|C090|source_consistency_v21|1860|assessment|待完成|未知|未知|未知|20261218_214900_7adc4e47|
-|C091|source_consistency_v21|1861|assessment|待完成|未知|未知|未知|20261218_214901_5831170d|
-|C092|source_consistency_v21|1862|assessment|待完成|未知|未知|未知|20261218_214901_c67efeca|
-|C093|source_consistency_v21|1863|assessment|待完成|未知|未知|未知|20261218_214901_97a799ec|
-|C094|source_consistency_v21|1864|assessment|待完成|未知|未知|未知|20261218_214902_207068a1|
+|C083|source_consistency_v21|1853|assessment|False/fail|fail/unknown|pass/fail|1|20261218_214858_f921fac7|
+|C084|source_consistency_v21|1854|assessment|False/fail|pass/pass|pass/fail|1|20261218_214859_c8479329|
+|C085|source_consistency_v21|1855|assessment|True/unknown|pass/pass|pass/fail|3|20261218_214859_12e3a962|
+|C086|source_consistency_v21|1856|assessment|False/fail|pass/pass|pass/fail|3|20261218_214859_e60ed960|
+|C087|source_consistency_v21|1857|assessment|False/fail|pass/pass|pass/fail|3|20261218_214859_dc2c80da|
+|C088|source_consistency_v21|1858|assessment|False/fail|fail/pass|pass/fail|0|20261218_214900_664e57ff|
+|C089|source_consistency_v21|1859|assessment|False/fail|fail/unknown|pass/fail|1|20261218_214900_4feff14d|
+|C090|source_consistency_v21|1860|assessment|False/fail|pass/pass|pass/fail|0|20261218_214900_7adc4e47|
+|C091|source_consistency_v21|1861|assessment|False/fail|pass/pass|pass/fail|0|20261218_214901_5831170d|
+|C092|source_consistency_v21|1862|assessment|False/fail|pass/pass|pass/fail|2|20261218_214901_c67efeca|
+|C093|source_consistency_v21|1863|assessment|False/fail|pass/pass|pass/fail|1|20261218_214901_97a799ec|
+|C094|source_consistency_v21|1864|assessment|False/fail|pass/pass|pass/fail|0|20261218_214902_207068a1|
 |C095|source_consistency_v21|1865|assessment|待完成|未知|未知|未知|20261218_214902_d80ed30c|
 |C096|source_consistency_v21|1866|assessment|待完成|未知|未知|未知|20261218_214902_aee9ce37|
 |C097|source_consistency_v21|1867|assessment|待完成|未知|未知|未知|20261218_214903_02036259|
@@ -113,7 +113,7 @@
 
 |文件（相对研究目录）|SHA256|
 |---|---|
-|`results.jsonl`|`df497b7a9b3a9ef4a0df3c5e0eefe2a688501876d3de12b430f44dc1f1baba30`|
+|`results.jsonl`|`fee47703f155c3a18b6fb8b929d3081ae30b5c7c280fcbd396cefc23e2f91c9e`|
 |`historical_audit.json`|`954de0872d8675739bee6a09ec657a0ce3ff17ae2f387e79335286fed181794c`|
 |`AA_review.json`|`38247e946abc3001b84cd0809de14dff16df3a531802b5832d035b8a787c9dfb`|
 |`C009_runtime_error.json`|`9029c1dac82a498fa16fb9b102ccc748e666ef8e2e0c5b2772f3e2b39f9d251e`|

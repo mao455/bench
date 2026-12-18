@@ -191,9 +191,21 @@ def first_source_summary():
    text+=f'|{name}|{g["assigned"]}|{g["conflicts"]}|{g["source_applied"]}|{g["close"]}|{g["Q1_M"]}|{g["Q1_M_J400"]}|{g["native_strict"]}|{g["Jfull_pass"]}|{g["retained"]}|\n'
   q=r['qualification'];text+=f'\n候选准入：{q["Q1_M"]}/{q["denominator"]}，门槛通过={q["pass"]}；下一选择`{r["selected_next"]}`。完整关节异常仍单列，不构成部署资格。\n'
  if (SP/'selections/S020.json').exists():
-  text+='\nS020已按原规则锁定同一候选20个全新布局1853–1872，按连续10+10块考核，每块至少8个Q1∩M；代码与配置未调参。S019为4/5Q1∩M，四个通过同时满足J400；20局结果与原五局、父对照分开。C082第76–79拍有4次来源仲裁，前3拍实际仍保持，第79拍才发出0.04rad最大增量；尚不能用来源触发本身证明同输入父子命令净收益。\n'
+  text+='\nS020已按原规则锁定同一候选20个全新布局1853–1872，按连续10+10块考核，每块至少8个Q1∩M；代码与配置未调参。S019为4/5Q1∩M，四个通过同时满足J400；20局结果与原五局、父对照分开。C082第76–79拍有4次来源仲裁，前3拍实际仍保持，第79拍才出现同输入来源选择导致的实际命令分歧：肩升关节0.004109263rad，目标掌位差[-1.2994,-0.7318,+1.9530]mm；76–78拍仍由旧路线目标控制。随后B实测15拍掌位移[+16.857,-16.962,-85.657]mm，这是单侧真实响应，不能替代匹配父子物理对照。\n'
  if (SP/'C073_align_observation_probe.json').exists():
-  text+='\n最新到达阻塞：[第二球对齐与观测复核](ALIGN_OBSERVATION_AUDIT.md)。C073在90拍align中，56拍实测进入10mm，但0拍同时满足10拍内观测；目标最大跳66.228mm。C082为31拍进入10mm、0拍同时新鲜，末态目标误差0.000302mm仍等待。这不是单纯IK未到达。旧模型保持和当前腕部重新观测是不同机制，尚未选定新控制版本。\n'
+  text+='\n最新到达阻塞：[第二球对齐与观测复核](ALIGN_OBSERVATION_AUDIT.md)。C073在90拍align中，56拍实测进入10mm，但0拍同时满足10拍内观测；目标最大跳66.228mm。C082为31拍进入10mm、0拍同时新鲜，末态目标误差0.000302mm仍等待。这不是单纯IK未到达。旧模型保持和当前腕部重新观测是不同机制。S021已在实现前选定有界主动换视角；物理收益仍待新布局验证。\n'
+ return text+active_view_summary()
+
+
+def active_view_summary():
+ text='\n## 主动换视角与首球准入边界\n'
+ p=SP/'S020_firstblock_qualification_counterexample.json'
+ if p.exists():text+='\nS020连续前10局C083–C092仅7/10满足Q1∩M，低于8/10，因此同版5+20整体准入不成立；剩余锁定10局继续完成，不按事后无望而删减分母。S021退回首400未改的issued_gate_v16t父版。\n'
+ if (SP/'selections/S021.json').exists():text+='\nS021仅在第二球align实测误差小于10mm、模型超过10拍旧时选择一次40mm横移视角。八方向有限搜索保留原M、5mm参考步长、0.04rad关节步长、0.08rad跟随、桌面和RGB箱体不确定包络保护；最多15拍等待三条不同时间的运动后观测、15mm一致性和当前21mm腕部估计35mm以内相符。可见性预测与身份、抓取G分开。C073/C084实际Capture数值首令分别改变0.016932367/0.006879817rad；C082无安全包络路径而拒绝，C061错误身份在无新观测数值夹具中24拍有限回交。这些还不是物理成功。\n'
+ for p in sorted((SP/'batch_reviews').glob('*_active_view.json')):
+  r=read(p);text+=f'\n### {r["selection"]}完整物理复核\n\n|方法|分配|分支到达|模型可行|实际换视角|视角到达|重新观测|独立段G|末态保留|原生且严格|Jfull通过|\n|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|\n'
+  for name,g in r['groups'].items():text+=f'|{name}|{g["assigned"]}|{g["branch_arrived"]}|{g["model_feasible"]}|{g["view_triggered"]}|{g["view_arrived"]}|{g["fresh_reacquired"]}|{g["owned_G"]}|{g["retained"]}|{g["native_strict"]}|{g["Jfull_pass"]}|\n'
+  text+=f'\n证据后的下一选择：`{r["selected_next"]}`。前缀不匹配仅报告布局级净得失；影子父法不计候选执行。\n'
  return text
 
 

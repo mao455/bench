@@ -148,6 +148,12 @@ def preopen_summary():
  for row in r['rows']:
   text+=f'\n{row["card_id"]}：预测{row["predictions"]}条、复核{row["cutoff"]["status"]}；首次改变阶段动作{row["first_changed_phase_action_tick"]}拍；原生{row["native"]}，严格{row["strict_status"]}。'
  text+='\n正常转入align不代表修复产生分歧；无实际新分叉的回合不能归因于候选修复。缺高尔夫时网球进展不等于有序四球完成。原复核器曾把正常预打开到达当作继续该分支的依据，已追加S015_choice_correction，撤销该建议，回到球身份与控制权。封存原报告不覆盖。\n'
+ diagnostic=SP/'C065_owned_solver_plateau_probe.json'
+ if diagnostic.exists():
+  text+='\nC065独立下降在460拍的实测掌误差72.118mm，但已下发目标FK距目标仅0.000298mm，关节跟随差0.063962rad仍小于原0.08rad保护。原IK数值复现匹配至约5e-8rad；放松腕姿权重不产生新进展。因此这次停顿是实测未跟上已到位目标，不能归为求解精度或通过放宽保护处理。离线箱体网格显示命令腕部相交、实测腕部最近约3.58mm；未据此声称原生接触力。\n'
+ boundary=SP/'C065_yaw_boundary_probe.json'
+ if boundary.exists():
+  r=read(boundary);x=r['cases'][0];text+=f'\n更早的搜索遗漏：原30度网格在-90度仅有37.837mm外向投影，-120度又未找到端点。保持原40mm条件，直接求边界得到{r["boundary_yaw_rad"]*180/3.141592653589793:.5f}度，完整名义旋转、对齐、下降路径通过，含原闭合/试抬共需{x["required_ticks"]}拍。原规划门槛未放宽。离线对固定箱体的新路径最小间隙54.516mm；尚未实跑该修正。\n'
  return text+identity_summary()
 
 

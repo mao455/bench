@@ -10,9 +10,13 @@
 |S004|source_contract_v1|2/2|[1, 3]|0|1|0|
 |S005|surface_domain_v1|2/2|[3, 1]|0|2|1|
 |S005|verified_cycle_v1|2/2|[2, 1]|0|2|1|
-|S006|distal_preshape_v8r|1/2|[1]|0|1|0|
-|S006|consensus_surface_v1|1/2|[1]|0|1|0|
-|S007|distal_preshape_v8r|0/5|[]|0|0|0|
-|S007|support_source_v1|0/5|[]|0|0|0|
+|S006|distal_preshape_v8r|2/2|[1, 3]|0|2|0|
+|S006|consensus_surface_v1|2/2|[1, 2]|0|2|0|
+|S007|distal_preshape_v8r|3/5|[3, 3, 3]|0|3|0|
+|S007|support_source_v1|2/5|[4, 1]|1|2|0|
+|S008|consensus_surface_v1|0/2|[]|0|0|0|
+|S008|joint_interior_v1|0/2|[]|0|0|0|
 
-故障、取消、未触发和截断均保留，None为未知。重复布局与连续帧不作为独立样本。首球和整局资格均未获得。新局前缀已出现超过原0.03rad容差的差异，实际配对只作布局级比较。
+故障、取消、未触发和截断均保留；None为未知。重复布局与连续帧不作为独立样本。没有同版合格四球结论。首球和整局准入分开，J另验。每对沿用0.03rad与2拍容差，前缀不匹配只能作布局比较。
+
+本机结果账SHA256：`ab3676b7cdf77afcbfed711394e2126fe5976225bd425e6ade12af1f21aaf801`。

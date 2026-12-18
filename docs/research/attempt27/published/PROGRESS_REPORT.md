@@ -27,6 +27,12 @@
 |A017|1890|distal_preshape_v8r|False/fail|pass/pass|pass/fail|1|已完成|
 |A018|1890|consensus_surface_v1|False/fail|pass/pass|pass/fail|1|已完成|
 |A019|1891|consensus_surface_v1|False/fail|pass/pass|pass/fail|2|已完成|
+|A020|1891|distal_preshape_v8r|False/fail|pass/pass|fail/fail|3|已完成|
+|A021|1892|distal_preshape_v8r|False/fail|pass/pass|pass/fail|3|已完成|
+|A022|1892|support_source_v1|True/pass|pass/pass|pass/fail|4|已完成|
+|A023|1893|support_source_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A024|1893|distal_preshape_v8r|False/fail|pass/pass|pass/fail|3|已完成|
+|A025|1894|distal_preshape_v8r|False/fail|pass/pass|pass/fail|3|已完成|
 
 A003/A004同版A/A在第18拍指令、第19拍实测已超过0.03rad；首400拍最大实测差0.7844rad。容差不放宽，后续新布局配对须另核前缀，失配只作布局比较。
 
@@ -75,7 +81,7 @@ verified_cycle_v1处理新发现的上游退出错误：手升高不等于球已
 |文件|SHA256|
 |---|---|
 |`runs/lab/studies/attempt27/authorization.json`|`f4108edf8f5e15d3da41225a9d6ad573702ed69822def4e9999263c7ce9d6fb5`|
-|`runs/lab/studies/attempt27/results.jsonl`|`77934ce3640556422854c9a7cceda792db8e9ce748bf5c7b891da57ae19c1b2a`|
+|`runs/lab/studies/attempt27/results.jsonl`|`ab3676b7cdf77afcbfed711394e2126fe5976225bd425e6ade12af1f21aaf801`|
 |`runs/lab/studies/attempt27/initial_checks.json`|`8c1791bcdd5f54f8755eac4ce88d02ee553ad818a89773f152bd2eb912862be5`|
 |`runs/lab/studies/attempt27/C035_alignment_joints.json`|`8d9ac6285106918b75e7d8237128e8b68dddaf2ff2bb3a6eab785717ce65e00c`|
 |`runs/lab/studies/attempt27/C035_C036_first_fork.json`|`2fa46995372467a470c0959ce7b8597bf2c87a4ab63e2a879e575d2c3ccbddf5`|
@@ -86,7 +92,7 @@ verified_cycle_v1处理新发现的上游退出错误：手升高不等于球已
 
 ## 新增反例与下一步
 
-独立支持面筛查先否定了单模型8mm误差带：另一组20布局60帧中55帧获准，1帧误差8.965mm。随后让左右刚性臂各自配准，要求两者与整体估计一致；另20个reach27历史布局60帧中49帧获准，最大误差7.172mm，未据此宣称最坏情况保证。consensus_surface_v1采用8mm经验误差加2mm净空，在C035第412拍、C006第448拍实际改令，S006新布局1890/1891实跑中。
+独立支持面筛查先否定了单模型8mm误差带：另一组20布局60帧中55帧获准，1帧误差8.965mm。随后让左右刚性臂各自配准，要求两者与整体估计一致；另20个reach27历史布局60帧中49帧获准，最大误差7.172mm，未据此宣称最坏情况保证。consensus_surface_v1采用8mm经验误差加2mm净空，在C035第412拍、C006第448拍实际改令，S006新布局1890/1891已完成，结果见最新批次。
 
 未先看录像的1887布局复查发现：邻近网球的被动接近会污染足球操作中的尝试计次。已按同手更近物体、实测物体变化、抬升相对运动和已交付状态分出被动接近与交付后相互作用。C035足球交付前保留四段独立进入；中间两段偏左手作用，不能追认有意预定位。首球、高尔夫和网球各一段捕获的筛查计数稳定；完整首试率仍待逐类多视角确认。
 
@@ -97,3 +103,17 @@ ACT原网络块已实际复算：预测长度30拍，正权重0.2偏好旧预测
 修复了研究机制的两个真实遗漏：以run单独作键会合并同run的不同布局，现改用run与layout，恢复615条旧记录；收割后的完整批次之前没有写入资格证据账，现已回填并接入自动收割。仅改数字阈值或名称不清除同一机制的失败，回归已覆盖这两项。完整无进展扫描覆盖所有可用旧记录；活动记录含新局另列。
 
 C035箱运动期间由ACT及既有保护控制，未找到显式移箱目标。原箱位的离线名义运输搜索有解，但起点使用真实后段持球状态，不能证明完整无移箱闭环可达。原始视频、三段标注片和新对照/失败影片集中于本机 `runs/lab/studies/attempt27/review.html`，不上传。
+
+## 最新批次及证据限制
+
+S006已完整收齐：父法保留[1,3]球，候选[1,2]球，均无原生且严格四球成功；没有净交付改善。1890的20Hz峰从1.661692rad降至0.003082rad，但原Jfull仍失败；60Hz峰0.003174rad。数值带与诊断带分别保留。
+
+S007仍按五个新布局、AB/BA交替的完整分母进行。A022四球原生及严格通过，Jfull失败；A023候选1球、同布局A024父法3球。A022同输入回放不产生指令分叉，不能把4球结果归功于新来源筛选。该局JPEG回放进入了approach、descend和close，之后transport状态与原闭环不同，超出比较前缀的部分不作反事实。
+
+新增最终指令候选joint_interior_v1只在400拍后改变手指目标，留min(0.05rad,5%关节范围)的内部余量，保持原腕轨迹，并再次检查原路径与支持面保护。真实边界回放A018/A019均改令；同一实际RPC前10拍与未加日志版本完全一致，无额外ACT查询。S008两新布局1897/1898四卡已冻结并排在S007后。尚未取得该方法闭环结果。
+
+全量旧局中所有严格成功、物理到达后两球或发生移箱的284条记录已补物理子段账：对象、前态、当时控制来源、已有预测或缺失、实动、物体变化、副作用、后继状态和原录像定位均有字段。小修正不新增尝试，模糊扫碰/失持仍未知；这些账不能自动变成经视觉验证的首试成功率。
+
+首球名义路线检查发现原顺序与跨方向候选的指面AABB在简化捕获段都低于桌面约24.76mm。这是近似几何/简化手势与实际成功之间的模型矛盾，尚非原生碰撞证据；没有据此更换首球抓姿。
+
+高尔夫“只用支持面替换球心”离线8案例筛查未通过：C061所选9帧均仍有>50mm误差，C057保留12帧大误差；C006丢失原7帧选择，C035/C036没有可选帧。未提升为新闭环策略。

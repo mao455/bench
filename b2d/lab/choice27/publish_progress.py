@@ -125,6 +125,16 @@ def identity_summary():
  rp=SP/'resource_review_quarter2.json'
  if rp.exists():
   r=read(rp);text+=f'\n半程资源复核：已用{r["elapsed_wall_s"]/3600:.2f}小时，已完成仿真串行{r["worker_completed_wall_s"]/3600:.2f}小时，最近10局中位{r["latest10_median_worker_s"]:.1f}秒；原截止不变，优先真实身份与早期失持，保留开发、审计和发布时间。\n'
+ rejected=SP/'S016_offline_counterexample.json'
+ if rejected.exists():
+  r=read(rejected);text+=f'\n后续反例推翻短窗口判断：实际Policy.act在{r["card"]}第{r["tick"]}拍仍选错球心{r["error_mm"]:.3f}mm。S016增强轮廓候选在物理发卡前撤销，物理分配0；保存代码与反例，不将零分配计为成功或失败回合，也不继续微调阈值。\n'
+ if (SP/'selections/S017.json').exists():
+  text+='\nS017因此改为两新布局1844/1845的四局对照：A保留原独立抓取接管，B恢复原ACT与直接远端预形负责抓取，取消独立支持球接管。两法都保留原横向视觉修正与全部保护；被否定的轮廓历史仅作旁路记录。原始当前俯视RGB额外以无损PNG保存在本机，便于独立重算筛选，控制器不读取评分。\n'
+ proof=SP/'act_capture_v8x_divergence.json'
+ if proof.exists():
+  r=read(proof)
+  for c in r['checks']:text+=f'\n真实Policy回放{c["card"]}：首400命令及父控制状态一致，首次改令{c["first_actual_command_difference"]}拍，ACT调用{c["ACT_calls"]}对{c["reference_ACT_calls"]}；跨方法最大命令差{c["maximum_across_method_difference_rad"]:.6f}rad，不能当作单拍速度。'
+  text+='\n分叉后仍输入归档父法反馈，物理收益须看各自的新闭环。\n'
  return text
 
 
@@ -137,7 +147,7 @@ def preopen_summary():
   text+=f'|{name}|{g["assigned"]}|{g["preopen"]}|{g["gate_changed_decision"]}|{g["ACT_return"]}|{g["close"]}|{g["final_golf"]}|{g["retained"]}|{g["native_strict"]}|{g["Jfull_pass"]}|\n'
  for row in r['rows']:
   text+=f'\n{row["card_id"]}：预测{row["predictions"]}条、复核{row["cutoff"]["status"]}；首次改变阶段动作{row["first_changed_phase_action_tick"]}拍；原生{row["native"]}，严格{row["strict_status"]}。'
- text+='\n正常转入align不代表修复产生分歧；无实际新分叉的回合不能归因于候选修复。缺高尔夫时网球进展不等于有序四球完成。\n'
+ text+='\n正常转入align不代表修复产生分歧；无实际新分叉的回合不能归因于候选修复。缺高尔夫时网球进展不等于有序四球完成。原复核器曾把正常预打开到达当作继续该分支的依据，已追加S015_choice_correction，撤销该建议，回到球身份与控制权。封存原报告不覆盖。\n'
  return text+identity_summary()
 
 
@@ -251,7 +261,7 @@ R104视觉持点改变25.448mm，而正确根偏置后的掌内真位移1.616mm�
 独立段没有ACT调用；结束后丢弃旧动作聚合，从当前RGB/q回交。此前已经由规划控制的首球、桥接、运输不重复计作本轮移除ACT。S002真实接管成立，但稳定替代尚不成立。
 '''
  physics+='\nS006实际反例：C020掌高约123mm不变，ACT转腕仍令食指目标最低表面从-14.8mm降到约-41.6mm。相对FK参考不是真桌面或接触实测。右手全局越界峰0.762952rad，左手1.195323rad，不能仅看短暂残差恢复。与C019前缀最大实测差0.111627rad，超过原容差，只能作布局级比较。S007修正该模型假设，原速度、几何和物理配置不改。\n'
- physics+=latest_preshape_summary()
+ physics+=latest_preshape_summary()+preopen_summary()
  atomic(public/'PHYSICS_AND_CONTROL.md',physics)
  latest_selection=lines(SP/'selections.jsonl')[-1]
  latest_cards=[c for c in cards if c['selection']==latest_selection['id']]

@@ -10,6 +10,7 @@ from .state import SP,family
 from .preopen_cutoff import audit as cutoff
 from .capture_batch_review import independent_result
 from .pairs import compare
+from .physics_audit import audit as physics_audit
 
 
 def review(selection):
@@ -48,7 +49,9 @@ def review(selection):
                actual_changed_command_frames=int(np.sum(np.max(abs(np.diff(a[fork-1:min(len(a),fork+100)],axis=0)),axis=1)>1e-6)))
    golf=independent_result(run,ep,fork,min(len(q),fork+220))
   subsequent_ACT=[] if returned is None else [e['tick'] for e in ev if e['skill_event']=='choice27_ACT_proposal' and e['tick']>returned['tick']]
-  raw_physical=read(SP/'physics'/f'{run.name}_{ep}.json')
+  physics_path=SP/'physics'/f'{run.name}_{ep}.json'
+  if not physics_path.exists():physics_audit(run,ep)
+  raw_physical=read(physics_path)
   rows.append(dict(results[cid],predictions=len(pred),cutoff=cutoff(cid),preopen_arrived=owner,old_clear_frames=old_clear,
                    contradicted_frames=len(contradiction),first_contradiction=None if not contradiction else contradiction[0]['tick'],
                    issued_transition=transition,first_gate_divergence=first_gate_divergence,ACT_return=returned,decision_fork=decision_fork,first_changed_phase_action_tick=fork,motion=motion,
@@ -74,7 +77,7 @@ def review(selection):
        native_strict=sum(r['native'] is True and r['strict_status']=='pass' for r in rr),Jfull_pass=sum(r['Jfull']=='pass' for r in rr),
        cutoff_verified=sum(r['cutoff']['status']=='verified' for r in rr))
  B=groups['issued_gate_v16'];C=groups['preopen_return_v17']
- decision='trace_actual_failure_before_preopen' if not B['preopen'] and not C['preopen'] else 'compare_post_gate_capture_and_resumed_ACT_first_failure'
+ decision='trace_actual_failure_before_preopen' if not B['gate_changed_decision'] and not C['ACT_return'] else 'compare_post_gate_capture_and_resumed_ACT_first_failure'
  out=dict(selection=selection,complete=True,rows=rows,pairs=pairs,groups=groups,selected_next=decision,time=time.time())
  write(dest,out)
  for option in s['options']:

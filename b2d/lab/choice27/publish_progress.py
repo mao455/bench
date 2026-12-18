@@ -39,6 +39,11 @@ def latest_preshape_summary():
  resource=SP/'resource_review_quarter1.json'
  if resource.exists():
   r=read(resource);text+=f'\n四分之一预算复核：已用{r["elapsed_wall_s"]/3600:.2f}小时，已完成仿真串行耗时{r["worker_completed_wall_s"]/3600:.2f}小时，最近10局中位{r["latest10_median_worker_s"]:.1f}秒。离线分析与仿真并行，不重复相加；无训练支出。截止仍为2026-12-19 01:58:05 +08。\n'
+ if (SP/'selections/S010.json').exists():
+  text+='\nS010已选择两新布局1832/1833，固定A直接预形、B将拇指joint3/4加入相同0.6/0.5rad形状，指令每拍最多0.06rad。首400同输入命令/状态相同；两段ACT调用59/54未增。独立旁路在单次Policy调用后、RPC发令前记录完整合法输入和指面升高预测；尚未完成配对时不填收益。\n'
+ if (SP/'C037_transport_budget_first_probe.json').exists():
+  cost=read(SP/'C037_transport_budget_first_probe.json')
+  text+=f'\nC037超时的实际函数数值复现：原规划{cost["original_wall_s"]:.3f}秒，45条路线至少需要{cost["minimum_required_ticks"]}拍，实际剩{cost["original_remaining_ticks"]}拍。仅将已有时间排除条件提前到几何检查前，耗时{cost["budget_first_wall_s"]:.3f}秒，所有45条时间估计与无解决定相同；尚未进入当前冻结候选。原RPC30秒、物理与判据未改。\n'
  return text
 
 def build():

@@ -1,0 +1,15 @@
+entry: controller.py
+input_fields:
+- q
+- rgb
+- instruction
+parent: wrist_view_v23
+training_source: none; frozen ACT outside independent capture
+mechanism: Bounded view recovery at stale actual rotation arrival, existing postview
+  source confirmation
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: false
+first_prefix_parent: measured_handoff_v22
+name: rotation_view_v24
+choice27_rotation_view_enabled: true

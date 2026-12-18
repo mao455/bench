@@ -1,6 +1,6 @@
 # choice27 实验卡摘要
 
-更新：2026-12-18T23:51:18+08:00。未运行或运行中不填零分。
+更新：2026-12-19T00:13:18+08:00。未运行或运行中不填零分。
 
 |卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|
 |---|---|---:|---|---|---|---|---:|---|
@@ -110,10 +110,14 @@
 |C104|active_view_v22|1873|intervention|False/fail|fail/pass|pass/fail|1|20261218_231748_8c1309db|
 |C105|active_view_v22|1874|intervention|False/fail|pass/pass|pass/fail|2|20261218_231748_308a87e4|
 |C106|issued_gate_v16u|1874|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_231748_9a9181ec|
-|C107|active_view_v22r|1875|frozen_reference|待完成|未知|未知|未知|20261218_234936_4e53d807|
-|C108|wrist_view_v23|1875|intervention|待完成|未知|未知|未知|20261218_234937_63d80dab|
-|C109|wrist_view_v23|1876|intervention|待完成|未知|未知|未知|20261218_234937_4ace09b4|
-|C110|active_view_v22r|1876|frozen_reference|待完成|未知|未知|未知|20261218_234937_495952c9|
+|C107|active_view_v22r|1875|frozen_reference|True/pass|pass/pass|fail/fail|4|20261218_234936_4e53d807|
+|C108|wrist_view_v23|1875|intervention|False/fail|fail/unknown|pass/pass|0|20261218_234937_63d80dab|
+|C109|wrist_view_v23|1876|intervention|False/fail|pass/pass|pass/fail|1|20261218_234937_4ace09b4|
+|C110|active_view_v22r|1876|frozen_reference|False/fail|pass/pass|pass/fail|3|20261218_234937_495952c9|
+|C111|wrist_view_v23r|1877|frozen_reference|待完成|未知|未知|未知|20261219_001150_6a817724|
+|C112|rotation_view_v24|1877|intervention|待完成|未知|未知|未知|20261219_001150_275e0c0b|
+|C113|rotation_view_v24|1878|intervention|待完成|未知|未知|未知|20261219_001150_8e35358f|
+|C114|wrist_view_v23r|1878|frozen_reference|待完成|未知|未知|未知|20261219_001151_30f11eea|
 
 每次1190决策拍预分配，原生早停保留。失败、截断和重试均计费；S004不是新的独立布局。无训练、official或holdout。
 
@@ -121,7 +125,7 @@
 
 |文件（相对研究目录）|SHA256|
 |---|---|
-|`results.jsonl`|`09afd507ae16d92970360fed77a27fe869f5887cd0c7e9e8830bc6e1dbdb3973`|
+|`results.jsonl`|`74d43d97cd2b93abb9420d68e643a7860730a1c1d3c4d5e4facf52fec4382f6b`|
 |`historical_audit.json`|`954de0872d8675739bee6a09ec657a0ce3ff17ae2f387e79335286fed181794c`|
 |`AA_review.json`|`38247e946abc3001b84cd0809de14dff16df3a531802b5832d035b8a787c9dfb`|
 |`C009_runtime_error.json`|`9029c1dac82a498fa16fb9b102ccc748e666ef8e2e0c5b2772f3e2b39f9d251e`|

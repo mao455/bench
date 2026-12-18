@@ -109,6 +109,38 @@ def away_summary():
  text+=f'证据后的下一检查：`{r["selected_next"]}`。\n'
  return text
 
+def identity_summary():
+ text='\n## 球身份与控制权：新增离线反例\n\n'
+ for cid in ['C052','C057','C058','C059','C061','C062']:
+  path=SP/f'{cid}_supported_identity_audit.json'
+  if not path.exists():continue
+  r=read(path);chosen=[x for x in r['rows'] if x['eligible']]
+  text+=f'{cid}：支持球历史被选{r["selected_frames"]}帧；'
+  if chosen:
+   d=chosen[0];text+=f'首次获准接管{d["tick"]}拍，观测年龄{d["age_ticks"]}拍，离线球心误差{d["current_center_error_mm"]:.3f}mm。'
+  elif r['median_error_mm'] is not None:text+=f'选中帧误差中位{r["median_error_mm"]:.3f}mm。'
+  text+='连续帧不是独立布局。\n\n'
+ text+='C061在411拍接管、501拍因90拍阶段预算回交；掌到达错误目标并不等于球到达。C062在410拍实际执行-90度偏航，457拍因球观测过期回交；这是继承的偏航机制首次在本批实际执行，不属于preopen修正收益。身份审计使用原生球心仅作隔离离线标签，控制器不可读取。\n\n'
+ text+='RGB径向轮廓与已知机器人遮挡排除的诊断，减少了C061/C057的200mm量级错认，但仍有约6–28mm定位误差与遮挡后缺测；尚未证明抓取收益。旧RGB立体凸起拟合在C059/C057共34个检查帧均无15mm以内候选，增加输出数量不是正确识别。\n'
+ rp=SP/'resource_review_quarter2.json'
+ if rp.exists():
+  r=read(rp);text+=f'\n半程资源复核：已用{r["elapsed_wall_s"]/3600:.2f}小时，已完成仿真串行{r["worker_completed_wall_s"]/3600:.2f}小时，最近10局中位{r["latest10_median_worker_s"]:.1f}秒；原截止不变，优先真实身份与早期失持，保留开发、审计和发布时间。\n'
+ return text
+
+
+def preopen_summary():
+ path=SP/'batch_reviews/S015_preopen.json'
+ if not path.exists():return '\nS015六局完整配对尚在执行；不使用已完成单侧结果决定未完成对照。\n'+identity_summary()
+ r=read(path)
+ text='\n## S015 预打开门控与回交：完整配对\n\n|方法|分配|预打开到达|门控判断不同|实际回交|进入闭合|最终高尔夫|末态依次保留|原生且严格|Jfull通过|\n|---|---:|---:|---:|---:|---:|---:|---|---:|---:|\n'
+ for name,g in r['groups'].items():
+  text+=f'|{name}|{g["assigned"]}|{g["preopen"]}|{g["gate_changed_decision"]}|{g["ACT_return"]}|{g["close"]}|{g["final_golf"]}|{g["retained"]}|{g["native_strict"]}|{g["Jfull_pass"]}|\n'
+ for row in r['rows']:
+  text+=f'\n{row["card_id"]}：预测{row["predictions"]}条、复核{row["cutoff"]["status"]}；首次改变阶段动作{row["first_changed_phase_action_tick"]}拍；原生{row["native"]}，严格{row["strict_status"]}。'
+ text+='\n正常转入align不代表修复产生分歧；无实际新分叉的回合不能归因于候选修复。缺高尔夫时网球进展不等于有序四球完成。\n'
+ return text+identity_summary()
+
+
 def build():
  docs=PROJECT/'docs/research/choice27';public=docs/'published';rows=lines(SP/'results.jsonl');cards=lines(SP/'experiments.jsonl');assert len({r['card_id'] for r in rows})==len(rows);by=defaultdict(list)
  for r in rows:by[r['version']].append(r)
@@ -138,7 +170,7 @@ S003 的4次分配、2个新布局均到达预测器，新的参考见证触发0
 
 原轨迹、视频和逐帧诊断仅本机：`runs/lab/studies/choice27/` 与 `runs/lab/runs/`。本报告没有部署或真机成功含义。
 '''
- overview+=latest_preshape_summary()+away_summary()
+ overview+=latest_preshape_summary()+away_summary()+preopen_summary()
  atomic(public/'PROGRESS_REPORT.md',overview)
  ex=['# choice27 实验卡摘要',f'\n更新：{stamp}。未运行或运行中不填零分。\n','|卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|','|---|---|---:|---|---|---|---|---:|---|']
  for c in cards:
@@ -229,7 +261,7 @@ R104视觉持点改变25.448mm，而正确根偏置后的掌内真位移1.616mm�
 起时：{b['started_at']}；截止以本机authorization.json为准，恢复不重置。
 已登记{len(cards)}，已收割{len(rows)}，剩余墙钟约{b['remaining_wall_s']/3600:.2f}小时。
 父版：直接非拇指预形；首400继承v22行为；全程关节异常仍未解决。
-瓶颈：接触前非拇指预形已能抓持；拇指与后续双手实测越界仍未解决。
+瓶颈：球身份错认、遮挡后控制权交接、早期失持；双手实测越界仍未解决。
 当前选择：{latest_selection['id']}，{current_stage}；方法：{' / '.join(latest_selection['chosen'])}。
 原生严格成功不能覆盖Jfull失败；新修正未触发不能归因。
 命令：`.envs/policy/bin/python -m b2d.lab.choice27 resume`

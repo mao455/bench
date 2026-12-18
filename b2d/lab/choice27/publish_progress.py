@@ -172,6 +172,27 @@ def ownership_summary():
  return text
 
 
+def first_source_summary():
+ text=''
+ p=SP/'batch_reviews/S018_boundary_yaw.json'
+ if p.exists():
+  text+='\n## S018到达复核与S019首球来源选择\n\nS018四局全部完成，A/B各保留[0,1]球，原生与严格均失败；各自Jfull通过1/2。四局偏航预测、旋转和新修复触发均为0。1846两局更早在首球重复退让，1847两局缺少可选第二球历史；下一选择必须回到实际到达阻塞，不能继续宣称偏航修复有收益。\n'
+ if (SP/'first_source_counterexample.json').exists():
+  text+='\nC069第130拍采用三角化后，首球球心误差从5.507mm变为60.071mm；第131拍原创新保护拒绝当前腕部观测并触发退让。实际下发掌目标竖直步长从−4.861mm变为+35.359mm，当时掌对前目标FK误差仅1.564mm。来源回放中两估计相差66.670mm，超过原误差半径之和47.364mm；C070同类值为71.692mm对44.424mm。原生中心只作隔离离线解释。[完整来源复核](FIRST_SOURCE_AUDIT.md)。\n'
+ if (SP/'selections/S019.json').exists():
+  text+='\nS019在实现前选择原来源优先级A与冲突仲裁B：仅在闭合前、当前腕部已知半径估计与历史连续且两来源区域不重叠时，保留腕部估计；没有连续来源时弃判。原60mm创新、缺测、关节和几何保护不变。五个连续新布局1848–1852固定A/B交替执行，共10局；五个B单独构成首球5局准入分母，至少4个Q1∩M后才锁定20个全新布局，每10个至少8个。不得拼入父版或旧版本成绩。\n'
+ if (SP/'source_consistency_v21_first_source_divergence.json').exists():
+  text+='\n实际Policy.act同输入回放：C069/C070在132/133拍首次改令。C065正常历史两法均经过闭合、试抬、留箱与回交，阶段序列一致，ACT调用均56，最大跨方法指令差0.001922rad。C053的JPEG回放停留在approach，虽然400拍命令相同，也不能据此声称保住原成功。影子父法全部测试命令与原父法相同；50项检查通过。归档父反馈不代替候选物理响应。\n'
+ if (SP/'S019_first_source_scope_addendum.json').exists():
+  text+='\n加载范围更正：复制的candidate.yaml仍含旧first400_changed:false描述；该字段不控制执行，不能据它继承旧准入。S019登记、实际开关、源码SHA校验及分歧证明均明确B改变首400。冻结快照保持不改，逐卡更正回执另存；首球候选仍按5+20重新验证。\n'
+ for p in sorted((SP/'batch_reviews').glob('*_first_source.json')):
+  r=read(p);text+=f'\n### {r["selection"]}来源选择完整复核\n\n|方法|分配|冲突回合|实际仲裁回合|进入闭合|Q1∩M|Q1∩M∩J400|原生∩严格|Jfull通过|末态保留|\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---|\n'
+  for name,g in r['groups'].items():
+   text+=f'|{name}|{g["assigned"]}|{g["conflicts"]}|{g["source_applied"]}|{g["close"]}|{g["Q1_M"]}|{g["Q1_M_J400"]}|{g["native_strict"]}|{g["Jfull_pass"]}|{g["retained"]}|\n'
+  q=r['qualification'];text+=f'\n候选准入：{q["Q1_M"]}/{q["denominator"]}，门槛通过={q["pass"]}；下一选择`{r["selected_next"]}`。完整关节异常仍单列，不构成部署资格。\n'
+ return text
+
+
 def build():
  docs=PROJECT/'docs/research/choice27';public=docs/'published';rows=lines(SP/'results.jsonl');cards=lines(SP/'experiments.jsonl');assert len({r['card_id'] for r in rows})==len(rows);by=defaultdict(list)
  for r in rows:by[r['version']].append(r)
@@ -201,7 +222,7 @@ S003 的4次分配、2个新布局均到达预测器，新的参考见证触发0
 
 原轨迹、视频和逐帧诊断仅本机：`runs/lab/studies/choice27/` 与 `runs/lab/runs/`。本报告没有部署或真机成功含义。
 '''
- overview+=latest_preshape_summary()+away_summary()+preopen_summary()+ownership_summary()
+ overview+=latest_preshape_summary()+away_summary()+preopen_summary()+ownership_summary()+first_source_summary()
  atomic(public/'PROGRESS_REPORT.md',overview)
  ex=['# choice27 实验卡摘要',f'\n更新：{stamp}。未运行或运行中不填零分。\n','|卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|','|---|---|---:|---|---|---|---|---:|---|']
  for c in cards:
@@ -232,7 +253,7 @@ S006回到有实际到达证据的父决策。R089旧反馈第436拍触发，比
 代码：[入口](../../../../b2d/lab/choice27/__main__.py)、[选择与登记](../../../../b2d/lab/choice27/state.py)、[参考见证](../../../../b2d/lab/choice27/reference_watch.py)、[腔中心预测](../../../../b2d/lab/choice27/cavity_boundary.py)、[协同闭合](../../../../research/work/choice27/B/rep1/coordinated_capture_v4/geometric_capture.py)。
 '''
  method+='\nS007撤销继续抬高或固定腕姿的局部修补：逐指目标参考两次实测到达但球均未受控；C024的预警还被golf_done挡住，数值移除门控后461拍改令0.041685rad。S008优先改变接触前手形，并比较是否同步保留名义抓取区域；门控反例和后续重试保护缺口继续保留，不能将一次保护当全局合规。\n'
- method+=latest_preshape_summary()
+ method+=latest_preshape_summary()+away_summary()+preopen_summary()+ownership_summary()+first_source_summary()
  atomic(public/'METHOD_TREE.md',method)
  domain='''# choice27 前瞻判区
 
@@ -254,7 +275,7 @@ C003最早联合异常比400拍风险预测晚50拍。这一提前量只支持�
 '''
  domain+='\nS008的真实Policy.act同输入回放在C006成功史和R096失败史均证明首400命令/状态完全相同，ACT调用数分别59/54且各法一致。原HDF录像使用JPEG：C023/C025第400拍编码器完全相同，但解码RGB哈希与现场输入不同。因此这不是现场原始RGB的逐位回放。S008当前预测事件未另存完整原ACT提案向量，精确现场预测截断重算仍有审计缺口；在下一版只补齐小体积事前输入记录，旧快照与本批结果不修改。\n'
  domain=domain.replace('|S008 接触前预形|预弯导致抓取区域漂移>13.5mm预测协同补偿法更好，7.5–13.5mm未知|6次/2新布局预定|待登记/执行|待执行|本轮首次预弯适用区正向预测C能交付，须保留误报|与原ACT及只预弯配对；先核验首400相同和真实ACT单次提案|','|S008 接触前预形|预弯导致抓取区域漂移>13.5mm预测协同补偿法更好|6次/2新布局|两种预形各2/2到达|各2/2|旧补偿两次正预测均误报；精确现场输入审计缺失|直接预形G与最终高尔夫各1/2，旧补偿各0/2；原生严格均0/2|')
- domain+=latest_preshape_summary()
+ domain+=latest_preshape_summary()+away_summary()+preopen_summary()+ownership_summary()+first_source_summary()
  atomic(public/'DOMAIN_REPORT.md',domain)
  physics='''# choice27 物理与控制复核
 
@@ -282,7 +303,7 @@ R104视觉持点改变25.448mm，而正确根偏置后的掌内真位移1.616mm�
 独立段没有ACT调用；结束后丢弃旧动作聚合，从当前RGB/q回交。此前已经由规划控制的首球、桥接、运输不重复计作本轮移除ACT。S002真实接管成立，但稳定替代尚不成立。
 '''
  physics+='\nS006实际反例：C020掌高约123mm不变，ACT转腕仍令食指目标最低表面从-14.8mm降到约-41.6mm。相对FK参考不是真桌面或接触实测。右手全局越界峰0.762952rad，左手1.195323rad，不能仅看短暂残差恢复。与C019前缀最大实测差0.111627rad，超过原容差，只能作布局级比较。S007修正该模型假设，原速度、几何和物理配置不改。\n'
- physics+=latest_preshape_summary()+preopen_summary()+ownership_summary()
+ physics+=latest_preshape_summary()+preopen_summary()+ownership_summary()+first_source_summary()
  atomic(public/'PHYSICS_AND_CONTROL.md',physics)
  latest_selection=lines(SP/'selections.jsonl')[-1]
  latest_cards=[c for c in cards if c['selection']==latest_selection['id']]
@@ -291,7 +312,7 @@ R104视觉持点改变25.448mm，而正确根偏置后的掌内真位移1.616mm�
 更新时间：{stamp}
 起时：{b['started_at']}；截止以本机authorization.json为准，恢复不重置。
 已登记{len(cards)}，已收割{len(rows)}，剩余墙钟约{b['remaining_wall_s']/3600:.2f}小时。
-父版：直接非拇指预形；首400继承v22行为；全程关节异常仍未解决。
+首球：父版继承v22；S019候选改变来源选择，按5+20重新准入；全程关节异常仍未解决。
 瓶颈：球身份错认、遮挡后控制权交接、早期失持；双手实测越界仍未解决。
 当前选择：{latest_selection['id']}，{current_stage}；方法：{' / '.join(latest_selection['chosen'])}。
 原生严格成功不能覆盖Jfull失败；新修正未触发不能归因。

@@ -1,6 +1,6 @@
 # choice27 实验卡摘要
 
-更新：2026-12-18T20:40:31+08:00。未运行或运行中不填零分。
+更新：2026-12-18T21:11:12+08:00。未运行或运行中不填零分。
 
 |卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|
 |---|---|---:|---|---|---|---|---:|---|
@@ -72,10 +72,20 @@
 |C066|act_capture_v8x|1844|intervention|False/fail|pass/pass|pass/fail|1|20261218_201440_8debf788|
 |C067|act_capture_v8x|1845|intervention|False/fail|pass/pass|pass/fail|1|20261218_201440_81196283|
 |C068|issued_gate_v16r|1845|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_201440_566ff91f|
-|C069|issued_gate_v16s|1846|frozen_reference|待完成|未知|未知|未知|20261218_203820_a2b62099|
-|C070|boundary_yaw_v20|1846|intervention|待完成|未知|未知|未知|20261218_203821_199051a7|
-|C071|boundary_yaw_v20|1847|intervention|待完成|未知|未知|未知|20261218_203821_10ef8cdd|
-|C072|issued_gate_v16s|1847|frozen_reference|待完成|未知|未知|未知|20261218_203821_fa1eda0d|
+|C069|issued_gate_v16s|1846|frozen_reference|False/fail|fail/unknown|pass/pass|0|20261218_203820_a2b62099|
+|C070|boundary_yaw_v20|1846|intervention|False/fail|fail/unknown|pass/pass|0|20261218_203821_199051a7|
+|C071|boundary_yaw_v20|1847|intervention|False/fail|pass/pass|pass/fail|1|20261218_203821_10ef8cdd|
+|C072|issued_gate_v16s|1847|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_203821_fa1eda0d|
+|C073|issued_gate_v16t|1848|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_210539_a0cc5e9d|
+|C074|source_consistency_v21|1848|intervention|待完成|未知|未知|未知|20261218_210540_b6457332|
+|C075|source_consistency_v21|1849|intervention|待完成|未知|未知|未知|20261218_210540_517c5e22|
+|C076|issued_gate_v16t|1849|frozen_reference|待完成|未知|未知|未知|20261218_210540_5b739977|
+|C077|issued_gate_v16t|1850|frozen_reference|待完成|未知|未知|未知|20261218_210540_95bd02b9|
+|C078|source_consistency_v21|1850|intervention|待完成|未知|未知|未知|20261218_210540_6dfaad8a|
+|C079|source_consistency_v21|1851|intervention|待完成|未知|未知|未知|20261218_210541_b5f410d9|
+|C080|issued_gate_v16t|1851|frozen_reference|待完成|未知|未知|未知|20261218_210541_c91ba996|
+|C081|issued_gate_v16t|1852|frozen_reference|待完成|未知|未知|未知|20261218_210541_704a5f1c|
+|C082|source_consistency_v21|1852|intervention|待完成|未知|未知|未知|20261218_210541_d1b2cc74|
 
 每次1190决策拍预分配，原生早停保留。失败、截断和重试均计费；S004不是新的独立布局。无训练、official或holdout。
 
@@ -83,7 +93,7 @@
 
 |文件（相对研究目录）|SHA256|
 |---|---|
-|`results.jsonl`|`229dd80ba673eb9c0306b799023c1cad03b4d87dcb201abf7aa45da577ff5068`|
+|`results.jsonl`|`03a3ea648abda668538c16f16b0eda6ff184bc085e043881ab7d4ff83775a93d`|
 |`historical_audit.json`|`954de0872d8675739bee6a09ec657a0ce3ff17ae2f387e79335286fed181794c`|
 |`AA_review.json`|`38247e946abc3001b84cd0809de14dff16df3a531802b5832d035b8a787c9dfb`|
 |`C009_runtime_error.json`|`9029c1dac82a498fa16fb9b102ccc748e666ef8e2e0c5b2772f3e2b39f9d251e`|

@@ -1,0 +1,53 @@
+"""Keep every episode and feed completed physical batches back into selection."""
+from collections import defaultdict
+import re,time
+from b2d.lab.core import LAB,read,write,lines,append,digest
+from b2d.lab.reach27.geometry import events
+from .state import SP,family,mutex
+
+def mechanism_key(method):
+ def normalize(value):
+  if isinstance(value,str):return re.sub(r'(?<![a-zA-Z])[-+]?\d+(?:\.\d+)?','<numeric>',value.lower())
+  if isinstance(value,list):return [normalize(v) for v in value]
+  return value
+ return digest({k:normalize(method[k]) for k in ['goal','first_failure','decision','inputs','freedoms','ownership','assumptions']})
+
+def merge_records(*groups):
+ by={}
+ for group in groups:
+  for row in group:
+   key=(row['run'],row.get('layout'));old=by.get(key,{})
+   oldevents=old.get('events',[])
+   if row.get('physical_attribution') or row.get('attribution_source'):oldevents=[e for e in oldevents if e['kind']!='repeated_encirclement']
+   ev={digest(e):e for e in oldevents+row.get('events',[])};by[key]=dict(old,**row);by[key]['events']=list(ev.values())
+ return list(by.values())
+
+def restore_episode_inventory():
+ original=read(SP/'all_scan_radii_corrected.json');current=read(SP/'problem_evidence.json');merged=merge_records(original,current);write(SP/'problem_evidence.json',merged)
+ receipt=dict(time=time.time(),original_records=len(original),active_before=len(current),active_after=len(merged),reason='run ID alone collapsed separate episodes in multi-episode archival runs; identity now uses run and layout; raw inventory and frozen old selections preserved')
+ write(SP/'episode_identity_repair.json',receipt);return receipt
+
+def completed_batches():
+ scores={r['card_id']:r for r in lines(SP/'results.jsonl')};existing={(r.get('batch'),r.get('option')) for r in lines(SP/'evidence.jsonl')};out=[]
+ for selection in lines(SP/'selections.jsonl'):
+  ids=selection['order']
+  if not all(i in scores for i in ids):continue
+  cards={i:read(SP/'cards'/f'{i}.json') for i in ids};details=[]
+  for option in selection['options']:
+   name=option['name'];selected=[i for i in ids if cards[i]['option']==name]
+   if not selected:continue
+   metrics=[]
+   for cid in selected:
+    c=cards[cid];run=LAB/'runs'/c['run_id'];ev=events(run,c['episodes'][0]) if (run/'policy.log').exists() else [];reports=[e for e in ev if e['skill_event'].startswith('attempt27_')];changed=[e for e in reports if e.get('changed') is True];cycles=[e for e in reports if e.get('original_hand_motion_exit') is True];closed=[e for e in reports if e['skill_event']=='attempt27_close_contract'];source_reject=[e for e in reports if e.get('accepted') is False]
+    if cycles:
+     end=cycles[0]['tick']+15;changed += [e for e in ev if e['tick']>=end and e['skill_event']=='golf_lateral_prospective' and e.get('command_changed')]
+    metrics.append(dict(card=cid,report_frames=len(reports),real_modified_command_frames=len(changed),first_modified_command=None if not changed else min(e['tick'] for e in changed),cycle_exit_conditions=len(cycles),close_admissions=len(closed),source_rejections=len(source_reject),score=scores[cid]))
+   received=sum(m['report_frames']>0 for m in metrics);effective=any(m['real_modified_command_frames'] for m in metrics);bad=any(m['score'].get('Jfull')=='fail' for m in metrics)
+   entry=dict(batch=selection['id'],option=name,family=family(option['method']),mechanism_key=mechanism_key(option['method']),method=option['method'],complete_batch=True,arrivals=received,effective=effective,new_discrimination=bool(received),handoff_progress=False,first_failure=option['method']['first_failure'],severe_unexplained_joint_anomaly=bad,qualification_revoked=bad,allocated=len(selected),metrics=metrics,interpretation='observed arrivals/changed commands and scored outcomes, no matched-prefix causal benefit inferred; references retained despite disqualification',time=time.time())
+   details.append(entry)
+   if (selection['id'],name) not in existing:
+    append(SP/'evidence.jsonl',entry);existing.add((selection['id'],name))
+  write(SP/'batch_reviews'/f"{selection['id']}.json",dict(selection=selection['id'],methods=details));out.append(selection['id'])
+ return out
+if __name__=='__main__':
+ print(restore_episode_inventory());print('complete evidence batches',completed_batches())

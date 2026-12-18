@@ -1,0 +1,18 @@
+entry: controller.py
+input_fields:
+- q
+- rgb
+- instruction
+parent: rotation_view_v24r
+training_source: none; frozen ACT outside independent capture
+mechanism: One bounded preownership wait when original command-step and tracking intervals
+  are disjoint; current observations and geometry remain required
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: false
+first_prefix_parent: measured_handoff_v22
+name: tracking_wait_v26
+choice27_rotation_view_enabled: true
+choice27_late_box_enabled: false
+
+attempt27_contract: source continuity and target-observation version at closure

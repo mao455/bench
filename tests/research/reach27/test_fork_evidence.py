@@ -39,3 +39,8 @@ class ForkEvidenceTests(unittest.TestCase):
  def test_split_ownership_requires_actual_left_change(self):
   ev=[dict(skill_event='split_control_command',tick=890,command_changed=False),dict(skill_event='split_control_command',tick=891,command_changed=True)]
   self.assertEqual(intervention_ticks('full_split_ownership_pair',ev,[])['tick_a'],891)
+
+ def test_held_reference_selection_without_a_sent_change_is_not_fork(self):
+  ev=[dict(skill_event='held_reference_choice_changed',tick=840),dict(skill_event='held_reference_new_command',tick=841,command_changed=True)]
+  self.assertEqual(intervention_ticks('full_held_reference_pair',ev,[])['tick_a'],841)
+  self.assertFalse(intervention_ticks('full_held_reference_pair',ev[:1],[])['reached'])

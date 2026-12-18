@@ -1,0 +1,9 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: measured_reference_v27
+training_source: none; unchanged frozen ACT checkpoint
+mechanism: after400 allow trial lift to hand over using observed sphere-palm common motion, retaining old positive gate; measured arm reference fromv27
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: false
+first_prefix_parent: measured_handoff_v22

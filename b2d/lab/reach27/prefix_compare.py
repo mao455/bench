@@ -1,14 +1,26 @@
 """Same legal recorded inputs, paired controller execution for unchanged first400."""
 import sys,os,io,contextlib,importlib.util
-import numpy as np,h5py
+import numpy as np,h5py,yaml
 from PIL import Image
 from b2d.control import JointLayout,Obs
 from .state import PROJECT,SP,LAB,CANDIDATES,read,write,sha,candidate_hash
 
+def validate_shared_runtime(parent,child):
+    metadata={'PROVENANCE.md','candidate.yaml'}
+    def inventory(root):
+        return {str(p.relative_to(root)):sha(p) for p in root.rglob('*') if p.is_file() and '__pycache__' not in p.parts and str(p.relative_to(root)) not in metadata}
+    a,b=inventory(parent),inventory(child)
+    if set(a)!=set(b):raise ValueError('Shared runtime file inventory differs; use isolated replay')
+    changed=[name for name in a if a[name]!=b[name]]
+    if any(name!='controller.py' for name in changed):raise ValueError('Shared runtime artifact differs; use isolated replay: '+str(changed))
+    for root in (parent,child):
+        cfg=yaml.safe_load((root/'candidate.yaml').read_text())
+        if cfg.get('entry')!='controller.py' or set(cfg.get('input_fields',[]))!={'q','rgb','instruction'}:raise ValueError('Controller entry or legal input contract differs')
+    return changed
+
 def compare(parent,child,cid,episode,steps=400):
     a=CANDIDATES/parent;b=CANDIDATES/child
-    differences=[p.name for p in a.glob('*.py') if sha(p)!=sha(b/p.name)]
-    if differences!=['controller.py']:raise ValueError('Shared module comparison only valid when controller.py is the only Python difference')
+    validate_shared_runtime(a,b)
     sys.path.insert(0,str(PROJECT/'data/Bench2Dex'));sys.path.insert(0,str(a));os.chdir(PROJECT/'data/Bench2Dex');classes=[]
     for label,path in [('parent',a),('child',b)]:
         spec=importlib.util.spec_from_file_location('prefix_compare_'+label,path/'controller.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);classes.append(m.Policy)

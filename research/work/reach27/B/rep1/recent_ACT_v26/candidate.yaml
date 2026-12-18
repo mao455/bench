@@ -1,0 +1,9 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: prospective_capture_v25
+training_source: none; identical frozen ACT checkpoint and statistics
+mechanism: after400 prefer recent rather than early populated ACT forecasts at unchanged exponential strength0.2; preserve cache and named action/geometry bounds
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: false
+first_prefix_parent: measured_handoff_v22

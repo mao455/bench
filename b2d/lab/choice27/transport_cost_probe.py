@@ -35,7 +35,7 @@ def main(cid,tick):
     finally:signal.alarm(0)
     serialized_route=None if route is None else {k:([q.tolist() for q in v] if k=='waypoints' else v.tolist()) for k,v in route.items()}
     out=dict(card=cid,tick=tick,route=serialized_route,wall_s=time.monotonic()-start,error=error,result=result,calls=records,inputs=dict(q_measured=q.tolist(),last_issued=last.tolist(),held_local=local.tolist(),box=box.tolist(),radius=radius,remaining_ticks=1190-tick),source_sha256=sha(candidate/'sphere_route.py'),scope='Original production route helper, measured q from preceding60Hz step, issued target and policy-recorded RGB-derived held/box estimates. No privileged object state and no physical rerun. Instrumentation does not alter solver or path decisions.')
-    write(SP/f'{cid}_transport_cost_probe.json',out);print('SUMMARY',{k:v for k,v in out.items() if k not in ['inputs','calls','result']},flush=True)
+    write(SP/f'{cid}_transport_cost_probe.json',out);print('SUMMARY',{k:v for k,v in out.items() if k not in ['inputs','calls','result','route']},flush=True)
 
 
 if __name__=='__main__':main(sys.argv[1],int(sys.argv[2]))

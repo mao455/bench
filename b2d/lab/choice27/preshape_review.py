@@ -80,7 +80,7 @@ def review(selection):
     recommendation='freeze_and_repeat_shape_with_complete_prediction_input_recording' if any(r['final_golf_delivered'] for r in children) else 'inspect_actual_preshape_contact_or_rejected_path_before_new_local_tuning'
     out=dict(selection=selection,complete=True,assigned=len(rows),layouts=len({r['episode'] for r in rows}),rows=rows,pairs=pairs,groups=groups,new_next=recommendation,time=time.time());write(dest,out)
     for option in s['options']:
-        if option['role']!='intervention':continue
+        if option['role']!='intervention' or option['name'] not in groups:continue
         g=groups[option['name']]
         append(SP/'evidence.jsonl',dict(family=family(option['method']),batch=selection,complete_batch=True,arrivals=g['arrived'],effective=g['changed']>0,first_failure=recommendation,new_discrimination=g['arrived']>0,handoff_progress=g['final_golf_delivered']>0,evidence=str(dest.relative_to(PROJECT))))
     append(SP/'choices_after_evidence.jsonl',dict(batch=selection,previous=s['without_new_evidence_next'],selected_next=recommendation,evidence_sha256=sha(dest),time=time.time()))

@@ -19,7 +19,7 @@ def interval(k,n):
 
 def latest_preshape_summary():
  text='\n## 接触前预形的新证据\n\nS008旧补偿对固定ACT意图累积约800–812mm腔中心漂移；用绝对ACT参考的实际生产函数数值回放消除漂移。这是实现反例，不是物理成功。S009保留同一手形与保护，只更正该参考，并记录完整事前向量。\n'
- for sid in ['S008','S009']:
+ for sid in ['S008','S009','S010']:
   path=SP/'batch_reviews'/f'{sid}.json'
   if not path.exists():
    text+=f'\n{sid}尚未完成整批复核，单侧成绩不代替完整配对。\n';continue
@@ -44,6 +44,10 @@ def latest_preshape_summary():
  if (SP/'C037_transport_budget_first_probe.json').exists():
   cost=read(SP/'C037_transport_budget_first_probe.json')
   text+=f'\nC037超时的实际函数数值复现：原规划{cost["original_wall_s"]:.3f}秒，45条路线至少需要{cost["minimum_required_ticks"]}拍，实际剩{cost["original_remaining_ticks"]}拍。仅将已有时间排除条件提前到几何检查前，耗时{cost["budget_first_wall_s"]:.3f}秒，所有45条时间估计与无解决定相同；尚未进入当前冻结候选。原RPC30秒、物理与判据未改。\n'
+ if (SP/'batch_reviews/S010_thumb.json').exists():
+  text+='\nS010真实到达的布局1833：A直接预形G与最终高尔夫均通过、末态3球；B固定拇指预形G与最终高尔夫均失败、末态1球。首100拍拇指峰分别0.003951535/0.003266573rad，差0.000684962rad，不支持显著减轻严重异常。1832两法在首球识别失败，均未触发修改。固定拇指形状不再优先。\n'
+ if (SP/'selections/S011.json').exists():
+  text+='\nS011改为更窄的编码器限位趋势：连续两拍向下运动均超过0.01rad、目标减实测超过0.03rad、尚未越过名义下界且线性预测5拍内到界。C035/C036原记录在419/421拍预警，C038/C041/C042不预警；这些是开发证据。新B保持预警时实测右臂关节构型，不额外抬高，保留原手指闭合；A只记录同一预测。两个新布局1834/1835按A/B、B/A顺序执行。两法共同提前原运输时间排除判断；原物理、预算和RPC保护不改。\n'
  return text
 
 def build():
@@ -164,7 +168,7 @@ R104视觉持点改变25.448mm，而正确根偏置后的掌内真位移1.616mm�
 已登记{len(cards)}，已收割{len(rows)}，剩余墙钟约{b['remaining_wall_s']/3600:.2f}小时。
 父版：冻结v31仅作带异常的诊断参考；首400继承v22行为。
 瓶颈：接触前非拇指预形已能抓持；拇指与后续双手实测越界仍未解决。
-当前选择：S010已选直接预形对照与拇指预形；S009已收齐，逐局状态见下方报告。
+当前批次：S011直接预形对照与限位趋势触发的实测姿态保持，两个新布局配对。
 原生严格成功不能覆盖Jfull失败；新修正未触发不能归因。
 命令：`.envs/policy/bin/python -m b2d.lab.choice27 resume`
 查看：`.envs/policy/bin/python -m b2d.lab.choice27 status`

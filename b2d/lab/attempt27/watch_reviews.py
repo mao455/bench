@@ -33,6 +33,10 @@ def main(ids):
      lo,hi=st['attempt_count_interval'];o=st['object']
      entries=[a for a in attributed['rows'] if a['object_index']==o and (a['countable'] or a['uncertain'])]
      if hi>1 and entries:row['events'].append(dict(kind='repeated_encirclement',object=o,count=None if lo!=hi else lo,count_interval=[lo,hi],first_tick=entries[0]['start'],delivery_tick=st['delivery_tick'],lost_delivery=st['delivery_tick'] is None,scope='physical screen excluding incidental proximity and post-delivery interactions'))
+   if c['option']=='preparation_exit_v1' and (r/'policy.log').exists():
+    import subprocess
+    proof=subprocess.run([sys.executable,'-m','b2d.lab.attempt27.preparation_replay',cid],capture_output=True,text=True)
+    write(SP/f'{cid}_preparation_attribution_process.json',dict(exit_code=proof.returncode,stdout=proof.stdout,stderr=proof.stderr))
    if (r/'policy.log').exists():
     from .support_expiration_scan import find as expiration_events
     row['events']+=expiration_events(r,c['episodes'][0])

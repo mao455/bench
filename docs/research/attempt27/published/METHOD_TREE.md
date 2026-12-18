@@ -10,7 +10,7 @@
 |S006|joint_compliance|final command support-clearance reference；final support clearance using agreement of two independently registered rigid arms|distal_preshape_v8r, consensus_surface_v1|4/4|
 |S007|no_object_progress|observation source acceptance before target integration；reject below-support source before integrating descent goal|distal_preshape_v8r, support_source_v1|10/10|
 |S008|joint_compliance|final support clearance using agreement of two independently registered rigid arms；admit final finger setpoint only with interior joint reserve and parent path/support checks|consensus_surface_v1, joint_interior_v1|4/4|
-|S009|no_object_progress|reject below-support source before integrating descent goal|support_source_v1|0/20|
+|S009|no_object_progress|reject below-support source before integrating descent goal|support_source_v1|1/20|
 |S010|joint_compliance|final support clearance using agreement of two independently registered rigid arms；fixed support model validity at final command boundary|consensus_surface_v1, static_support_v1|4/4|
 |S011|no_object_progress|final support clearance using agreement of two independently registered rigid arms；retain imposed distal preparation or return distal target ownership to existing ACT proposal|consensus_surface_v1, preparation_exit_v1|0/4|
 
@@ -21,5 +21,7 @@ S008由A018物理步1218的反例选择：首次轻微越界时名义指面距�
 S010由通用保护失效扫描选择：原守护在模型年龄10→11拍时撤去已接受的抬高修正。移除/加入实际事件改变下一方法，实际登记并执行固定支持面模型有效性对照。模型未更新的真实年龄保留，初始标定误差及缺模型仍未知。A031636拍、A032786拍真实同输入边界分别改令0.080000/0.020526rad，父重建误差<6e−8rad。
 
 初始停滞扫描还发现未确认的第一帧中心长期限制后续搜索。重新建轨候选在A03416拍和A02936拍真实改令0.04rad，父重建误差0，但全量提名13条记录的离线检测筛查出现152.143mm错误接受。该候选被否定，仿真分配0；三帧一致不能当成身份正确。完整失败代码和测试保留，不以新阈值改名继续。
+
+研究收割归因已修复：评估守护不等于新条件到达，既有支持面改令不等于过期模型干预。原证据账保留，追加修订分别统计条件到达、候选改令和继承改令；S010新分支到达0/2、有效改令0/2，不能以790次检查算到达。
 
 S011准备退出候选由全量实测扫描提名：只有同一1895布局的两条轨迹满足连续100拍观测、远离捕获区且接近无进展。A028539拍、A027544拍同输入真实边界改令0.06rad，父重建误差<3e−8rad；原四球成功A022无分叉。候选保留支持面及原保护，新布局1921/1922四卡冻结并排在S009之后；未宣称闭环收益。

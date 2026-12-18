@@ -46,6 +46,7 @@
 |A056|1919|static_support_v1|False/fail|pass/pass|pass/fail|1|已完成|
 |A057|1920|static_support_v1|False/fail|pass/pass|pass/fail|1|已完成|
 |A058|1920|consensus_surface_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A035|1899|support_source_v1|False/fail|fail/unknown|pass/pass|0|已完成|
 
 A003/A004同版A/A在第18拍指令、第19拍实测已超过0.03rad；首400拍最大实测差0.7844rad。容差不放宽，后续新布局配对须另核前缀，失配只作布局比较。
 
@@ -94,7 +95,7 @@ verified_cycle_v1处理新发现的上游退出错误：手升高不等于球已
 |文件|SHA256|
 |---|---|
 |`runs/lab/studies/attempt27/authorization.json`|`f4108edf8f5e15d3da41225a9d6ad573702ed69822def4e9999263c7ce9d6fb5`|
-|`runs/lab/studies/attempt27/results.jsonl`|`8bb302935ff6b8148bc27ef4732368b529c7aa3069db0c6a6c9a601194174d1d`|
+|`runs/lab/studies/attempt27/results.jsonl`|`a3d4201c3a1885c66d8b16c12959bdc3fbaa836113809400f843ec9d4ecb8630`|
 |`runs/lab/studies/attempt27/initial_checks.json`|`8c1791bcdd5f54f8755eac4ce88d02ee553ad818a89773f152bd2eb912862be5`|
 |`runs/lab/studies/attempt27/C035_alignment_joints.json`|`8d9ac6285106918b75e7d8237128e8b68dddaf2ff2bb3a6eab785717ce65e00c`|
 |`runs/lab/studies/attempt27/C035_C036_first_fork.json`|`2fa46995372467a470c0959ce7b8597bf2c87a4ab63e2a879e575d2c3ccbddf5`|
@@ -141,7 +142,7 @@ S010固定支持面模型与S009首球资格按单worker顺序执行。S010保�
 |S007|support_source_v1|5/5|[4, 1, 3, 1, 1]|1|5|5|0|
 |S008|consensus_surface_v1|2/2|[1, 0]|0|1|2|1|
 |S008|joint_interior_v1|2/2|[1, 1]|0|2|1|0|
-|S009|support_source_v1|0/20|[]|0|0|0|0|
+|S009|support_source_v1|1/20|[0]|0|0|1|1|
 |S010|consensus_surface_v1|2/2|[1, 1]|0|2|2|1|
 |S010|static_support_v1|2/2|[1, 1]|0|2|2|0|
 |S011|consensus_surface_v1|0/2|[]|0|0|0|0|

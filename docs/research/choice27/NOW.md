@@ -1,10 +1,10 @@
 # choice27 当前状态
-更新时间：2026-12-18T18:28:27+08:00
+更新时间：2026-12-18T18:49:45+08:00
 起时：2026-12-18T13:58:05+08:00；截止以本机authorization.json为准，恢复不重置。
-已登记50，已收割48，剩余墙钟约7.49小时。
+已登记54，已收割51，剩余墙钟约7.14小时。
 父版：直接非拇指预形；首400继承v22行为；全程关节异常仍未解决。
 瓶颈：接触前非拇指预形已能抓持；拇指与后续双手实测越界仍未解决。
-当前选择：S012，执行中；方法：distal_preshape_v8u / recurrent_preshape_v13。
+当前选择：S013，执行中；方法：distal_preshape_v8w / supported_capture_v14。
 原生严格成功不能覆盖Jfull失败；新修正未触发不能归因。
 命令：`.envs/policy/bin/python -m b2d.lab.choice27 resume`
 查看：`.envs/policy/bin/python -m b2d.lab.choice27 status`

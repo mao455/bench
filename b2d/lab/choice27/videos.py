@@ -33,7 +33,7 @@ def build(cards,archive=False):
     for row in rows:
         if 'run' not in row or 'file' not in row:continue
         run=LAB/'runs'/row['run'];ev=events(run,row['episode'])
-        selected=[dict(tick=e['tick'],seconds=e['tick']/20,event=e['skill_event'],phase=e.get('next'),reason=e.get('reason')) for e in ev if e['skill_event'] in ('choice27_capture_transition','choice27_capture_exit','choice27_reference_prediction','choice27_cavity_correction_enabled','choice27_reference_integrator_enabled','choice27_residual_brake_trigger','choice27_preshape_trigger','choice27_preshape_release','choice27_preshape_finished')]
+        selected=[dict(tick=e['tick'],seconds=e['tick']/20,event=e['skill_event'],phase=e.get('next'),reason=e.get('reason')) for e in ev if e['skill_event'] in ('choice27_capture_transition','choice27_capture_exit','choice27_reference_prediction','choice27_cavity_correction_enabled','choice27_reference_integrator_enabled','choice27_residual_brake_trigger','choice27_preshape_trigger','choice27_preshape_release','choice27_preshape_finished','choice27_recurrent_shape_trigger','choice27_recurrent_release_finished','choice27_supported_takeover','choice27_ACT_handoff')]
         row['key_events']=selected
         if selected:row['key_ticks']=sorted(set(row['key_ticks']+[e['tick'] for e in selected]))
         if row['card'] in scores:

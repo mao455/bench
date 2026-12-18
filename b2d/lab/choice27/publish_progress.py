@@ -157,6 +157,21 @@ def preopen_summary():
  return text+identity_summary()
 
 
+def ownership_summary():
+ path=SP/'batch_reviews/S017_ownership.json'
+ if not path.exists():return ''
+ r=read(path);text='\n## S017 控制权对照：完整四局\n\n|方法|分配|原接管条件到达|实际接管|取消接管|G220|最终高尔夫|末态依次保留|原生且严格|Jfull通过|\n|---|---:|---:|---:|---:|---:|---:|---|---:|---:|\n'
+ for name,g in r['groups'].items():
+  text+=f'|{name}|{g["assigned"]}|{g["gate_arrivals"]}|{g["takeovers"]}|{g["suppressed"]}|{g["G220"]}|{g["final_golf"]}|{g["retained"]}|{g["native_strict"]}|{g["Jfull_pass"]}|\n'
+ text+='\n取消独立接管在两局均真实执行，但两法四局均只保留首球；不能宣称ACT恢复更可靠。两组前缀最大实测差0.161271/0.119688rad，超过原0.03rad，均只作布局级对照。四局原始RGB/编码器预测和原门控独立复核通过。\n'
+ if (SP/'selections/S018.json').exists():
+  text+='\nS018据此修搜索遗漏：只在原30度有限族找不到完整路径时，加入原40mm投影边界的精确候选；原本选出的路线优先保留，原25秒搜索、220拍技能、速度/跟随/M保护均不变。两新布局1846/1847固定A/B、B/A；独立边界规划的物理效果尚待完整收割。\n'
+ proof=SP/'boundary_yaw_v20_divergence.json'
+ if proof.exists():
+  text+='\n实际Policy.act数值验证：C065首400命令/父状态一致，410拍首次改令，跨方法最大差0.654391rad；这不是单拍速度。C062原已找到路线的正常对照500拍全部命令/父状态一致。影子父法与旧v16r的C065全部500命令相同。47项针对性检查通过；分叉后的归档父反馈不代替子法真实物理。\n'
+ return text
+
+
 def build():
  docs=PROJECT/'docs/research/choice27';public=docs/'published';rows=lines(SP/'results.jsonl');cards=lines(SP/'experiments.jsonl');assert len({r['card_id'] for r in rows})==len(rows);by=defaultdict(list)
  for r in rows:by[r['version']].append(r)
@@ -186,7 +201,7 @@ S003 的4次分配、2个新布局均到达预测器，新的参考见证触发0
 
 原轨迹、视频和逐帧诊断仅本机：`runs/lab/studies/choice27/` 与 `runs/lab/runs/`。本报告没有部署或真机成功含义。
 '''
- overview+=latest_preshape_summary()+away_summary()+preopen_summary()
+ overview+=latest_preshape_summary()+away_summary()+preopen_summary()+ownership_summary()
  atomic(public/'PROGRESS_REPORT.md',overview)
  ex=['# choice27 实验卡摘要',f'\n更新：{stamp}。未运行或运行中不填零分。\n','|卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|','|---|---|---:|---|---|---|---|---:|---|']
  for c in cards:
@@ -267,7 +282,7 @@ R104视觉持点改变25.448mm，而正确根偏置后的掌内真位移1.616mm�
 独立段没有ACT调用；结束后丢弃旧动作聚合，从当前RGB/q回交。此前已经由规划控制的首球、桥接、运输不重复计作本轮移除ACT。S002真实接管成立，但稳定替代尚不成立。
 '''
  physics+='\nS006实际反例：C020掌高约123mm不变，ACT转腕仍令食指目标最低表面从-14.8mm降到约-41.6mm。相对FK参考不是真桌面或接触实测。右手全局越界峰0.762952rad，左手1.195323rad，不能仅看短暂残差恢复。与C019前缀最大实测差0.111627rad，超过原容差，只能作布局级比较。S007修正该模型假设，原速度、几何和物理配置不改。\n'
- physics+=latest_preshape_summary()+preopen_summary()
+ physics+=latest_preshape_summary()+preopen_summary()+ownership_summary()
  atomic(public/'PHYSICS_AND_CONTROL.md',physics)
  latest_selection=lines(SP/'selections.jsonl')[-1]
  latest_cards=[c for c in cards if c['selection']==latest_selection['id']]

@@ -190,6 +190,10 @@ def first_source_summary():
   for name,g in r['groups'].items():
    text+=f'|{name}|{g["assigned"]}|{g["conflicts"]}|{g["source_applied"]}|{g["close"]}|{g["Q1_M"]}|{g["Q1_M_J400"]}|{g["native_strict"]}|{g["Jfull_pass"]}|{g["retained"]}|\n'
   q=r['qualification'];text+=f'\n候选准入：{q["Q1_M"]}/{q["denominator"]}，门槛通过={q["pass"]}；下一选择`{r["selected_next"]}`。完整关节异常仍单列，不构成部署资格。\n'
+ if (SP/'selections/S020.json').exists():
+  text+='\nS020已按原规则锁定同一候选20个全新布局1853–1872，按连续10+10块考核，每块至少8个Q1∩M；代码与配置未调参。S019为4/5Q1∩M，四个通过同时满足J400；20局结果与原五局、父对照分开。C082第76–79拍有4次来源仲裁，前3拍实际仍保持，第79拍才发出0.04rad最大增量；尚不能用来源触发本身证明同输入父子命令净收益。\n'
+ if (SP/'C073_align_observation_probe.json').exists():
+  text+='\n最新到达阻塞：[第二球对齐与观测复核](ALIGN_OBSERVATION_AUDIT.md)。C073在90拍align中，56拍实测进入10mm，但0拍同时满足10拍内观测；目标最大跳66.228mm。C082为31拍进入10mm、0拍同时新鲜，末态目标误差0.000302mm仍等待。这不是单纯IK未到达。旧模型保持和当前腕部重新观测是不同机制，尚未选定新控制版本。\n'
  return text
 
 
@@ -199,7 +203,7 @@ def build():
  stamp=datetime.now().astimezone().isoformat(timespec='seconds');b=budget();pending=[c for c in cards if c['id'] not in {r['card_id'] for r in rows}]
  table=['|版本|已收割分配数|Q1∩M∩J400|原生∩严格|其95% Wilson区间|Jfull通过/失败/未知|末态依次保留球数|','|---|---:|---:|---:|---|---|---|']
  for name,rs in by.items():
-  n=len(rs);k=sum(r['native'] is True and r['strict'] is True for r in rs);js=Counter(r['Jfull'] for r in rs);table.append(f"|{name}|{n}|{sum(r['Q1_M_J400'] for r in rs)}|{k}|{interval(k,n)}|{js['pass']}/{js['fail']}/{js['unknown']}|{', '.join(str(r['retained_stages']) for r in rs)}|")
+  n=len(rs);k=sum(r['native'] is True and r['strict'] is True for r in rs);js=Counter(r['Jfull'] for r in rs);table.append(f"|{name}|{n}|{sum(r['Q1_M_J400'] for r in rs)}|{k}|{interval(k,n)}|{js['pass']}/{js['fail']}/{js['unknown']}|{', '.join('未知（启动失败）' if r.get('launch_failure') else str(r['retained_stages']) for r in rs)}|")
  overview=f'''# choice27 进行中结果
 
 更新时间：{stamp}。研究仍在执行；这不是完成报告。
@@ -227,7 +231,7 @@ S003 的4次分配、2个新布局均到达预测器，新的参考见证触发0
  ex=['# choice27 实验卡摘要',f'\n更新：{stamp}。未运行或运行中不填零分。\n','|卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|','|---|---|---:|---|---|---|---|---:|---|']
  for c in cards:
   r=next((r for r in rows if r['card_id']==c['id']),None)
-  ex.append(f"|{c['id']}|{Path(c['candidate']).name}|{c['episodes'][0]}|{c['role']}|{str(r['native'])+'/'+r['strict_status'] if r else '待完成'}|{r['Q1']+'/'+r['M'] if r else '未知'}|{r['J400']+'/'+r['Jfull'] if r else '未知'}|{r['retained_stages'] if r else '未知'}|{c['run_id']}|")
+  ex.append(f"|{c['id']}|{Path(c['candidate']).name}|{c['episodes'][0]}|{c['role']}|{str(r['native'])+'/'+r['strict_status'] if r else '待完成'}|{r['Q1']+'/'+r['M'] if r else '未知'}|{r['J400']+'/'+r['Jfull'] if r else '未知'}|{'未知（启动失败）' if r and r.get('launch_failure') else r['retained_stages'] if r else '未知'}|{c['run_id']}|")
  ex+=['\n每次1190决策拍预分配，原生早停保留。失败、截断和重试均计费；S004不是新的独立布局。无训练、official或holdout。','\n## 证据校验（原件仅本机）\n','|文件（相对研究目录）|SHA256|','|---|---|']
  for file in ['results.jsonl','historical_audit.json','AA_review.json','C009_runtime_error.json','C009_closure_probe.json','C010_closure_probe.json','batch_reviews/S002.json','batch_reviews/S003.json','batch_reviews/S004.json','batch_reviews/S005.json','batch_reviews/S006.json','batch_reviews/S007.json','batch_reviews/S008.json','batch_reviews/S009.json','C035_preshape_cutoff.json','C035_preshape_phase_probe.json','C006_cavity_reference_probe.json','C031_cavity_reference_probe.json','resource_review_quarter1.json','C020_floor_assumption_probe.json','residual_boundary_development.json','residual_brake_v5_divergence.json']:
   p=SP/file

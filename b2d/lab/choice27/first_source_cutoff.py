@@ -18,6 +18,13 @@ def audit(cid):
     c = read(SP / 'cards' / f'{cid}.json')
     run = LAB / 'runs' / c['run_id']
     forecasts = [e for e in events(run, c['episodes'][0]) if e['skill_event'] == 'choice27_first_source_prediction']
+    recordings = list((run / 'recordings').rglob('*.hdf5'))
+    if not recordings:
+        result = dict(card=cid, status='unknown_no_recording', predictions=len(forecasts),
+                      mismatches=[], source_sha256=sha(run / 'policy.log'),
+                      scope='No original recording after a recorded startup failure; no source or physical-response verification is possible.')
+        write(SP / f'{cid}_first_source_cutoff.json', result)
+        return result
     candidate = CANDIDATES / c['option']
     sys.path.insert(0, str(candidate))
     from robot import Robot
@@ -26,7 +33,7 @@ def audit(cid):
     robot = Robot(PROJECT / 'data/dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf')
     calibration = read(candidate / 'calibration.json')
     names = read(run / f'audit/layout_episode_{c["episodes"][0]:06d}.json')['active_joint_names']
-    with h5py.File(next((run / 'recordings').rglob('*.hdf5'))) as f:
+    with h5py.File(recordings[0]) as f:
         q = f['robot/qpos'][:]
         actions = f['action/commanded'][:]
     bad = []

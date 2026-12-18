@@ -29,3 +29,11 @@ def test_future_outcomes_cannot_select_source():
     other = copy.deepcopy(tri)
     other.update(future_score=1, future_native_center=[999, 999, 999], run='different')
     assert choose(mono, other, [.1, .2, .3], 'approach') == expected
+
+
+def test_real_review_distinguishes_qualification_eligibility_from_zero_intervention():
+    from b2d.lab.choice27.first_source_review import choose_next
+    gate = {'pass': True, 'stage': 'first5'}
+    assert choose_next(gate, True, False, 0) == 'first5_passed_but_source_unreached_compare_qualification_with_actual_failure_path'
+    assert choose_next(gate, True, False, 1) == 'lock20_same_candidate_firstball_qualification'
+    assert choose_next(gate, True, True, 1) == 'inspect_first400_joint_anomaly'

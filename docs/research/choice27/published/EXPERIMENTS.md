@@ -1,6 +1,6 @@
 # choice27 实验卡摘要
 
-更新：2026-12-18T21:11:12+08:00。未运行或运行中不填零分。
+更新：2026-12-18T21:52:09+08:00。未运行或运行中不填零分。
 
 |卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|
 |---|---|---:|---|---|---|---|---:|---|
@@ -77,15 +77,35 @@
 |C071|boundary_yaw_v20|1847|intervention|False/fail|pass/pass|pass/fail|1|20261218_203821_10ef8cdd|
 |C072|issued_gate_v16s|1847|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_203821_fa1eda0d|
 |C073|issued_gate_v16t|1848|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_210539_a0cc5e9d|
-|C074|source_consistency_v21|1848|intervention|待完成|未知|未知|未知|20261218_210540_b6457332|
-|C075|source_consistency_v21|1849|intervention|待完成|未知|未知|未知|20261218_210540_517c5e22|
-|C076|issued_gate_v16t|1849|frozen_reference|待完成|未知|未知|未知|20261218_210540_5b739977|
-|C077|issued_gate_v16t|1850|frozen_reference|待完成|未知|未知|未知|20261218_210540_95bd02b9|
-|C078|source_consistency_v21|1850|intervention|待完成|未知|未知|未知|20261218_210540_6dfaad8a|
-|C079|source_consistency_v21|1851|intervention|待完成|未知|未知|未知|20261218_210541_b5f410d9|
-|C080|issued_gate_v16t|1851|frozen_reference|待完成|未知|未知|未知|20261218_210541_c91ba996|
-|C081|issued_gate_v16t|1852|frozen_reference|待完成|未知|未知|未知|20261218_210541_704a5f1c|
-|C082|source_consistency_v21|1852|intervention|待完成|未知|未知|未知|20261218_210541_d1b2cc74|
+|C074|source_consistency_v21|1848|intervention|False/fail|pass/pass|pass/fail|1|20261218_210540_b6457332|
+|C075|source_consistency_v21|1849|intervention|False/fail|pass/pass|pass/fail|1|20261218_210540_517c5e22|
+|C076|issued_gate_v16t|1849|frozen_reference|False/fail|pass/pass|pass/fail|3|20261218_210540_5b739977|
+|C077|issued_gate_v16t|1850|frozen_reference|None/unknown|unknown/unknown|unknown/unknown|未知（启动失败）|20261218_210540_95bd02b9|
+|C078|source_consistency_v21|1850|intervention|False/fail|pass/pass|pass/fail|3|20261218_210540_6dfaad8a|
+|C079|source_consistency_v21|1851|intervention|False/fail|fail/unknown|pass/pass|0|20261218_210541_b5f410d9|
+|C080|issued_gate_v16t|1851|frozen_reference|False/fail|fail/unknown|pass/pass|0|20261218_210541_c91ba996|
+|C081|issued_gate_v16t|1852|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_210541_704a5f1c|
+|C082|source_consistency_v21|1852|intervention|False/fail|pass/pass|pass/fail|3|20261218_210541_d1b2cc74|
+|C083|source_consistency_v21|1853|assessment|待完成|未知|未知|未知|20261218_214858_f921fac7|
+|C084|source_consistency_v21|1854|assessment|待完成|未知|未知|未知|20261218_214859_c8479329|
+|C085|source_consistency_v21|1855|assessment|待完成|未知|未知|未知|20261218_214859_12e3a962|
+|C086|source_consistency_v21|1856|assessment|待完成|未知|未知|未知|20261218_214859_e60ed960|
+|C087|source_consistency_v21|1857|assessment|待完成|未知|未知|未知|20261218_214859_dc2c80da|
+|C088|source_consistency_v21|1858|assessment|待完成|未知|未知|未知|20261218_214900_664e57ff|
+|C089|source_consistency_v21|1859|assessment|待完成|未知|未知|未知|20261218_214900_4feff14d|
+|C090|source_consistency_v21|1860|assessment|待完成|未知|未知|未知|20261218_214900_7adc4e47|
+|C091|source_consistency_v21|1861|assessment|待完成|未知|未知|未知|20261218_214901_5831170d|
+|C092|source_consistency_v21|1862|assessment|待完成|未知|未知|未知|20261218_214901_c67efeca|
+|C093|source_consistency_v21|1863|assessment|待完成|未知|未知|未知|20261218_214901_97a799ec|
+|C094|source_consistency_v21|1864|assessment|待完成|未知|未知|未知|20261218_214902_207068a1|
+|C095|source_consistency_v21|1865|assessment|待完成|未知|未知|未知|20261218_214902_d80ed30c|
+|C096|source_consistency_v21|1866|assessment|待完成|未知|未知|未知|20261218_214902_aee9ce37|
+|C097|source_consistency_v21|1867|assessment|待完成|未知|未知|未知|20261218_214903_02036259|
+|C098|source_consistency_v21|1868|assessment|待完成|未知|未知|未知|20261218_214903_ad636053|
+|C099|source_consistency_v21|1869|assessment|待完成|未知|未知|未知|20261218_214903_d6ae2e6a|
+|C100|source_consistency_v21|1870|assessment|待完成|未知|未知|未知|20261218_214903_303f0577|
+|C101|source_consistency_v21|1871|assessment|待完成|未知|未知|未知|20261218_214904_0048875a|
+|C102|source_consistency_v21|1872|assessment|待完成|未知|未知|未知|20261218_214904_87ab5b46|
 
 每次1190决策拍预分配，原生早停保留。失败、截断和重试均计费；S004不是新的独立布局。无训练、official或holdout。
 
@@ -93,7 +113,7 @@
 
 |文件（相对研究目录）|SHA256|
 |---|---|
-|`results.jsonl`|`03a3ea648abda668538c16f16b0eda6ff184bc085e043881ab7d4ff83775a93d`|
+|`results.jsonl`|`df497b7a9b3a9ef4a0df3c5e0eefe2a688501876d3de12b430f44dc1f1baba30`|
 |`historical_audit.json`|`954de0872d8675739bee6a09ec657a0ce3ff17ae2f387e79335286fed181794c`|
 |`AA_review.json`|`38247e946abc3001b84cd0809de14dff16df3a531802b5832d035b8a787c9dfb`|
 |`C009_runtime_error.json`|`9029c1dac82a498fa16fb9b102ccc748e666ef8e2e0c5b2772f3e2b39f9d251e`|

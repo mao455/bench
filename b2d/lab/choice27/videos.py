@@ -7,6 +7,8 @@ from b2d.video import convert
 
 def build(cards,archive=False):
     dest=SP/'videos';dest.mkdir(exist_ok=True);rows=[];seen=set()
+    old=read(dest/'index.json') if (dest/'index.json').exists() else []
+    previous={(r.get('run'),r.get('episode')):r for r in old}
     for cid in cards:
         origin=SP if cid.startswith('C') else LAB/'studies/reach27';cp=origin/'cards'/f'{cid}.json'
         if not cp.exists():rows.append(dict(card=cid,missing='card source missing'));continue
@@ -19,15 +21,20 @@ def build(cards,archive=False):
             if not target.exists():
                 if movies:shutil.copy2(movies[0],target)
                 else:convert(sources[0],target)
-            # Count decoded frames from the actual MP4 bitstream.
-            import imageio.v2 as imageio
-            reader=imageio.get_reader(str(target));decoded=sum(1 for _ in reader);reader.close();source=sources[0] if sources else movies[0]
+            source=sources[0] if sources else movies[0]
+            source_hash=sha(source);movie_hash=sha(target);prior=previous.get(key,{})
+            reuse=prior.get('source_sha256')==source_hash and prior.get('mp4_sha256')==movie_hash and isinstance(prior.get('decoded_frames'),int)
+            if reuse:
+                decoded=prior['decoded_frames']
+            else:
+                import imageio.v2 as imageio
+                reader=imageio.get_reader(str(target));decoded=sum(1 for _ in reader);reader.close()
             if sources:
                 import h5py
                 with h5py.File(source) as f:expected=int(f['meta/frame_count'][()])
                 if decoded!=expected:raise ValueError('Original/decoded count mismatch')
             summary=read(run/'audit/summary.json') if (run/'audit/summary.json').exists() else {};native=next((e for e in summary.get('episodes',[]) if e['episode']==ep),{})
-            rows.append(dict(card=cid,run=run.name,episode=ep,version=Path(c['candidate']).name if c.get('candidate') else 'P0',file=target.name,source=str(source.relative_to(PROJECT)),source_sha256=sha(source),mp4_sha256=sha(target),decoded_frames=decoded,native=native.get('native_success'),strict=native.get('strict_success'),strict_status=native.get('strict_status','unknown'),evidence='original recorded execution camera frames; no resimulation',key_ticks={'R089':[434,454,626,1151],'R102':[1030],'R104':[771,824,1025],'C088':[191,214,215,249,300],'C090':[1185,1186],'C095':[441,462,482,517,518]}.get(cid,[])))
+            rows.append(dict(card=cid,run=run.name,episode=ep,version=Path(c['candidate']).name if c.get('candidate') else 'P0',file=target.name,source=str(source.relative_to(PROJECT)),source_sha256=source_hash,mp4_sha256=movie_hash,decoded_frames=decoded,frame_verification='previous full decode reused only after both source/movie SHA256 equality' if reuse else 'full current bitstream decode',native=native.get('native_success'),strict=native.get('strict_success'),strict_status=native.get('strict_status','unknown'),evidence='original recorded execution camera frames; no resimulation',key_ticks={'R089':[434,454,626,1151],'R102':[1030],'R104':[771,824,1025],'C088':[191,214,215,249,300],'C090':[1185,1186],'C095':[441,462,482,517,518],'C105':[503,512,527],'C113':[224,400,404,1189],'C115':[280,629,804,1080],'C118':[474,476,478]}.get(cid,[])))
     from b2d.lab.reach27.geometry import events
     scores={r['card_id']:r for r in lines(SP/'results.jsonl')}
     for row in rows:

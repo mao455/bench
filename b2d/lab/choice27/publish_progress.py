@@ -245,8 +245,8 @@ def late_box_summary():
  return text
 
 
-def build():
- docs=PROJECT/'docs/research/choice27';public=docs/'published';rows=lines(SP/'results.jsonl');cards=lines(SP/'experiments.jsonl');assert len({r['card_id'] for r in rows})==len(rows);by=defaultdict(list)
+def build(docs=None, update_local=True):
+ docs=Path(docs) if docs is not None else PROJECT/'docs/research/choice27';public=docs/'published';rows=lines(SP/'results.jsonl');cards=lines(SP/'experiments.jsonl');assert len({r['card_id'] for r in rows})==len(rows);by=defaultdict(list)
  for r in rows:by[r['version']].append(r)
  stamp=datetime.now().astimezone().isoformat(timespec='seconds');b=budget();pending=[c for c in cards if c['id'] not in {r['card_id'] for r in rows}]
  table=['|版本|已收割分配数|Q1∩M∩J400|原生∩严格|其95% Wilson区间|Jfull通过/失败/未知|末态依次保留球数|','|---|---:|---:|---:|---|---|---|']
@@ -373,6 +373,7 @@ R104视觉持点改变25.448mm，而正确根偏置后的掌内真位移1.616mm�
 报告：[进行中结果](published/PROGRESS_REPORT.md)
 停止条件尚未满足；继续有价值的合法控制实验。
 '''
- atomic(docs/'NOW.md',now);atomic(SP/'NOW.md',now)
+ atomic(docs/'NOW.md',now)
+ if update_local:atomic(SP/'NOW.md',now)
  return dict(harvested=len(rows),pending=len(pending),public_files=[p.name for p in public.glob('*.md')])
 if __name__=='__main__':print(build())

@@ -32,7 +32,9 @@ def execute(cid):
         option=next((o for o in selection['options'] if o['name']==c['option']),None)
         if option is None:raise LabError('Selected option missing; repair registration before run')
         current=eligibility(option['method'],lines(SP/'evidence.jsonl'))
-        if not current['eligible'] and c['role'] not in ('AA','frozen_reference'):
+        from .qualification import first400_assessment
+        prefix_assessment=c['role']=='assessment' and first400_assessment(selection,option)
+        if not current['eligible'] and c['role'] not in ('AA','frozen_reference') and not prefix_assessment:
             raise LabError('New evidence suspended queued behavior: '+str(current['reasons'])+'; preserve allocation and reselect an evidenced action')
         tv=verify_tools();b=budget()
         if b['remaining_wall_s']<60:raise LabError('Wall budget exhausted')

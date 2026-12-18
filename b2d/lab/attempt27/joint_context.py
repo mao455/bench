@@ -14,8 +14,8 @@ def box_vertices():
    pts=np.asarray(UsdGeom.Mesh(prim).GetPointsAttr().Get());M=np.asarray(cache.GetLocalToWorldTransform(prim));out.append((np.c_[pts,np.ones(len(pts))]@M)[:,:3]*.15)
  return np.concatenate(out)
 
-def main(cid):
- c,r=card_source(cid,'attempt27');x,m=extract(r,c['episodes'][0]);phys=audit(r,c['episodes'][0]);g=Geometry();v=box_vertices();blo,bhi=v.min(0),v.max(0);bits=np.array([[i,j,k] for i in [0,1] for j in [0,1] for k in [0,1]]);table=m['sample']['spatial']['table_height']['height_offset_m'];layout=read(r/f'audit/layout_episode_{m["episode"]:06d}.json');rows=[]
+def main(cid,study='attempt27'):
+ c,r=card_source(cid,study);x,m=extract(r,c['episodes'][0]);phys=audit(r,c['episodes'][0]);g=Geometry();v=box_vertices();blo,bhi=v.min(0),v.max(0);bits=np.array([[i,j,k] for i in [0,1] for j in [0,1] for k in [0,1]]);table=m['sample']['spatial']['table_height']['height_offset_m'];layout=read(r/f'audit/layout_episode_{m["episode"]:06d}.json');rows=[]
  for source in phys['joints']:
   t=source['first_step']//3;side=source['joint'].split('_')[0];s=0 if side=='right' else 1;j=m['names'].index(source['joint']);poses=g.poses(dict(zip(m['names'],map(float,x['q'][t]))));pts=[]
   for i,n in enumerate(g.names):

@@ -8,8 +8,9 @@
 |S004|inconsistent_target_version|accepted observation source and close admission；reject inconsistent source switch and bind target to fresh observation version|tracking_wait_v26, source_contract_v1|4/4|
 |S005|unverified_cycle_exit|final issued reference checked against current stereo support margin；observed-object completion replaces hand-height cycle completion|surface_domain_v1, verified_cycle_v1|4/4|
 |S006|joint_compliance|final command support-clearance reference；final support clearance using agreement of two independently registered rigid arms|distal_preshape_v8r, consensus_surface_v1|4/4|
-|S007|no_object_progress|observation source acceptance before target integration；reject below-support source before integrating descent goal|distal_preshape_v8r, support_source_v1|5/10|
+|S007|no_object_progress|observation source acceptance before target integration；reject below-support source before integrating descent goal|distal_preshape_v8r, support_source_v1|10/10|
 |S008|joint_compliance|final support clearance using agreement of two independently registered rigid arms；admit final finger setpoint only with interior joint reserve and parent path/support checks|consensus_surface_v1, joint_interior_v1|0/4|
+|S009|no_object_progress|reject below-support source before integrating descent goal|support_source_v1|0/20|
 
 每次chosen前保存实测事件、候选问题、最强替代、分歧预测、完整样本顺序和证据哈希。未知收益不虚构分数。新名字或数字阈值不能清空同一机制的失败。
 

@@ -58,7 +58,9 @@ def select(spec):
     for name in spec['chosen']:
         if name not in assess:raise LabError('Unknown selected method')
         option=next(o for o in spec['options'] if o['name']==name)
-        if not assess[name]['eligible'] and option.get('role') not in ('frozen_reference','AA'):raise LabError('Suspended method: '+str(assess[name]['reasons']))
+        from .qualification import first400_assessment
+        prefix_assessment=first400_assessment(spec,option)
+        if not assess[name]['eligible'] and option.get('role') not in ('frozen_reference','AA') and not prefix_assessment:raise LabError('Suspended method: '+str(assess[name]['reasons']))
     spec=dict(spec,time=time.time(),evidence_hashes=proof,eligibility=assess)
     with mutex():
         write(SP/'selections'/f"{spec['id']}.json",spec);append(SP/'selections.jsonl',spec)
@@ -83,8 +85,11 @@ def preregister(spec):
         if option['name'] not in selection['chosen']:raise LabError('Option not selected')
         role=spec['role']
         current=eligibility(option['method'],lines(SP/'evidence.jsonl'))
-        if not current['eligible'] and role not in ('AA','frozen_reference'):
+        from .qualification import first400_assessment
+        prefix_assessment=role=='assessment' and first400_assessment(selection,option)
+        if not current['eligible'] and role not in ('AA','frozen_reference') and not prefix_assessment:
             raise LabError('Latest evidence suspended selected method; reselect with a concrete changed action: '+str(current['reasons']))
+        if prefix_assessment and candidate_hash(spec['candidate'])!=selection['qualification']['candidate_hash']:raise LabError('Qualification candidate code changed')
         for name,h in spec.get('prediction_sources',{}).items():
             if sha(within(PROJECT/name,PROJECT/'b2d/lab/attempt27',True))!=h:raise LabError('Prospective source drift')
         if role not in ('AA','frozen_reference','intervention','assessment','retry'):raise LabError('Invalid experimental role')

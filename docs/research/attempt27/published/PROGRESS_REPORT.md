@@ -33,6 +33,11 @@
 |A023|1893|support_source_v1|False/fail|pass/pass|pass/fail|1|已完成|
 |A024|1893|distal_preshape_v8r|False/fail|pass/pass|pass/fail|3|已完成|
 |A025|1894|distal_preshape_v8r|False/fail|pass/pass|pass/fail|3|已完成|
+|A026|1894|support_source_v1|True/unknown|pass/pass|pass/fail|3|已完成|
+|A027|1895|support_source_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A028|1895|distal_preshape_v8r|False/fail|pass/pass|pass/pass|1|已完成|
+|A029|1896|distal_preshape_v8r|False/fail|fail/unknown|pass/pass|0|已完成|
+|A030|1896|support_source_v1|False/fail|pass/pass|pass/fail|1|已完成|
 
 A003/A004同版A/A在第18拍指令、第19拍实测已超过0.03rad；首400拍最大实测差0.7844rad。容差不放宽，后续新布局配对须另核前缀，失配只作布局比较。
 
@@ -81,7 +86,7 @@ verified_cycle_v1处理新发现的上游退出错误：手升高不等于球已
 |文件|SHA256|
 |---|---|
 |`runs/lab/studies/attempt27/authorization.json`|`f4108edf8f5e15d3da41225a9d6ad573702ed69822def4e9999263c7ce9d6fb5`|
-|`runs/lab/studies/attempt27/results.jsonl`|`ab3676b7cdf77afcbfed711394e2126fe5976225bd425e6ade12af1f21aaf801`|
+|`runs/lab/studies/attempt27/results.jsonl`|`0fd03c75330e67264450b8785fc47edcda9f121b6f9dd74fda4f13f9c3eb64f8`|
 |`runs/lab/studies/attempt27/initial_checks.json`|`8c1791bcdd5f54f8755eac4ce88d02ee553ad818a89773f152bd2eb912862be5`|
 |`runs/lab/studies/attempt27/C035_alignment_joints.json`|`8d9ac6285106918b75e7d8237128e8b68dddaf2ff2bb3a6eab785717ce65e00c`|
 |`runs/lab/studies/attempt27/C035_C036_first_fork.json`|`2fa46995372467a470c0959ce7b8597bf2c87a4ab63e2a879e575d2c3ccbddf5`|
@@ -117,3 +122,15 @@ S007仍按五个新布局、AB/BA交替的完整分母进行。A022四球原生�
 首球名义路线检查发现原顺序与跨方向候选的指面AABB在简化捕获段都低于桌面约24.76mm。这是近似几何/简化手势与实际成功之间的模型矛盾，尚非原生碰撞证据；没有据此更换首球抓姿。
 
 高尔夫“只用支持面替换球心”离线8案例筛查未通过：C061所选9帧均仍有>50mm误差，C057保留12帧大误差；C006丢失原7帧选择，C035/C036没有可选帧。未提升为新闭环策略。
+
+最新账目（覆盖前文进行时状态）：
+
+S007 distal_preshape_v8r: 5/5已结束，保留球数[3, 3, 3, 1, 0]，原生且严格0，Jfull通过2。
+
+S007 support_source_v1: 5/5已结束，保留球数[4, 1, 3, 1, 1]，原生且严格1，Jfull通过0。
+
+S008 consensus_surface_v1: 0/2已结束，保留球数[]，原生且严格0，Jfull通过0。
+
+S008 joint_interior_v1: 0/2已结束，保留球数[]，原生且严格0，Jfull通过0。
+
+S009 support_source_v1: 0/20已结束，保留球数[]，原生且严格0，Jfull通过0。

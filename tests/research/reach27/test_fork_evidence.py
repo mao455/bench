@@ -10,3 +10,6 @@ class ForkEvidenceTests(unittest.TestCase):
  def test_capture_requires_real_handover_from_three_disagreeing_frames(self):
   e=[dict(skill_event='tennis_capture_motion_witness',tick=t,eligible=True,fixed_prior_gate=False) for t in [100,101,102]];self.assertFalse(intervention_ticks('full_capture_motion_pair',e,[])['reached']);e.append(dict(skill_event='tennis_trial_lift_observed',tick=102));self.assertEqual(intervention_ticks('full_capture_motion_pair',e,[])['tick_a'],102)
  def test_existing_original_categories_are_left_to_original_fork(self):self.assertIsNone(intervention_ticks('AA_repeat',[],[]))
+
+ def test_sphere_route_requires_found_full_path(self):
+  events=[dict(skill_event="sphere_route_prospective",tick=1100,found=False),dict(skill_event="sphere_route_prospective",tick=1102,found=True)];r=intervention_ticks("full_sphere_route_pair",events,[]);self.assertEqual(r["tick_a"],1102)

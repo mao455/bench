@@ -10,6 +10,7 @@ def card(cid):return read(SP/'cards'/f'{cid}.json')
 def execute(cid):
     c=card(cid);done=[r for r in lines(SP/'results.jsonl') if r['card_id']==cid]
     if done:return dict(already_finished=done[-1]['run_id'])
+    if any(r['card_id']==cid and r['status']=='canceled_before_execution' for r in lines(SP/'dispositions.jsonl')):raise LabError('Card canceled before execution; allocation remains charged, use a new preregistered card for any new attempt')
     with (LAB/'worker.lock').open('a') as lease:
         try:fcntl.flock(lease,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise LabError('Another simulation owns worker lease')

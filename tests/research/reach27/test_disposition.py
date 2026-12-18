@@ -20,3 +20,9 @@ class DispositionTests(unittest.TestCase):
  def test_completed_card_cannot_be_canceled(self):
   s.append(self.sp/'results.jsonl',dict(card_id='T1'))
   with self.assertRaises(s.LabError):cancel_reserved('T1','counterexample')
+
+ def test_explicit_run_cannot_execute_canceled_card(self):
+  from b2d.lab.reach27 import runner
+  cancel_reserved("T1","counterexample")
+  with patch.object(runner,"SP",self.sp),patch.object(runner,"card",return_value=self.c):
+   with self.assertRaises(s.LabError):runner.execute("T1")

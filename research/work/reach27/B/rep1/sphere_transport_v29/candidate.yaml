@@ -1,0 +1,9 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: capture_motion_v28
+training_source: none; frozen ACT weights
+mechanism: after verified lift search full sphere-center route and drop region with concurrent partner-arm retreat preserving finger commands; measured sphere release gate
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: false
+first_prefix_parent: measured_handoff_v22

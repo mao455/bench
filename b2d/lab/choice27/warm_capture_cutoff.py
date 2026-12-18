@@ -1,6 +1,7 @@
 """Independent preaction history/model replay; no private object states."""
 import copy
 import sys
+from functools import lru_cache
 from types import SimpleNamespace
 import h5py
 import numpy as np
@@ -18,19 +19,27 @@ def equivalent(a,b):
     return bool(np.isclose(a,b,rtol=0,atol=1e-7))
 
 
-def recompute(row, layout, directory):
+@lru_cache(maxsize=4)
+def resources(directory):
     sys.path.insert(0,str(directory))
     from robot import Robot
     from routes import Routes
-    from golf_memory import SphereMemory
     from tracking_guard import checked
     sys.path.pop(0)
-    v=row['predictor_inputs'];memory=SphereMemory();memory.tracks=copy.deepcopy(row['input_history'])
-    original=copy.deepcopy(memory.tracks)
     urdf=PROJECT/'data/dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf'
     robot=Robot(urdf)
+    return robot,Routes(robot,urdf),checked
+
+
+def recompute(row, layout, directory):
+    sys.path.insert(0,str(directory))
+    from golf_memory import SphereMemory
+    sys.path.pop(0)
+    robot,routes,checked=resources(directory)
+    v=row['predictor_inputs'];memory=SphereMemory();memory.tracks=copy.deepcopy(row['input_history'])
+    original=copy.deepcopy(memory.tracks)
     p=SimpleNamespace(t=row['input_cutoff_tick']+1,layout=layout,last_target=np.array(v['last_issued']),robot=robot,
-                      routes=Routes(robot,urdf),golf_local=np.array(read(directory/'capture_prior.json')['held_center_local_m']),
+                      routes=routes,golf_local=np.array(read(directory/'capture_prior.json')['held_center_local_m']),
                       golf_observer=SimpleNamespace(memory=memory,plane=None if v['support_plane'] is None else np.array(v['support_plane'])))
     result=forecast(p,Obs(q=np.array(v['q_measured']),rgb={},instruction=''),checked)
     history_unchanged=equivalent(original,memory.tracks)

@@ -91,7 +91,7 @@ def review(selection):
                            final_golf=sum(r['final_golf'] is True for r in rr),final_unknown=sum(r['final_golf'] is None for r in rr),
                            retained=[r['retained_stages'] for r in rr],native_strict=sum(r['native'] is True and r['strict_status']=='pass' for r in rr),
                            Jfull_pass=sum(r['Jfull']=='pass' for r in rr),exit_reasons=dict(Counter((r['exit'] or {}).get('reason','not_owned') for r in rr)))
-    child=next(g for name,g in groups.items() if name=='supported_capture_v14')
+    child=next(g for name,g in groups.items() if any(r['version']==name and r['role']=='intervention' for r in rows))
     decision=('trace_actual_legal_history_or_route_gate' if not child['actual_takeover'] else
               'trace_actual_early_owned_exit_before_capture' if not child['close_arrived'] else
               'change_support_or_capture_target_model_after_actual_closure' if not child['independent_G'] else

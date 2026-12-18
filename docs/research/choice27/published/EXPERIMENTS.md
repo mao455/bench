@@ -1,6 +1,6 @@
 # choice27 实验卡摘要
 
-更新：2026-12-18T18:49:45+08:00。未运行或运行中不填零分。
+更新：2026-12-18T19:13:10+08:00。未运行或运行中不填零分。
 
 |卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|
 |---|---|---:|---|---|---|---|---:|---|
@@ -55,9 +55,13 @@
 |C049|recurrent_preshape_v13|1837|intervention|False/fail|pass/pass|pass/pass|1|20261218_181816_984ee3c1|
 |C050|distal_preshape_v8u|1837|frozen_reference|False/fail|pass/pass|pass/fail|3|20261218_181817_d6efd8f1|
 |C051|distal_preshape_v8w|1838|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_184451_3837a236|
-|C052|supported_capture_v14|1838|intervention|待完成|未知|未知|未知|20261218_184451_a47ce96a|
-|C053|supported_capture_v14|1839|intervention|待完成|未知|未知|未知|20261218_184452_0d3e97fa|
-|C054|distal_preshape_v8w|1839|frozen_reference|待完成|未知|未知|未知|20261218_184452_daa5edb2|
+|C052|supported_capture_v14|1838|intervention|False/fail|pass/pass|pass/fail|1|20261218_184451_a47ce96a|
+|C053|supported_capture_v14|1839|intervention|True/pass|pass/pass|pass/fail|4|20261218_184452_0d3e97fa|
+|C054|distal_preshape_v8w|1839|frozen_reference|True/pass|pass/pass|pass/fail|4|20261218_184452_daa5edb2|
+|C055|supported_capture_v14r|1840|frozen_reference|待完成|未知|未知|未知|20261218_191202_591057d4|
+|C056|away_capture_v15|1840|intervention|待完成|未知|未知|未知|20261218_191202_90ec5c5d|
+|C057|away_capture_v15|1841|intervention|待完成|未知|未知|未知|20261218_191202_4bc44838|
+|C058|supported_capture_v14r|1841|frozen_reference|待完成|未知|未知|未知|20261218_191202_175e9da7|
 
 每次1190决策拍预分配，原生早停保留。失败、截断和重试均计费；S004不是新的独立布局。无训练、official或holdout。
 
@@ -65,7 +69,7 @@
 
 |文件（相对研究目录）|SHA256|
 |---|---|
-|`results.jsonl`|`124b70b6abfbc6d52a7970b6e312edf80e64034caa861b7171537146fc8c5ce5`|
+|`results.jsonl`|`c0b24350b17181c21bbb9b519babc8852171d65d4fd29f20086e7b22f33ed0c1`|
 |`historical_audit.json`|`954de0872d8675739bee6a09ec657a0ce3ff17ae2f387e79335286fed181794c`|
 |`AA_review.json`|`38247e946abc3001b84cd0809de14dff16df3a531802b5832d035b8a787c9dfb`|
 |`C009_runtime_error.json`|`9029c1dac82a498fa16fb9b102ccc748e666ef8e2e0c5b2772f3e2b39f9d251e`|

@@ -1,0 +1,9 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: golf_history_v31
+training_source: none; frozen ACT
+mechanism: defer both-arm tennis ownership while measured right-palm, fingers, arm tracking or next arm command remains active; preserve ACT continuation
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: false
+first_prefix_parent: measured_handoff_v22

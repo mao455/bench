@@ -18,3 +18,7 @@ class ForkEvidenceTests(unittest.TestCase):
   events=[dict(skill_event='golf_lateral_prospective',tick=420,command_changed=False),dict(skill_event='golf_lateral_prospective',tick=425,command_changed=True)]
   self.assertEqual(intervention_ticks('full_golf_lateral_pair',events,[])['tick_a'],425)
   self.assertFalse(intervention_ticks('full_golf_lateral_pair',events[:1],[])['reached'])
+
+ def test_partner_waits_until_parent_would_take_control(self):
+  ev=[dict(skill_event='partner_activity_prospective',tick=625,parent_would_handoff=False,deferred=True),dict(skill_event='partner_activity_prospective',tick=627,parent_would_handoff=True,deferred=True)]
+  self.assertEqual(intervention_ticks('full_partner_activity_pair',ev,[])['tick_a'],627)

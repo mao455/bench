@@ -41,6 +41,7 @@ def seal(version,regression):
 
 def unfinished():
     done={r['card_id'] for r in lines(SP/'results.jsonl')}
+    done.update(r['card_id'] for r in lines(SP/'dispositions.jsonl') if r['status']=='canceled_before_execution')
     return [c for c in lines(SP/'experiments.jsonl') if c['id'] not in done]
 
 def allocated_layouts(split):

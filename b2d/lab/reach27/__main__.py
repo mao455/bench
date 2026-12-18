@@ -4,11 +4,14 @@ from b2d.lab.core import read
 from .state import status,next_action,preregister,seal,unfinished,SP,LAB,live_pids,render
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('command',choices=['status','next','register','run','harvest','resume','monitor','seal']);p.add_argument('value',nargs='?');p.add_argument('--regression',default='');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('command',choices=['status','next','register','run','harvest','resume','monitor','seal','cancel']);p.add_argument('value',nargs='?');p.add_argument('--regression',default='');p.add_argument('--reason',default='');a=p.parse_args()
     if a.command=='status':r=status()
     elif a.command=='next':r=next_action()
     elif a.command=='register':r=preregister(read(a.value))
     elif a.command=='seal':r=seal(a.value,a.regression)
+    elif a.command=='cancel':
+        from .disposition import cancel_reserved
+        r=cancel_reserved(a.value,a.reason)
     elif a.command=='harvest':
         from .review import harvest
         r=harvest(a.value)

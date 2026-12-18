@@ -40,7 +40,7 @@ S002 的两个新布局1818/1819分别为父版与独立接管。最终保留3�
 
 S003 的4次分配、2个新布局均到达预测器，新的参考见证触发0次。布局1820两法最终保留3/4球，仍不能归因于零触发修正；布局1821两局退出日志错误，完整配对结果未知。S004是在1821上各一次基础设施重试，独立记账。
 
-目前改变下一选择的证据是：① C004完整固定方向IK有解，推翻“固定方向不可达”的猜测；② 12mm见证排除了仍在10mm到达阈值外的11.8mm停滞；③ C009/C010闭合令两指沿轴相对靠近28.740/23.148mm，同时中点横向漂移15.682/12.957mm，球却未形成受控举升。S005因此分别比较连续参考和闭合时的掌部补偿。六局均在识别阶段退出，两个新增分支均零触发，不能评价其物理效果。S006改为早期编码器反馈与冻结v31配对，四局均未完成四球。C020预警444拍，446拍残差短暂恢复，随后第1365物理步另一关节越界；掌高固定并不保持指面高度。S007据此比较原掌高、固定预警腕姿、逐指几何参考三个控制选择。
+目前改变下一选择的证据是：① C004完整固定方向IK有解，推翻“固定方向不可达”的猜测；② 12mm见证排除了仍在10mm到达阈值外的11.8mm停滞；③ C009/C010闭合令两指沿轴相对靠近28.740/23.148mm，同时中点横向漂移15.682/12.957mm，球却未形成受控举升。S005因此分别比较连续参考和闭合时的掌部补偿。六局均在识别阶段退出，两个新增分支均零触发，不能评价其物理效果。S006改为早期编码器反馈与冻结v31配对，四局均未完成四球。C020预警444拍，446拍残差短暂恢复，随后第1365物理步另一关节越界；掌高固定并不保持指面高度。S007比较原掌高、固定预警腕姿、逐指几何参考：原掌高1/2交付第二球，后两法均0/2；逐指参考2/2满足近期几何预言仍未抓住。S008因此转到接触前预弯手指，比较原ACT、仅预弯、预弯并补偿抓取区域三个选择。
 
 [方法与选择](METHOD_TREE.md) · [前瞻判区](DOMAIN_REPORT.md) · [物理与控制](PHYSICS_AND_CONTROL.md) · [逐卡结果](EXPERIMENTS.md) · [恢复入口](../START_HERE.md)
 
@@ -52,7 +52,7 @@ S003 的4次分配、2个新布局均到达预测器，新的参考见证触发0
   r=next((r for r in rows if r['card_id']==c['id']),None)
   ex.append(f"|{c['id']}|{Path(c['candidate']).name}|{c['episodes'][0]}|{c['role']}|{str(r['native'])+'/'+r['strict_status'] if r else '待完成'}|{r['Q1']+'/'+r['M'] if r else '未知'}|{r['J400']+'/'+r['Jfull'] if r else '未知'}|{r['retained_stages'] if r else '未知'}|{c['run_id']}|")
  ex+=['\n每次1190决策拍预分配，原生早停保留。失败、截断和重试均计费；S004不是新的独立布局。无训练、official或holdout。','\n## 证据校验（原件仅本机）\n','|文件（相对研究目录）|SHA256|','|---|---|']
- for file in ['results.jsonl','historical_audit.json','AA_review.json','C009_runtime_error.json','C009_closure_probe.json','C010_closure_probe.json','batch_reviews/S002.json','batch_reviews/S003.json','batch_reviews/S004.json','batch_reviews/S005.json','batch_reviews/S006.json','C020_floor_assumption_probe.json','residual_boundary_development.json','residual_brake_v5_divergence.json']:
+ for file in ['results.jsonl','historical_audit.json','AA_review.json','C009_runtime_error.json','C009_closure_probe.json','C010_closure_probe.json','batch_reviews/S002.json','batch_reviews/S003.json','batch_reviews/S004.json','batch_reviews/S005.json','batch_reviews/S006.json','batch_reviews/S007.json','C020_floor_assumption_probe.json','residual_boundary_development.json','residual_brake_v5_divergence.json']:
   p=SP/file
   if p.exists():ex.append(f'|`{file}`|`{sha(p)}`|')
  atomic(public/'EXPERIMENTS.md','\n'.join(ex)+'\n')
@@ -75,6 +75,7 @@ S006回到有实际到达证据的父决策。R089旧反馈第436拍触发，比
 
 代码：[入口](../../../../b2d/lab/choice27/__main__.py)、[选择与登记](../../../../b2d/lab/choice27/state.py)、[参考见证](../../../../b2d/lab/choice27/reference_watch.py)、[腔中心预测](../../../../b2d/lab/choice27/cavity_boundary.py)、[协同闭合](../../../../research/work/choice27/B/rep1/coordinated_capture_v4/geometric_capture.py)。
 '''
+ method+='\nS007撤销继续抬高或固定腕姿的局部修补：逐指目标参考两次实测到达但球均未受控；C024的预警还被golf_done挡住，数值移除门控后461拍改令0.041685rad。S008优先改变接触前手形，并比较是否同步保留名义抓取区域；门控反例和后续重试保护缺口继续保留，不能将一次保护当全局合规。\n'
  atomic(public/'METHOD_TREE.md',method)
  domain='''# choice27 前瞻判区
 
@@ -87,12 +88,14 @@ S006回到有实际到达证据的父决策。R089旧反馈第436拍触发，比
 |S004 原布局重试|相同参考见证，仅修退出日志类型|2次/1既有布局|2到达|0|0/2|单列基础设施重试，不能增加独立布局分母|
 |S005 close之前|计划闭合导致的横向腔中心漂移；半球半径10.5mm±暂定3mm|6次/2新布局|0到达新分叉|0|0；候选C两次均未到达|全部更早缺少稳定球观测。误报/漏报尚不可评价，暂停下游盲调|
 |S006 后续ACT接近|指误差>0.03rad，单拍增长>0.01rad，已发手指步长<0.02rad，掌部向下跟随差>1mm|4次/2新布局|3/4到达并发出预警|候选1/2|任务成功4次均弃判|父版近期异常2/2命中，提前3/9拍；候选1次短暂恢复命中，另1次未到达；整局全部失败|
-|S007 同一编码器预警后|对比固定腕姿与逐指几何参考；25拍内已发指面参考缺口≤5mm|6次/2新布局|以逐卡结果为准|进行中|任务成功保持弃判|新机制判断与球交付分开；若指面修正仍不抓球，则暂停单纯卸载修补|
+|S007 同一编码器预警后|对比固定腕姿与逐指几何参考；25拍内已发指面参考缺口≤5mm|6次/2新布局|6次预警|固定腕姿1/2，逐指2/2|任务成功6次弃判|逐指近期预言2/2命中，但交付0/2；固定腕姿近期预言0/1命中，交付0/2；暂停单纯卸载修补|
+|S008 接触前预形|预弯导致抓取区域漂移>13.5mm预测协同补偿法更好，7.5–13.5mm未知|6次/2新布局预定|待登记/执行|待执行|本轮首次预弯适用区正向预测C能交付，须保留误报|与原ACT及只预弯配对；先核验首400相同和真实ACT单次提案|
 
 S003截断回放：C007的120个、C008的115个事前见证均与原记录匹配；截止历史重算不变，未读取未来帧或评分。首400命令同输入验证覆盖R055成功、R056失败、Q021边界；它不证明物理复跑的前缀一致。
 
 C003最早联合异常比400拍风险预测晚50拍。这一提前量只支持该回合风险预告，不能说明成功方法已选对。S005已经单独保留C未到达2次、零覆盖，不能据此声明零误报；后续会单独统计成功的命中、误报、漏报、正确拒绝、弃判和未到达；对谁赢另计B独胜、C独胜、同成、同败及不可比。A/A漂移不允许放宽原0.03rad/2拍界限。
 '''
+ domain+='\nS008的真实Policy.act同输入回放在C006成功史和R096失败史均证明首400命令/状态完全相同，ACT调用数分别59/54且各法一致。原HDF录像使用JPEG：C023/C025第400拍编码器完全相同，但解码RGB哈希与现场输入不同。因此这不是现场原始RGB的逐位回放。S008当前预测事件未另存完整原ACT提案向量，精确现场预测截断重算仍有审计缺口；在下一版只补齐小体积事前输入记录，旧快照与本批结果不修改。\n'
  atomic(public/'DOMAIN_REPORT.md',domain)
  physics='''# choice27 物理与控制复核
 
@@ -127,7 +130,7 @@ R104视觉持点改变25.448mm，而正确根偏置后的掌内真位移1.616mm�
 已登记{len(cards)}，已收割{len(rows)}，剩余墙钟约{b['remaining_wall_s']/3600:.2f}小时。
 父版：冻结v31仅作带异常的诊断参考；首400继承v22行为。
 瓶颈：独立段缺稳定球观测；旧ACT接近的关节异常反馈过晚。
-当前批次：S007，两个新布局比较掌高保护、固定腕姿及逐指几何保护。
+当前批次：S008已选，两个新布局比较原ACT、预弯手指及协同补偿。
 原生严格成功不能覆盖Jfull失败；新修正未触发不能归因。
 命令：`.envs/policy/bin/python -m b2d.lab.choice27 resume`
 查看：`.envs/policy/bin/python -m b2d.lab.choice27 status`

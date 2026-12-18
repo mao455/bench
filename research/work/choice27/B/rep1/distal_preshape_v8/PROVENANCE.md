@@ -1,0 +1,3 @@
+# distal_preshape_v8
+
+Selected in S008 before implementation. First400 original behavior is retained. ACT still supplies the one real arm and proximal-hand proposal. The eight nonthumb distal goals change to j3=0.6rad/j4=0.5rad, with0.06rad command slew. Closure/release is inferred only from the command history; it is not evidence of a held ball. Original arm targets are retained; the changed cavity location is explicitly predicted. Original geometry, arm slew/tracking, task and physics remain. No added ACT inference or privileged input. This reopens precontact hand shaping after S006/S007 unload-only failures and retains the independent-capture negative history.

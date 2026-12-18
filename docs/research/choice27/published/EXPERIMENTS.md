@@ -1,6 +1,6 @@
 # choice27 实验卡摘要
 
-更新：2026-12-18T15:54:21+08:00。未运行或运行中不填零分。
+更新：2026-12-18T16:25:53+08:00。未运行或运行中不填零分。
 
 |卡|方法|布局|角色|原生/严格|Q1/M|J400/Jfull|末态保留|run|
 |---|---|---:|---|---|---|---|---:|---|
@@ -28,10 +28,16 @@
 |C022|frozen_v31|1825|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_152324_e2fe8373|
 |C023|residual_brake_v5|1826|frozen_reference|True/unknown|pass/pass|pass/fail|3|20261218_154501_423a3c69|
 |C024|orientation_brake_v6|1826|intervention|False/fail|pass/pass|pass/fail|1|20261218_154501_cf77107b|
-|C025|surface_brake_v7|1826|intervention|待完成|未知|未知|未知|20261218_154501_8c85fd22|
-|C026|surface_brake_v7|1827|intervention|待完成|未知|未知|未知|20261218_154501_e244aca2|
-|C027|orientation_brake_v6|1827|intervention|待完成|未知|未知|未知|20261218_154502_97ef315d|
-|C028|residual_brake_v5|1827|frozen_reference|待完成|未知|未知|未知|20261218_154502_ba3f5996|
+|C025|surface_brake_v7|1826|intervention|False/fail|pass/pass|pass/fail|1|20261218_154501_8c85fd22|
+|C026|surface_brake_v7|1827|intervention|False/fail|pass/pass|pass/fail|1|20261218_154501_e244aca2|
+|C027|orientation_brake_v6|1827|intervention|False/fail|pass/pass|pass/fail|1|20261218_154502_97ef315d|
+|C028|residual_brake_v5|1827|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_154502_ba3f5996|
+|C029|frozen_v31|1828|frozen_reference|False/fail|pass/pass|pass/fail|1|20261218_161836_6dfaf7b8|
+|C030|distal_preshape_v8|1828|intervention|False/fail|pass/pass|pass/fail|3|20261218_161836_23c0f057|
+|C031|cavity_preshape_v9|1828|intervention|待完成|未知|未知|未知|20261218_161836_4e5fd879|
+|C032|cavity_preshape_v9|1829|intervention|待完成|未知|未知|未知|20261218_161836_7d36f4b3|
+|C033|distal_preshape_v8|1829|intervention|待完成|未知|未知|未知|20261218_161836_ac3f51fa|
+|C034|frozen_v31|1829|frozen_reference|待完成|未知|未知|未知|20261218_161837_6ca54179|
 
 每次1190决策拍预分配，原生早停保留。失败、截断和重试均计费；S004不是新的独立布局。无训练、official或holdout。
 
@@ -39,7 +45,7 @@
 
 |文件（相对研究目录）|SHA256|
 |---|---|
-|`results.jsonl`|`ef483cdbe3545f0228fdc2192dbb54ca93d8c82267aa4ea6adb65d315d64b890`|
+|`results.jsonl`|`377754b3a2c1b220d15ab847b377082637b21bb56463f6e8058ca9c14b73bc79`|
 |`historical_audit.json`|`954de0872d8675739bee6a09ec657a0ce3ff17ae2f387e79335286fed181794c`|
 |`AA_review.json`|`38247e946abc3001b84cd0809de14dff16df3a531802b5832d035b8a787c9dfb`|
 |`C009_runtime_error.json`|`9029c1dac82a498fa16fb9b102ccc748e666ef8e2e0c5b2772f3e2b39f9d251e`|
@@ -50,6 +56,7 @@
 |`batch_reviews/S004.json`|`f4e6789f482b288696e0ada6d9df3b811f05792c60d6b1889be481f0a302db81`|
 |`batch_reviews/S005.json`|`f16ea7381051fcf1071f58e15ca6dee82a8f0c1bb38b7d8c52d6fe608a26b889`|
 |`batch_reviews/S006.json`|`003acddb51e387bb50de2835aee7f58513a94c4b0b9df279280967d827cc6230`|
+|`batch_reviews/S007.json`|`d810c7805da9f8d14598fc1794163e9b5543ee895831349d0a10b81278e57b9d`|
 |`C020_floor_assumption_probe.json`|`527200c2d27365384835153910c96fcc89e2efdad2118a6a82175122412b9425`|
 |`residual_boundary_development.json`|`06865c0396717e71543d41eb5e485c6a88a1a9df6b2d28b4d323a5116328ddaa`|
 |`residual_brake_v5_divergence.json`|`0e704cf688b5de731ceb1a8baa6c5ec8cb6363b29b2a101a48675acd35da6e18`|

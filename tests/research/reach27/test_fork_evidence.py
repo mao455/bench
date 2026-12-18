@@ -13,3 +13,8 @@ class ForkEvidenceTests(unittest.TestCase):
 
  def test_sphere_route_requires_found_full_path(self):
   events=[dict(skill_event="sphere_route_prospective",tick=1100,found=False),dict(skill_event="sphere_route_prospective",tick=1102,found=True)];r=intervention_ticks("full_sphere_route_pair",events,[]);self.assertEqual(r["tick_a"],1102)
+
+ def test_golf_observation_alone_is_not_intervention(self):
+  events=[dict(skill_event='golf_lateral_prospective',tick=420,command_changed=False),dict(skill_event='golf_lateral_prospective',tick=425,command_changed=True)]
+  self.assertEqual(intervention_ticks('full_golf_lateral_pair',events,[])['tick_a'],425)
+  self.assertFalse(intervention_ticks('full_golf_lateral_pair',events[:1],[])['reached'])

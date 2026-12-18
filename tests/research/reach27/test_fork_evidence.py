@@ -26,3 +26,12 @@ class ForkEvidenceTests(unittest.TestCase):
  def test_finger_feedback_requires_sent_change(self):
   ev=[dict(skill_event='finger_feedback_prospective',tick=436,active=True,command_changed=False),dict(skill_event='finger_feedback_prospective',tick=438,active=True,command_changed=True)]
   self.assertEqual(intervention_ticks('full_finger_feedback_pair',ev,[])['tick_a'],438)
+
+ def test_bilateral_new_fork_is_left_or_partner_not_inherited_right_guard(self):
+  ev=[dict(skill_event='bilateral_feedback_prospective',tick=440,side='right',command_changed=True),dict(skill_event='bilateral_feedback_prospective',tick=600,side='left',command_changed=True)]
+  self.assertEqual(intervention_ticks('full_bilateral_feedback_pair',ev,[])['tick_a'],600)
+
+ def test_contact_order_requires_actual_command_change(self):
+  ev=[dict(skill_event='golf_thumb_sequence_prospective',tick=410,command_changed=False),dict(skill_event='golf_thumb_sequence_prospective',tick=413,command_changed=True)]
+  self.assertEqual(intervention_ticks('full_contact_order_pair',ev,[])['tick_a'],413)
+  self.assertFalse(intervention_ticks('full_contact_order_pair',ev[:1],[])['reached'])

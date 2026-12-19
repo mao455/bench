@@ -76,6 +76,88 @@
         "right_finger5_joint4": 0.6
       },
       "sampled_table_clearance_m": 0.012377870652902778
+    },
+    {
+      "center_local_m": [
+        0.061644785113602454,
+        0.03941803577220235,
+        0.11738922267590485
+      ],
+      "radius_m": 0.021,
+      "closed_hand": {
+        "right_finger1_joint1": 0.5321853479710476,
+        "right_finger2_joint1": 0.1,
+        "right_finger3_joint1": 0.7676851377983831,
+        "right_finger4_joint1": 0.1,
+        "right_finger5_joint1": 0.1,
+        "right_finger1_joint2": 0.09153810702284697,
+        "right_finger2_joint2": 0.13605690661612774,
+        "right_finger3_joint2": 0.10743873759747534,
+        "right_finger4_joint2": 0.2101050764322281,
+        "right_finger5_joint2": 0.1872422844171524,
+        "right_finger1_joint3": 0.49700323965815735,
+        "right_finger2_joint3": 0.6,
+        "right_finger3_joint3": 0.5537419947850044,
+        "right_finger4_joint3": 0.6,
+        "right_finger5_joint3": 0.6,
+        "right_finger1_joint4": 0.3933949193683625,
+        "right_finger2_joint4": 0.6,
+        "right_finger3_joint4": 0.6497244590486936,
+        "right_finger4_joint4": 0.6,
+        "right_finger5_joint4": 0.6
+      },
+      "open_hand": {
+        "right_finger1_joint1": 0.4448180962637669,
+        "right_finger2_joint1": 0.1,
+        "right_finger3_joint1": 0.8183562155892187,
+        "right_finger4_joint1": 0.1,
+        "right_finger5_joint1": 0.1,
+        "right_finger1_joint2": -0.032987813059245454,
+        "right_finger2_joint2": 0.13605690661612774,
+        "right_finger3_joint2": -0.10770224009620413,
+        "right_finger4_joint2": 0.2101050764322281,
+        "right_finger5_joint2": 0.1872422844171524,
+        "right_finger1_joint3": 0.20773216481275947,
+        "right_finger2_joint3": 0.6,
+        "right_finger3_joint3": 0.36647591590725365,
+        "right_finger4_joint3": 0.6,
+        "right_finger5_joint3": 0.6,
+        "right_finger1_joint4": 0.6750999393971305,
+        "right_finger2_joint4": 0.6,
+        "right_finger3_joint4": 0.40852784157586775,
+        "right_finger4_joint4": 0.6,
+        "right_finger5_joint4": 0.6
+      },
+      "orientation": [
+        [
+          0.2446334329079105,
+          0.07920575688067717,
+          0.9663751505397117
+        ],
+        [
+          0.07920575688067717,
+          0.9916946920920899,
+          -0.10133156346042597
+        ],
+        [
+          -0.9663751505397117,
+          0.10133156346042597,
+          0.23632812500000022
+        ]
+      ],
+      "sampled_table_clearance_m": 0.010026774954356046,
+      "gravity_support": {
+        "feasible": true,
+        "normal_force_per_unit_weight": 3.338289124984381,
+        "status": 0,
+        "scope": "existence of hypothetical friction-cone forces at nominal contacts; position controller has not been shown to realize them"
+      },
+      "mechanism": "thumb_middle_support",
+      "fingers": [
+        1,
+        3
+      ],
+      "minimum_open_gap_m": 0.018965752891220624
     }
   ],
   "source_sha256": "41fe3c01370f282cea6f7b3c5222412743ae0458b48b9054564dcb6229bd6ac6",

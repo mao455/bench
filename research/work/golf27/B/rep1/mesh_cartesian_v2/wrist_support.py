@@ -6,7 +6,7 @@ Mount jitter remains unknown and is propagated as an uncertainty component.
 import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
-from wrist_edges import additional_contours
+from chromatic_circles import neutral_contours
 
 
 def sphere_from_contour(points,K,D,radius):
@@ -22,9 +22,9 @@ def sphere_from_contour(points,K,D,radius):
     return dict(center_camera_m=center,angular_radius_rad=alpha,angular_residual_rad=error,range_m=float(distance),radius_m=radius)
 
 
-def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021):
-    if anchor is None or support_z is None:return [],dict(reason='missing_current_search_prior_or_support')
-    camera=prior['camera'];image=obs.rgb['cam_wrist_right'];K=np.array(camera['fisheye_camera_matrix']);D=np.array(camera['fisheye_distortion_coefficients']);gray=cv2.cvtColor(image,cv2.COLOR_RGB2GRAY);hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV);edges=cv2.Canny(gray,40,110);contours,_=cv2.findContours(edges,cv2.RETR_LIST,cv2.CHAIN_APPROX_NONE);extra,edge_reports=additional_contours(image);contours=list(contours)+extra;named=dict(zip(names,map(float,obs.q)));parent=robot.pose(named,camera['parent_link']);mount=np.eye(4);mount[:3,:3]=Rotation.from_euler('xyz',camera['offset_rpy']).as_matrix();mount[:3,3]=camera['offset_xyz'];T=parent@mount;poses=geometry.poses(named);hypotheses=[];checks=[]
+def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021,coarse=False):
+    if (anchor is None and not coarse) or support_z is None:return [],dict(reason='missing_current_search_prior_or_support')
+    camera=prior['camera'];image=obs.rgb['cam_wrist_right'];K=np.array(camera['fisheye_camera_matrix']);D=np.array(camera['fisheye_distortion_coefficients']);gray=cv2.cvtColor(image,cv2.COLOR_RGB2GRAY);hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV);edges=cv2.Canny(gray,40,110);contours,_=cv2.findContours(edges,cv2.RETR_LIST,cv2.CHAIN_APPROX_NONE);extra=neutral_contours(image);edge_reports=dict(source='stable_gray_regions',count=len(extra));contours=list(contours)+extra;named=dict(zip(names,map(float,obs.q)));parent=robot.pose(named,camera['parent_link']);mount=np.eye(4);mount[:3,:3]=Rotation.from_euler('xyz',camera['offset_rpy']).as_matrix();mount[:3,3]=camera['offset_xyz'];T=parent@mount;poses=geometry.poses(named);hypotheses=[];checks=[]
     for contour in contours:
         if len(contour)<12:continue
         area=cv2.contourArea(contour)
@@ -40,8 +40,8 @@ def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021):
         if ray[2]>=-.15:continue
         plane_range=(support_z+radius-T[2,3])/ray[2]
         if not .07<plane_range<1.2:continue
-        C=T[:3,3]+plane_range*ray;prior_distance=float(np.linalg.norm(C[:2]-np.asarray(anchor)[:2]));accepted=support_error<=.025 and prior_distance<=.15
-        report=dict(pixel_bounds=[x,y,w,h],support_error_m=support_error,ACT_prior_distance_m=prior_distance,angular_residual_rad=fit['angular_residual_rad'],accepted=bool(accepted));checks.append(report)
+        C=raw_center if coarse else T[:3,3]+plane_range*ray;prior_distance=0. if anchor is None else float(np.linalg.norm(C[:2]-np.asarray(anchor)[:2]));accepted=support_error<=(.065 if coarse else .025) and prior_distance<=.15
+        report=dict(pixel_bounds=[x,y,w,h],support_error_m=support_error,search_prior_distance_m=prior_distance,angular_residual_rad=fit['angular_residual_rad'],accepted=bool(accepted));checks.append(report)
         if not accepted:continue
         gap=float('inf')
         for i,name in enumerate(geometry.names):
@@ -51,7 +51,7 @@ def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021):
         mount_uncertainty=np.sqrt(3)*.005+fit['range_m']*np.sqrt(3)*np.deg2rad(1.)
         if gap<mount_uncertainty+.005:report.update(accepted=False,reason='robot_identity_ambiguous');continue
         angular_error=max(fit['angular_residual_rad'],1.5/float(K[0,0]));range_error=float(radius*abs(np.cos(fit['angular_radius_rad']))/np.sin(fit['angular_radius_rad'])**2*angular_error)
-        hypotheses.append(dict(center=C.tolist(),radius=radius,source='nominal_wrist_bearing_support',silhouette_center_m=raw_center.tolist(),support_range_m=float(plane_range),support_error_m=support_error,angular_residual_rad=fit['angular_residual_rad'],range_m=fit['range_m'],mount_uncertainty_m=float(mount_uncertainty),silhouette_range_uncertainty_m=range_error,uncertainty_m=range_error+float(mount_uncertainty),robot_gap_m=gap,pixel_bounds=[x,y,w,h],score=fit['angular_residual_rad']))
+        hypotheses.append(dict(center=C.tolist(),radius=radius,coarse_only=coarse,source='coarse_wrist_silhouette' if coarse else 'nominal_wrist_bearing_support',silhouette_center_m=raw_center.tolist(),support_range_m=float(plane_range),support_error_m=support_error,angular_residual_rad=fit['angular_residual_rad'],range_m=fit['range_m'],mount_uncertainty_m=float(mount_uncertainty),silhouette_range_uncertainty_m=range_error,uncertainty_m=range_error+float(mount_uncertainty),robot_gap_m=gap,pixel_bounds=[x,y,w,h],score=fit['angular_residual_rad']))
     hypotheses.sort(key=lambda r:r['score']);unique=[]
     for r in hypotheses:
         if not any(np.linalg.norm(np.array(r['center'])-x['center'])<.012 for x in unique):unique.append(r)

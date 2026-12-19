@@ -1,12 +1,18 @@
 # golf27 入口与历史恢复
 
-当前公开进展只从 [AUTO_CURRENT](published/AUTO_CURRENT.md) 阅读；本机以原子生成的 runs/lab/studies/golf27/CURRENT.md 为准。2026-12-19 晚间已停止新仿真，既有授权不续时、不叠加新额度。
+2026-12-20 独立任务使用新的本机收据与六小时时钟。2026-12-19 的 44 项、截止、结算和快照不变。新任务不会续旧授权，也不把旧午夜截止套入新 ID。
 
-只刷新状态和公开摘要：` .envs/policy/bin/python -m b2d.lab.golf27.current_v3 --publish `。串行生产 CLI 为 `python -m b2d.lab.golf27.auto`，兼容入口 auto_v2 委托同一 auto_v3；状态生产实现为 current_v3。历史 H001 的 current.py 仍保留读取兼容，尚未完成全框架迁移。
+现行控制入口是 `research/work/golf27/B/rep1/mesh_cartesian_v2/controller.py`，直接调用独立首球控制器；不加载 ACT。首球视觉保留及实测张手通过后进入二球观察、路线、闭合和视觉试抬。双手指令没有父策略整向量回退，参数 `grasp_index` 在同一个包中选择几何方案。三、四球衔接尚未完成，不宣称已解决 Full。
 
-优先原地修复；每个能力保留一个活跃实现，变体用参数；删除必须先证明可恢复，失败实现及时退出默认路径。ACT 若使用只能给具名双臂建议，手指与闭合时机独立决定；当前旧策略尚未达到这项验收。
+本机恢复：`B2D_GOLF27_AUTHORIZATION_ID=independent-20261220 .envs/policy/bin/python -m b2d.lab.golf27.auto resume`。该命令只执行已登记卡；单独运行 `current_v3 --publish` 只刷新状态。state、auto_state、stop_policy、auto_v3 和 worker 使用同一收据和截止，继承全局布局占用与 worker 租约。训练尚未开启。
 
-本次未将 mesh_cartesian_v2 晋级为合规候选。完整依赖闭包、旧卡隔离执行与 ACT 解耦仍待完成，禁止把新 execution-auto-v17 套写到已分配旧卡。旧协议、使用过的执行锁、轨迹、权重和快照均保留。
+公开进展只从 [AUTO_CURRENT](published/AUTO_CURRENT.md) 阅读；本轮机器权威页位于 `runs/lab/studies/golf27/sessions/independent-20261220/CURRENT.md`。每个能力保留一条活跃实现，变体用参数，失败分支及时退役。
+
+当前包移除 27 个未被独立入口引用的 Python 模块及 6 个未读取的资源，共 33 文件、1,337 行，包括旧 ACT 继承链、action_goal_prior、整向量回退和无条件 preload 覆盖。逐文件与 G044 原快照逐字节比对后删除；路径、SHA256、卡号、快照及行数在本机 `sessions/independent-20261220/retired_sources.json`。源码可从 [1cd16d1 原包](https://github.com/mao455/bench/tree/1cd16d16c7122b6fa2860738ebc2bc989b3a6117/research/work/golf27/B/rep1/mesh_cartesian_v2) 或 G044 原不可变快照恢复到隔离目录。旧 packaging_followup 属于原版本历史生成器，需在对应快照中运行，不能针对当前独立控制包重放。
+
+独立执行锁以原 execution-auto-v16 的 SHA 为父来源，列出执行、服务、审计的递归导入集合和逐项预期改动；候选与资源另由生产快照完整冻结。旧锁没有改写。完整生产 RPC 加载与动作测试通过后才登记新卡。
+
+以下为此前完成的历史退役，结论不作本轮新证据。
 
 |退役路径|原提交|文件数|内容集合 SHA256|当前入口与原因|
 |---|---|---:|---|---|

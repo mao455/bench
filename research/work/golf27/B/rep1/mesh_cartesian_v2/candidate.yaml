@@ -1,12 +1,9 @@
 entry: controller.py
-input_fields:
-- q
-- rgb
-- instruction
-parent: mesh_preload_v1
+input_fields: [q, rgb, instruction]
+parent: 1cd16d1
 training_source: none
-mechanism: checked Cartesian approach with exact original close and suffix retained;
-  repaired service manifest
+mechanism: independent first-ball and golf control; no ACT loaded or queried
 output: named absolute float32 [1,D]
 P0: false
 first400_changed: true
+runtime_parameters: [grasp_index]

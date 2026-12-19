@@ -7,7 +7,7 @@ import copy,time
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
-from preload_route import plan as reference_plan
+from mesh_arm_route import plan as reference_plan
 from mesh_arm_route import segment,drop_clear
 from joint_equivalents import minimum_ticks
 
@@ -64,3 +64,22 @@ def plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds
     if route is None:return None,report
     candidate,change=transform(route,robot,geometry,layout,remaining_ticks,max(0.,seconds-(time.monotonic()-begin)))
     return candidate,dict(report,cartesian=change)
+
+
+def view_plan(robot,geometry,layout,measured,box,table_z,prior,remaining_ticks,seconds=5):
+    """One checked open-hand camera view, independent of any object or ACT goal."""
+    from table_domain import BOUNDS
+    begin=time.monotonic();q=np.asarray(measured,float);named=dict(zip(layout.names,q));palm=robot.pose(named);camera=prior['camera'];mount=np.eye(4);mount[:3,:3]=Rotation.from_euler('xyz',camera['offset_rpy']).as_matrix();mount[:3,3]=camera['offset_xyz'];target=np.r_[BOUNDS.mean(0),table_z+.03];arm=[layout.names.index(n) for n in layout.groups['right_arm']];seed=q[arm];lo=layout.lower[arm]+.08;hi=layout.upper[arm]-.08;records=[]
+    for rise in (0.,.08):
+        desired=palm[:3,3]+[0,0,rise]
+        def residual(x):
+            values=named.copy();values.update(zip(layout.groups['right_arm'],x));P=robot.pose(values);T=robot.pose(values,camera['parent_link'])@mount;direction=target-T[:3,3];direction/=np.linalg.norm(direction);return np.r_[P[:3,3]-desired,.15*(T[:3,2]-direction),.0001*(x-seed)]
+        for delta in (0.,.8,-.8):
+            if time.monotonic()-begin>seconds:return None,dict(reason='finite_view_search_timeout',records=records)
+            initial=seed.copy();initial[4]+=delta;fit=least_squares(residual,np.clip(initial,lo+1e-6,hi-1e-6),bounds=(lo,hi),max_nfev=100);error=residual(fit.x);goal=q.copy();goal[arm]=fit.x;row=dict(position_error_m=float(np.linalg.norm(error[:3])),look_vector_error=float(np.linalg.norm(error[3:6])/.15));records.append(row)
+            if row['position_error_m']>.004 or row['look_vector_error']>.05:continue
+            ticks=minimum_ticks(q,goal,layout)
+            if ticks+10>100 or ticks+20>remaining_ticks:continue
+            valid,check=segment(geometry,layout,q,goal,table_z,box);row['path']=check
+            if valid:return dict(waypoints=[dict(name='view_scan',q=goal.tolist())],center=target.tolist(),box=np.asarray(box).tolist(),table_z_m=table_z,estimated_policy_ticks=ticks+20),dict(reason='checked_camera_view_available',records=records)
+    return None,dict(reason='finite_view_search_missed',records=records)

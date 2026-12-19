@@ -1,0 +1,7 @@
+# Precontact source admission
+
+Parent: frozen act_entry_tracking_v1. This unregistered alternative addresses a physical contradiction in the observation domain, not a new thumb threshold. G018 first-ball source accepted a persistent estimate about227mm above its initial center despite a fresh registered support plane and remote hands; the resulting approach stalled, leaving no golf-stage intervention. The original lower-support guard and five-frame reacquisition could not reject a persistent source above the table.
+
+The new shared function admits the existing18mm upper support tolerance only when the last accepted sphere is consistent with the current registered support and both nominal hand envelopes remain more than40mm away. It may choose an already available supported alternative or withhold the conflicting observation. Possible contact, missing support or stale support are unknown, not proof the sphere must remain on the table. No true object state, contact or run identity is read online. No additional ACT, vision or calibration invocation is made.
+
+The failed JPEG replay is preserved: its parent reconstruction diverged and did not reproduce the source trigger. Recorded-hypothesis suffix replay instead exactly reconstructed the parent commands and found a first issued fork at79 after a source decision at7. This is conditional on the same detector proposals; it is not a closed-loop perception counterfactual. Actual capture and net delivery remain untested until a separately frozen, registered Full trial.

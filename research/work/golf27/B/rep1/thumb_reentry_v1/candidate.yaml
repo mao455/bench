@@ -1,0 +1,8 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: thumb_opposition_v1
+training_source: none
+mechanism: original measured reentry rule restores the complete existing capture posture
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: true

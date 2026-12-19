@@ -2,7 +2,7 @@
 from datetime import datetime,timezone
 import os,time,uuid,psutil
 from b2d.lab.core import LAB,PROJECT,read,lines
-from .state import SP,budget,live_pids
+from .state import SP,SESSION_ID,budget,live_pids
 from .current import mark
 
 def live_driver(pid,started):
@@ -39,6 +39,7 @@ def update(note=None, publish=False):
  when=datetime.fromtimestamp(b['deadline'],ZoneInfo('Asia/Shanghai')).isoformat()
  can_dispatch=remaining>=b['per_run_seconds']+120
  command='.envs/policy/bin/python -m b2d.lab.golf27.auto resume' if can_dispatch else '.envs/policy/bin/python -m b2d.lab.golf27.current_v3 --publish'
+ if SESSION_ID:command='B2D_GOLF27_AUTHORIZATION_ID='+SESSION_ID+' '+command
  records=[read(p) for p in (SP/'records').glob('golf27_G*.json')]
  scores=lines(SP/'results.jsonl');complete=[r for r in records if r.get('status')=='complete']
  native_strict=sum(r.get('native') is True and r.get('strict') is True for r in scores)
@@ -57,7 +58,7 @@ def update(note=None, publish=False):
   tmp=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp');tmp.write_text('\n\n'.join(content)+'\n');os.replace(tmp,path)
  atomic(SP/'CURRENT.md',page)
  if publish:
-  public=['# golf27 当前进展',*facts,'首球保留、合规到达、实际接管、有效闭合、拿稳的联合分母尚未统一重算；不以事件日志代替实际动作归属。','当前控制器尚未通过 ACT 手指隔离验收；本次整理没有新训练或新仿真，不构成候选晋级。','[阶段性结算](FINAL_REPORT.md) · [方法树](METHOD_TREE.md) · [复现与恢复](METHOD_AND_REPRODUCE.md) · [目录及退役索引](../README.md)','本机权威页为 runs/lab/studies/golf27/CURRENT.md；原始轨迹、运行日志和授权记录只在实验机。']
+  public=['# golf27 当前进展',*facts,'首球保留、合规到达、实际接管、有效闭合、拿稳的联合分母尚未统一重算；不以事件日志代替实际动作归属。',('ACT 手指隔离与 RPC 验收见当前方法树；本轮未训练。离线测试不构成抓取成绩。' if SESSION_ID else '旧任务已结算；不沿用旧授权启动新实验。'),'[阶段性结算](FINAL_REPORT.md) · [方法树](METHOD_TREE.md) · [复现与恢复](METHOD_AND_REPRODUCE.md) · [目录及退役索引](../README.md)','本机权威页：'+str((SP/'CURRENT.md').relative_to(PROJECT))+'；原始轨迹、日志和授权只留本机。']
   atomic(PROJECT/'docs/research/golf27/published/AUTO_CURRENT.md',public)
  return s
 

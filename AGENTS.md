@@ -17,7 +17,7 @@
 
 本轮用户授权新增可复现实验框架和受限 RL；协议为 configs/research/protocol.yaml（校验 protocol.lock.json），入口 `python -m b2d.lab`，规范见 docs/research/README.md。旧阶段待办不自动延续。
 
-只新增 b2d/lab、configs/research、docs/research、tests/research、research 与 runs/lab；根文档仅本区入口。上游及已有 Python/脚本/测试、历史结果保持冻结。后续策略开发仅编辑 research/work/<study>/<condition>/<rep>/ 候选；公共工具变更需独立基础设施版本与回归。
+旧只新增与只改 custom.py 是已结束阶段的约定。本轮在本任务研究区优先原地修复，每个能力保留一条活跃实现，变体用参数，不复制候选目录。受锁旧源码先验证可从原提交或不可变快照恢复，旧卡、收据、成绩及快照不改写。公共保护变更须有父版本引用及受影响回归。ACT 可不用；使用时仅给具名机械臂建议，双手控制、阶段与回退独立于所有 ACT 手指预测。
 
 只在仿真执行；正式协议/留出/额外付费会话默认不启动。源码发布按上方 GitHub 同步要求执行；它取代早期“不推送仓库”的限制，不改变冻结研究协议的内容、输入权限、分区和实验预算。运行、错误、阴性证据与资源都登记，禁止用短时检查替代完整任务或把夹具当训练。
 <!-- end research-v1 boundary -->

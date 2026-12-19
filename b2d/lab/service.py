@@ -58,7 +58,9 @@ class LabSession(Session):
         return result
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--upstream',type=Path,required=True);p.add_argument('--run',type=Path,required=True);p.add_argument('--snapshot',type=Path,required=True);p.add_argument('--robot',required=True);p.add_argument('--port',type=int,required=True);p.add_argument('--candidate');p.add_argument('--stress',type=Path);p.add_argument('--mode',choices=['train','eval']);p.add_argument('--checkpoint',type=Path);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--upstream',type=Path,required=True);p.add_argument('--run',type=Path,required=True);p.add_argument('--snapshot',type=Path,required=True);p.add_argument('--robot',required=True);p.add_argument('--port',type=int,required=True);p.add_argument('--candidate');p.add_argument('--parameters',type=Path);p.add_argument('--stress',type=Path);p.add_argument('--mode',choices=['train','eval']);p.add_argument('--checkpoint',type=Path);a=p.parse_args()
+    if a.candidate and a.mode:raise ValueError('Candidate and training/evaluation mode require an explicit learner implementation')
+    if a.parameters and not a.candidate:raise ValueError('Control parameters require an explicit candidate')
     sm=verify_snapshot(a.snapshot);sys.path.insert(0,str(a.upstream))
     from script import policy_rpc
     if a.candidate:
@@ -70,7 +72,12 @@ def main():
         entry=(candidate/spec['entry']).resolve()
         if not entry.is_relative_to(candidate):raise ValueError('Entry escapes candidate')
         sys.path.append(str(candidate));modspec=importlib.util.spec_from_file_location('lab_candidate',entry);mod=importlib.util.module_from_spec(modspec);modspec.loader.exec_module(mod)
-        policy=mod.Policy();source={'module':str(entry),'sha256':sha(entry),'candidate_spec':spec}
+        policy=mod.Policy()
+        if a.parameters:
+            parameters=read(a.parameters)
+            if set(parameters)-set(spec.get('runtime_parameters',[])):raise ValueError('Undeclared control parameter')
+            policy.configure(parameters)
+        source={'module':str(entry),'sha256':sha(entry),'candidate_spec':spec}
     elif a.mode:
         from .rl import PPOPolicy
         policy=PPOPolicy(mode=a.mode,output=a.run/'train',checkpoint=a.checkpoint);source={'module':str(Path(sys.modules[PPOPolicy.__module__].__file__)),'mode':a.mode}

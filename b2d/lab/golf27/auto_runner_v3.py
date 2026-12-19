@@ -51,7 +51,11 @@ def _launch(c,b,tv,run,snap,root):
     with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
     plan=run_plan('27','candidate' if c['candidate'] else 'act',c['episodes'][0],len(c['episodes']),c['steps'] if c['steps']<1190 else None,root=root,run=run,port=port,candidate=c['candidate'],snapshot_dir=snap,split=c['split'])
     plan['server'][plan['server'].index('b2d.lab.skill27.service')]='b2d.lab.golf27.service'
-    manifest=dict(id=c['run_id'],study='golf27',task='27',condition='B',split=c['split'],candidate=c['candidate'] or 'act',candidate_hash=c['candidate_hash'],snapshot=str(snap),source_hash=snap.name,framework=verify_framework(),golf27_tools=tv,effective_deadline=b['deadline'],effective_per_run_seconds=b['per_run_seconds'],stop_source=b['stop_source'],protocol_sha256=sha(PROTOCOL),created=time.time(),plan=plan,train=None,checkpoint=None,stress=None,parent=c.get('parent'),retention='evidence',allocated_steps=c['allocated_steps'],allocated_episodes=c['allocated_episodes'],card_id=cid,isolated_process=True,security_sandbox=False)
+    if c.get('parameters'):
+        write(run/'control_parameters.json',c['parameters'])
+        plan['server']+=['--parameters',str(run/'control_parameters.json')]
+    plan['authorization_id']=b['authorization_id']
+    manifest=dict(id=c['run_id'],study='golf27',task='27',condition='B',split=c['split'],candidate=c['candidate'] or 'act',candidate_hash=c['candidate_hash'],snapshot=str(snap),source_hash=snap.name,framework=verify_framework(),golf27_tools=tv,authorization_id=b['authorization_id'],effective_deadline=b['deadline'],effective_per_run_seconds=b['per_run_seconds'],stop_source=b['stop_source'],protocol_sha256=sha(PROTOCOL),created=time.time(),plan=plan,train=None,checkpoint=None,stress=None,parent=c.get('parent'),retention='evidence',allocated_steps=c['allocated_steps'],allocated_episodes=c['allocated_episodes'],card_id=cid,isolated_process=True,security_sandbox=False)
     write(run/'manifest.json',manifest);write(run/'commands.json',plan);write(run/'agent/selection.json',c)
     metadata={k:manifest[k] for k in ('study','split','allocated_steps','allocated_episodes','condition')}
     status=dict(state='starting',run_id=c['run_id'],owner_pid=os.getpid(),owner_created_at=psutil.Process(os.getpid()).create_time(),started=time.time());write(run/'status.json',status);register('run',c['run_id'],run,'starting',metadata)

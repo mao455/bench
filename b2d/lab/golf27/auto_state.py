@@ -3,7 +3,7 @@ import time,uuid
 from pathlib import Path
 from b2d.lab.core import *
 from b2d.lab.handoff27.research_loop import decide,mechanism_key,validate_abandonment
-from .state import SP,budget,mutex,candidate_hash,next_layout,verify_tools as verify_parent
+from .state import SP,LEGACY_SP,SESSION_ID,budget,mutex,candidate_hash,next_layout,verify_tools as verify_parent
 from .current import mark
 from .stop_policy import admit_batch
 
@@ -11,7 +11,14 @@ from .stop_policy import admit_batch
 def verify_tools(lock):
     p=within(PROJECT/lock,PROJECT/'configs/research/golf27',True);v=read(p)
     if v.get('study')!='golf27' or not v.get('multi_batch'):raise LabError('Wrong multi-batch lock')
-    verify_parent()
+    if v.get('independent_session'):
+        if not SESSION_ID or budget()['authorization_id']!=SESSION_ID:raise LabError('Independent execution requires its explicit session')
+        parent=PROJECT/v['parent_execution_lock']
+        if sha(parent)!=v['parent_execution_lock_sha256']:raise LabError('Parent execution manifest drift')
+        verify_framework();protocol()
+    else:
+        if SESSION_ID:raise LabError('Legacy execution lock cannot authorize this session')
+        verify_parent()
     for name,h in v['files'].items():
         if sha(PROJECT/name)!=h:raise LabError('Multi-batch tool drift: '+name)
     return dict(lock=lock,sha256=sha(p))
@@ -39,6 +46,10 @@ def import_h001():
 
 def next_numbers():
     ids=[int(c['id'][1:]) for c in lines(SP/'experiments.jsonl')];bids=[int(p.stem[1:]) for p in (SP/'batches').glob('G*.json')]
+    if SESSION_ID:
+        for root in [LEGACY_SP,*list((LEGACY_SP/'sessions').glob('*'))]:
+            ids.extend(int(c['id'][1:]) for c in lines(root/'experiments.jsonl'))
+            bids.extend(int(p.stem[1:]) for p in (root/'batches').glob('G*.json'))
     return max(ids,default=0)+1,max(bids,default=0)+1
 
 
@@ -80,7 +91,7 @@ def register_plan(plan_path):
                 candidate=within(PROJECT/p['candidates'][slot['arm']]['path'],PROJECT/'research/work',True);h=candidate_hash(candidate)
                 if h!=p['candidates'][slot['arm']]['sha256']:raise LabError('Candidate drift')
                 snap=snapshot(candidate);cid=f'G{start+offset:03d}'
-                cards.append(dict(id=cid,study='golf27',batch=bid,selection=bid,arm=slot['arm'],run_id=time.strftime('%Y%m%d_%H%M%S')+'_'+uuid.uuid4().hex[:8],episodes=[layouts[slot['layout_offset']]],split='paired',steps=1190,allocated_steps=1190,allocated_episodes=1,candidate=str(candidate),candidate_hash=h,snapshot=str(snap),source_hash=snap.name,role='frozen_reference' if slot['arm']=='A' else 'intervention',tools=tv,authorization_sha256=b['authorization_sha256'],mechanism_key=p['mechanism_key']))
+                cards.append(dict(id=cid,study='golf27',batch=bid,selection=bid,arm=slot['arm'],run_id=time.strftime('%Y%m%d_%H%M%S')+'_'+uuid.uuid4().hex[:8],episodes=[layouts[slot['layout_offset']]],split='paired',steps=1190,allocated_steps=1190,allocated_episodes=1,candidate=str(candidate),candidate_hash=h,snapshot=str(snap),source_hash=snap.name,role='frozen_reference' if slot['arm']=='A' else 'intervention',tools=tv,authorization_sha256=b['authorization_sha256'],mechanism_key=p['mechanism_key'],parameters=p['candidates'][slot['arm']].get('parameters',{}),authorization_id=b['authorization_id']))
             batch=dict(id=bid,study='golf27',state='registered',registered_at=time.time(),authorization_sha256=b['authorization_sha256'],tools=tv,plan=p,plan_sha256=sha(plan_path),cards=cards,layouts=layouts,preregistered_before_results=True)
             write(SP/'batches'/f'{bid}.json',batch);mark('batch_registered',batch=bid,cards=[c['id'] for c in cards],evidence_source=p['evidence_source'],choice=p['chosen_plan'])
         # Resume a partially committed allocation, including registry-before-card interruption.

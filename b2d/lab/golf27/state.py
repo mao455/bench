@@ -1,5 +1,7 @@
 """Independent admission; preparation never reserves a sample or starts a clock."""
 import contextlib
+import os
+import re
 import fcntl
 import time
 import uuid
@@ -8,7 +10,10 @@ from b2d.lab.core import (PROJECT, LAB, LabError, read, write, append, lines, sh
                           digest, protocol, reserve, snapshot, register, registry, verify_framework)
 from b2d.lab.attempt27.state import next_layout
 from b2d.lab.reach27.state import live_pids
-SP=LAB/'studies/golf27'
+LEGACY_SP=LAB/'studies/golf27'
+SESSION_ID=os.environ.get('B2D_GOLF27_AUTHORIZATION_ID')
+if SESSION_ID and not re.fullmatch(r'[a-zA-Z0-9_-]+',SESSION_ID):raise ValueError('Invalid session authorization ID')
+SP=LEGACY_SP/'sessions'/SESSION_ID if SESSION_ID else LEGACY_SP
 LOCK=PROJECT/'configs/research/golf27/execution-v1.2.json'
 H001=LAB/'studies/handoff27/selections/H001.json'
 CANDIDATES={'A':PROJECT/'research/work/attempt27/B/rep1/support_source_v1',
@@ -45,6 +50,7 @@ def authorization():
     path=SP/'authorization.json'
     if not path.exists():raise PermissionError('No independent golf27 simulation authorization')
     a=read(path)
+    if SESSION_ID and a.get('authorization_id')!=SESSION_ID:raise PermissionError('Explicit session ID and receipt disagree')
     if a.get('study')!='golf27' or a.get('simulation_authorized') is not True:raise PermissionError('No independent golf27 simulation authorization')
     if not a.get('authorization_id') or not a.get('user_authorization'):raise PermissionError('Missing independent authorization receipt')
     for k in ('max_runs','max_policy_steps','max_wall_seconds','per_run_seconds'):
@@ -61,7 +67,7 @@ def budget(add_runs=0):
     if c is not None and (c['authorization_sha256']!=sha(SP/'authorization.json') or c['authorization_id']!=a['authorization_id']):raise PermissionError('Clock belongs to another authorization; cannot reopen')
     remaining=a['max_wall_seconds'] if c is None else max(0,c['deadline']-time.time())
     if add_runs and remaining<60:raise PermissionError('Wall budget exhausted')
-    return dict(authorization_id=a['authorization_id'],authorization_sha256=sha(SP/'authorization.json'),reserved_runs=used,reserved_steps=1190*used,max_runs=a['max_runs'],max_wall_seconds=a['max_wall_seconds'],per_run_seconds=a['per_run_seconds'],remaining_wall_s=remaining,clock_started_at=None if c is None else c['started_at'],deadline=None if c is None else c['deadline'])
+    return dict(authorization_id=a['authorization_id'],authorization_sha256=sha(SP/'authorization.json'),reserved_runs=used,reserved_steps=1190*used,max_runs=a['max_runs'],max_policy_steps=a['max_policy_steps'],max_wall_seconds=a['max_wall_seconds'],per_run_seconds=a['per_run_seconds'],remaining_wall_s=remaining,clock_started_at=None if c is None else c['started_at'],deadline=None if c is None else c['deadline'])
 
 def start_clock():
     with mutex():

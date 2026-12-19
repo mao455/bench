@@ -1,10 +1,10 @@
 {
-  "version": "lab-v1.3-report-publication",
+  "version": "lab-v1.4-independent-control",
   "files": {
     "b2d/lab/act_adapter.py": "d4953bc259cba58604f83047a58040fb3962812419bcbaa338ee98699bf27ad1",
     "b2d/lab/__main__.py": "8ff997fd7b490463b74e255555d972f9e7abda6db3d47f845aff894a99cca220",
     "b2d/lab/core.py": "7d1620f7428b6bcbfdbfac6efe364635058fbb2dd0c64a0bd9529affa36698f8",
-    "b2d/lab/service.py": "4fd582b2a07b03a79abb262d3b2658a464d74c0d7b2d2afaf65edd393e7c4d7f",
+    "b2d/lab/service.py": "e1c19898edf0580429763a3aa33a74d3845a78d5a57fd8a497b1375738723aec",
     "b2d/lab/stress.py": "723548e2bf3d89a659c30a072d33410b7d7529e78f08f4bd803fb4eede8c23f8",
     "b2d/lab/skills.py": "4f5980f9c7fc52d9137ce9f5c7f1703a4ee9b19bbc49d93ca94e37d54d847cf2",
     "b2d/lab/data.py": "2c0ac7186ec053a4f50bc74b5598dfbc01e40beb26ac5d5ab010152e9cccfc01",
@@ -37,7 +37,7 @@
     "tests/research/test_lab.py": "ae0b34c79bef7b416273d40a904d04d847f9e29c965c673ebbab56a36dedaddc",
     "tests/research/test_integrity.py": "72b582ef28e55d8330834aaa8a81d647b698298ee7a78611bae6e1eeb1923b40",
     "tests/research/test_rl.py": "9e123d87eb7f3d06eb8d472a4f8f728245d63d98ac8b62c259c9d43f33da4752",
-    "AGENTS.md": "4aba2d4bf4572157f60b498e4447da2e1ff092b5995344b68247c5f33aa72094",
+    "AGENTS.md": "c7ca627acca464bdc0b5e3fc023f5efa62116fe889c30adebc30e4f634d1e5c9",
     "README.md": "7cb228768383d66f363fd46d55dc69f826d9ef381ceb47fac1c645e7f70b3f37",
     "docs/research/GITHUB_SYNC.md": "a02b4a48f7b531351bcd90b8c1b3c74a2906d45404379bb39f53c4764f09e53d"
   },
@@ -47,21 +47,20 @@
     "official_rpc": "passed"
   },
   "scope": "research framework only; candidate workspaces remain editable",
-  "parent_lock_sha256": "eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8",
+  "parent_lock_sha256": "802d442fdade46961bdc79fbfae2d838151336750cc5dd202b362b4c6bebbd12",
   "change": {
-    "kind": "documentation_and_publication_policy",
-    "policy_version": "github-sync-v2",
-    "authorization_date": "2026-12-18",
-    "files": [
-      "AGENTS.md",
-      "docs/research/GITHUB_SYNC.md"
-    ],
-    "previous_lock_archive": "runs/lab/framework_versions/lab-v1.2-github-sync-eddec578e20b6b7af53262c1ecd71879a74205520ff9f70003032f4699f0aad8.json",
-    "protocol_unchanged": {
-      "configs/research/protocol.yaml": "f1cde3f8969555b105024c4509000d1aaed1ac52109e92357566ebb572f63b3b",
-      "configs/research/protocol.lock.json": "d8c0aa624f3cf291db8ffcc5c5c9ba0cc52ad6d42f7a795986f7a9e80431ef8c"
+    "kind": "explicit_candidate_parameters_and_mode_rejection",
+    "files": {
+      "b2d/lab/service.py": {
+        "before": "4fd582b2a07b03a79abb262d3b2658a464d74c0d7b2d2afaf65edd393e7c4d7f",
+        "after": "e1c19898edf0580429763a3aa33a74d3845a78d5a57fd8a497b1375738723aec"
+      },
+      "AGENTS.md": {
+        "before": "4aba2d4bf4572157f60b498e4447da2e1ff092b5995344b68247c5f33aa72094",
+        "after": "c7ca627acca464bdc0b5e3fc023f5efa62116fe889c30adebc30e4f634d1e5c9"
+      }
     },
-    "runtime_code_unchanged": true,
-    "validation": "parent lock verified before edits; only two synchronization documents changed; source hashes, public links and publication scope checked"
+    "previous_lock_archive": "runs/lab/framework_versions/lab-v1.3-802d442fdade46961bdc79fbfae2d838151336750cc5dd202b362b4c6bebbd12.json",
+    "protocol_unchanged": true
   }
 }

@@ -41,7 +41,7 @@ class StereoSurface:
    score=fill-5*abs(above-radius)-4*abs(size-radius);out.append(dict(center=base(W),radius=radius,pixel=[u,v,rp],fill=fill,uncertainty=.035,source='RGB_stereo_surface_above_estimated_support',score=score,above_support_m=float(above),surface_pixels=int(chosen.sum())))
   return (max(out,key=lambda x:x['score']) if out else None),dict(candidates=[{k:(v.tolist() if hasattr(v,'tolist') else v) for k,v in o.items()} for o in out],support_plane=a.tolist(),support_fraction=bestcount/len(points))
 
- def box(self,left,right):
+ def box(self,left,right,reference=None):
   self.detect(left,right)
   if self.last_surface is None:return None,dict(reason='no_support')
   world,valid,height,hsv,plane=self.last_surface
@@ -58,4 +58,7 @@ class StereoSurface:
    rim=float(np.quantile(height[valid_component],.90));W=np.array([x,y,x*plane[0]+y*plane[1]+plane[2]+rim]);C=base(W)
    score=float(len(pts)/(long*short))
    out.append(dict(center=C,source='RGB_stereo_elevated_container_footprint',uncertainty=.04,dimensions_m=[long,short],rim_above_support_m=rim,surface_pixels=len(pts),score=score))
-  return (max(out,key=lambda x:x['score']) if out else None),dict(candidates=[{k:(v.tolist() if hasattr(v,'tolist') else v) for k,v in o.items()} for o in out])
+  # Density cannot distinguish the container from another raised rectangle.
+  # Require agreement with the current overhead observation (two 40mm bands).
+  matched=[] if reference is None else [o for o in out if np.linalg.norm(o['center'][:2]-np.asarray(reference)[:2])<=.08]
+  return (matched[0] if len(matched)==1 else None),dict(candidates=[{k:(v.tolist() if hasattr(v,'tolist') else v) for k,v in o.items()} for o in out],matched=len(matched),reason='unique_cross_view_container' if len(matched)==1 else 'unknown_cross_view_container')

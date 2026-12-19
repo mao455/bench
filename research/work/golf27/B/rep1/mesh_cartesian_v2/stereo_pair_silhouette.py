@@ -5,7 +5,7 @@ geometric center above support in two images. Current wrist agreement remains
 mandatory in the caller. Camera registration uncertainty is not eliminated.
 """
 import numpy as np
-from chromatic_circles import circles,edge_circles
+from chromatic_circles import circles,edge_circles,texture_circles
 from stereo_surface import F, ORIGIN, ROT
 from vision import base,F as OVERHEAD_F
 from registration_transform import effective_translation
@@ -18,6 +18,13 @@ def triangulate(left,right,focal=F,baseline=.12,epipolar_px=2.):
     radius=.5*(r+rr)*z/focal
     if not .013<radius<.030:return None
     return np.array([(u-320)*z/focal,(.5*(v+vr)-240)*z/focal,z]),float(radius)
+
+
+def same_image_identity(a,b):
+    """Alternative contours of the same three image patches are one identity."""
+    if any(np.linalg.norm(np.asarray(a[side]['pixel'][:2])-b[side]['pixel'][:2])>3. for side in ('left','right')):
+        return False
+    return any(np.linalg.norm(np.asarray(x['pixel'][:2])-y['pixel'][:2])<=3. for x in a['overhead'] for y in b['overhead'])
 
 
 class Observer:
@@ -74,7 +81,23 @@ class Observer:
                 if gap<.012:continue
                 score=abs(size-radius)+min(np.linalg.norm(np.array(o['pixel'][:2])-pixel)*depth/OVERHEAD_F for o in matches)
                 out.append(dict(center=C.tolist(),radius=radius,tick=tick,source='current_stereo_and_overhead_coarse_identity',coarse_only=True,uncertainty_m=.04,score_m=score,robot_gap_m=gap,left=a,right=b,overhead=matches))
+        if not out:
+            # A fragmented stereo rim on patterned cloth must not become an
+            # arbitrary cross-view match. A unique supported overhead circle
+            # may request a checked high view; it still cannot authorize contact.
+            height=float(calibration['plane_corrected'][2])+radius;depth=1.8-height
+            if depth>.2:
+                for o in texture_circles(obs.rgb['cam_overhead']):
+                    u,v,r=o['pixel'];size=r*depth/OVERHEAD_F
+                    if abs(size-radius)>.004:continue
+                    C=base([(u-320)*depth/OVERHEAD_F,-(v-240)*depth/OVERHEAD_F,height])
+                    if np.linalg.norm(C)>1.1:continue
+                    gap=float('inf')
+                    for i,name in enumerate(geometry.names):
+                        P=poses[name];local=P[:3,:3].T@(C-P[:3,3]);lo,hi=geometry.bounds[i];gap=min(gap,float(np.linalg.norm(np.maximum(np.maximum(lo-local,local-hi),0)))-radius)
+                    if gap<.012:continue
+                    out.append(dict(center=C.tolist(),radius=radius,tick=tick,source='current_overhead_texture_supported_coarse',coarse_only=True,uncertainty_m=.04,score_m=abs(size-radius),robot_gap_m=gap,overhead=[o]))
         out.sort(key=lambda x:x['score_m']);unique=[]
         for item in out:
-            if not any(np.linalg.norm(np.array(item['center'])-x['center'])<.02 for x in unique):unique.append(item)
-        return unique,dict(reason='unique_coarse_identity' if len(unique)==1 else 'ambiguous_or_missing_coarse_identity',candidates=len(unique),scope='coarse high approach only; raw current image triangulation, no ACT prior or truth')
+            if not any(('left' in item and 'left' in x and same_image_identity(item,x)) or np.linalg.norm(np.array(item['center'])-x['center'])<.02 for x in unique):unique.append(item)
+        return unique,dict(reason='unique_coarse_identity' if len(unique)==1 else 'ambiguous_or_missing_coarse_identity',candidates=len(unique),contour_hypotheses=len(out),centers=[x['center'] for x in unique],scope='coarse high approach only; raw current image triangulation, no ACT prior or truth')

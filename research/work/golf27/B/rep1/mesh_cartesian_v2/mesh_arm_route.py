@@ -49,11 +49,17 @@ def clear(geometry,layout,q,table_z,box,table_margin=.003):
     return True,dict(reason='sampled_nominal_clear',table_gap_m=table,box_vertical_gap_m=None if not np.isfinite(box_gap) else box_gap)
 
 
-def segment(geometry,layout,a,b,table_z,box):
+def segment(geometry,layout,a,b,table_z,box,avoid_center=None,avoid_radius=0.):
     count=max(3,int(np.ceil(np.max(abs(b-a))/.025))+1);minimum=float('inf')
     for u in np.linspace(0,1,count):
         good,report=clear(geometry,layout,a+u*(b-a),table_z,box)
         if not good:return False,dict(report,fraction=float(u),samples=count)
+        if avoid_center is not None:
+            ball=fcl.CollisionObject(fcl.Sphere(avoid_radius),fcl.Transform(np.eye(3),np.asarray(avoid_center,float)))
+            poses=geometry.poses(dict(zip(layout.names,map(float,a+u*(b-a)))))
+            for i,name in enumerate(geometry.names):
+                P=poses[name];obj=fcl.CollisionObject(geometry.models[i],fcl.Transform(P[:3,:3],P[:3,3]));result=fcl.CollisionResult();fcl.collide(ball,obj,fcl.CollisionRequest(),result)
+                if result.is_collision:return False,dict(reason='coarse_target_clearance',link=name,fraction=float(u),radius_m=avoid_radius,samples=count)
         minimum=min(minimum,report['table_gap_m'])
     return True,dict(samples=count,minimum_table_gap_m=minimum)
 
@@ -71,56 +77,120 @@ def drop_clear(geometry,layout,q,center,box,radius):
     return True,dict(samples=count)
 
 
-def alternate_plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds=25):
-    start=np.asarray(measured,float);C=np.asarray(center,float);B=None if box is None else np.asarray(box,float);table=C[2]-grasp['radius_m'];begin=time.monotonic();records=[];arm=[layout.names.index(n) for n in layout.groups['right_arm']];hand=[layout.names.index(n) for n in layout.groups['right_hand']];local=np.array(grasp['center_local_m']);original=np.array(grasp['orientation']);startP=robot.pose(dict(zip(layout.names,start)))
-    if B is None or not np.isfinite(C).all() or not np.isfinite(B).all():return None,dict(reason='missing_current_target_or_box',records=[])
-    away=C[:2]-B[:2];palm_offset=(-original@local)[:2];base_yaw=float(np.arctan2(away[1],away[0])-np.arctan2(palm_offset[1],palm_offset[0]))
-    for yaw in [base_yaw+x for x in [0.,np.pi/6,-np.pi/6,np.pi/3,-np.pi/3,np.pi/2,-np.pi/2,np.pi]]:
-        if time.monotonic()-begin>seconds:break
-        R=Rotation.from_euler('z',yaw).as_matrix()@original;commands=[];prev=start.copy();row=dict(yaw_rad=float(yaw),yaw_base_away_from_observed_box_rad=base_yaw,stages=[]);failed=False
-        stages=[('entry_raise',startP[:3,3]+[0,0,.10],startP[:3,:3],None),('open_over_target',C+[0,0,.16]-R@local,R,'open_hand'),('approach',C-R@local,R,'open_hand'),('close',C-R@local,R,'closed_hand'),('trial_lift',C+[0,0,.06]-R@local,R,'closed_hand'),('transport_raise',C+[0,0,max(.18,B[2]-C[2]+.18)]-R@local,R,'closed_hand'),('transport',B+[0,0,.18]-R@local,R,'closed_hand'),('release',B+[0,0,.18]-R@local,R,'open_hand'),('withdraw',B+[0,0,.26]-R@local,R,'open_hand')]
-        for name,xyz,orientation,hand_state in stages:
-            q=prev.copy()
-            if hand_state:
-                for joint,value in grasp[hand_state].items():q[layout.names.index(joint)]=value
-            options,fits=solutions(robot,layout,q,np.asarray(xyz),orientation);report=dict(name=name,fit_attempts=fits,path_attempts=[]);target=None
-            for possible,fit in options:
-                ticks=minimum_ticks(prev,possible,layout)
-                if ticks+8>100:
-                    report['path_attempts'].append(dict(fit=fit,path=dict(reason='phase_deadline_infeasible',minimum_policy_ticks=ticks,settling_reserve_ticks=8,phase_limit_ticks=100)));continue
-                valid,path=segment(geometry,layout,prev,possible,table,B);report['path_attempts'].append(dict(fit=fit,path=path,minimum_policy_ticks=ticks))
-                if not valid:continue
-                if name=='release':
-                    drop,witness=drop_clear(geometry,layout,possible,B+[0,0,.18],B,grasp['radius_m']);report['drop']=witness
-                    if not drop:continue
-                target=possible;break
-            if target is None:report['reason']='finite_IK_search_missed' if not options else 'sampled_paths_rejected';failed=True
-            row['stages'].append(report)
-            if failed:break
-            commands.append(dict(name=name,q=target.tolist()));prev=target
-        records.append(row)
-        if not failed:
-            prev=start;cost=0
-            for item in commands:
-                q=np.array(item['q']);cost+=int(np.ceil(max(np.max(abs(q[arm]-prev[arm]))/.04,np.max(abs(q[hand]-prev[hand]))/.08)))+6;prev=q
-            # Observation/holding windows and a bounded recovery reserve are real costs.
-            cost+=60
-            if cost>remaining_ticks:row['reason']='insufficient_remaining_ticks';continue
-            return dict(waypoints=commands,orientation=R.tolist(),center=C.tolist(),box=B.tolist(),table_z_m=float(table),estimated_policy_ticks=cost),dict(reason='nominal_complete_segment',records=records,elapsed_s=time.monotonic()-begin,scope='current-point estimates, joint-linear25mrad samples, nominal finite tabletop/box and original M; seven IK seeds per stage; no dynamic holding or actual object response')
-    return None,dict(reason='finite_search_no_admitted_route',records=records,elapsed_s=time.monotonic()-begin,search_timed_out=bool(time.monotonic()-begin>seconds),scope='finite search failure, not task infeasibility')
+
+def fit_local(robot,layout,seed,template,position,orientation):
+    arm=[layout.names.index(n) for n in layout.groups['right_arm']]
+    q=np.array(template,float);initial=np.asarray(seed)[arm];lo=layout.lower[arm]+.08;hi=layout.upper[arm]-.08
+    def residual(x):
+        q[arm]=x;P=robot.pose(dict(zip(layout.names,q)))
+        return np.r_[P[:3,3]-position,.12*Rotation.from_matrix(orientation.T@P[:3,:3]).as_rotvec(),.0001*(x-initial)]
+    result=least_squares(residual,np.clip(initial,lo+1e-7,hi-1e-7),bounds=(lo,hi),max_nfev=50)
+    error=residual(result.x);q[arm]=result.x
+    if np.linalg.norm(error[:3])>.0015 or np.linalg.norm(error[3:6])/.12>.015:return None,dict(reason='finite_local_IK_missed',position_error_m=float(np.linalg.norm(error[:3])),orientation_error_rad=float(np.linalg.norm(error[3:6])/.12))
+    return q.copy(),dict(position_error_m=float(np.linalg.norm(error[:3])),orientation_error_rad=float(np.linalg.norm(error[3:6])/.12),nfev=int(result.nfev))
+
+
+def connect(geometry,layout,a,b,table,box,deadline):
+    """At most one geometric detour, retaining the 100-tick phase contract."""
+    arm=[layout.names.index(n) for n in layout.groups['right_arm']]
+    for fraction in (.5,.25,.75):
+        for magnitude in (.2,.4,.6,.8):
+            for index in arm:
+                for sign in (-1,1):
+                    if time.monotonic()>deadline:return None,dict(reason='finite_connection_budget_exhausted')
+                    middle=a+fraction*(b-a);middle[index]+=sign*magnitude
+                    if np.any(middle[arm]<layout.lower[arm]+.08) or np.any(middle[arm]>layout.upper[arm]-.08):continue
+                    ticks=minimum_ticks(a,middle,layout)+minimum_ticks(middle,b,layout)+4
+                    if ticks+8>100:continue
+                    good,_=clear(geometry,layout,middle,table,box)
+                    if not good:continue
+                    first,fr=segment(geometry,layout,a,middle,table,box)
+                    if not first:continue
+                    second,sr=segment(geometry,layout,middle,b,table,box)
+                    if second:return [middle.tolist(),b.tolist()],dict(reason='checked_two_edge_connection',minimum_policy_ticks=ticks,phase_limit_ticks=100,paths=[fr,sr])
+    return None,dict(reason='finite_connection_search_missed')
 
 
 def plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds=25):
-    from route_original import plan as original_plan
-    begin=time.monotonic();primary,report=original_plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds=seconds);failures=[]
-    if primary is not None:
-        previous=np.asarray(measured,float)
-        for stage in primary['waypoints']:
-            goal=np.array(stage['q']);ticks=minimum_ticks(previous,goal,layout)
-            if ticks+8>100:failures.append(dict(stage=stage['name'],minimum_ticks=ticks,settling_reserve_ticks=8,phase_limit_ticks=100))
-            previous=goal
-        if not failures:return primary,dict(report,phase_time_audit='original_route_retained',original_route_unchanged=True)
-    available=seconds-(time.monotonic()-begin)
-    if available<=0:return None,dict(reason='finite_search_budget_exhausted',original_report=report,phase_time_failures=failures,elapsed_s=time.monotonic()-begin)
-    route,alternative=alternate_plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds=available)
-    return route,dict(alternative,original_report=report,phase_time_failures=failures,original_route_unchanged=False,total_elapsed_s=time.monotonic()-begin)
+    """Choose a feasible contact branch before connecting its approach and delivery.
+
+    The hand is preshaped at the measured wrist, then the arm moves. Each
+    candidate includes closure, a fixed trial lift, checked transport and release.
+    Geometry ranks feasibility and travel; only visual comotion can accept holding.
+    """
+    begin=time.monotonic();start=np.asarray(measured,float);C=np.asarray(center,float)
+    if box is None or not np.isfinite(C).all():return None,dict(reason='missing_current_target_or_box')
+    B=np.asarray(box,float);table=float(C[2]-grasp['radius_m']);local=np.array(grasp['center_local_m']);original=np.array(grasp['orientation']);records=[]
+    if not np.isfinite(B).all():return None,dict(reason='missing_current_box')
+    def hand_target(q,state):
+        q=q.copy()
+        for joint,value in grasp[state].items():q[layout.names.index(joint)]=value
+        return q
+    def admitted(a,b):
+        ticks=minimum_ticks(a,b,layout)
+        if ticks+8>100:return False,dict(reason='phase_deadline_infeasible',minimum_policy_ticks=ticks,phase_limit_ticks=100)
+        valid,report=segment(geometry,layout,a,b,table,B)
+        return valid,dict(report,minimum_policy_ticks=ticks)
+    shaped=hand_target(start,'open_hand');valid,check=admitted(start,shaped)
+    if not valid:return None,dict(reason='measured_pose_preshape_rejected',path=check)
+    away=C[:2]-B[:2];offset=(-original@local)[:2];base_yaw=float(np.arctan2(away[1],away[0])-np.arctan2(offset[1],offset[0]))
+    angles=sorted(np.linspace(-np.pi,np.pi,32,endpoint=False),key=lambda y:abs(np.arctan2(np.sin(y-base_yaw),np.cos(y-base_yaw))))
+    endpoints=[]
+    for yaw in angles:
+        if time.monotonic()-begin>seconds*.45:break
+        R=Rotation.from_euler('z',yaw).as_matrix()@original
+        options,fits=solutions(robot,layout,shaped,C-R@local,R);row=dict(yaw_rad=float(yaw),fit_count=len(fits),endpoint_options=len(options),rejections=[]);records.append(row)
+        for q,fit in options:
+            if minimum_ticks(shaped,q,layout)+8>100:continue
+            good,why=clear(geometry,layout,q,table,B)
+            if not good:
+                if len(row['rejections'])<6:row['rejections'].append(why)
+                continue
+            closed=hand_target(q,'closed_hand');good,why=admitted(q,closed)
+            if good:endpoints.append((minimum_ticks(shaped,q,layout),R,q,closed,row))
+            elif len(row['rejections'])<6:row['rejections'].append(why)
+    endpoints.sort(key=lambda x:x[0])
+    for cost,R,capture,closed,row in endpoints:
+        if time.monotonic()-begin>seconds:break
+        row['connections']=[]
+        above,fit=fit_local(robot,layout,capture,capture,C+[0,0,.16]-R@local,R)
+        if above is None:row['reason']='backward_approach_IK_missed';continue
+        checks=[admitted(shaped,above),admitted(above,capture)];entry_nodes=None
+        if not checks[0][0] and checks[1][0] and checks[0][1].get('reason')=='conservative_box_envelope':
+            entry_nodes,connection=connect(geometry,layout,shaped,above,table,B,begin+seconds)
+            checks[0]=(entry_nodes is not None,connection)
+        row['connections'].extend(report for _,report in checks)
+        if not all(good for good,_ in checks):continue
+        lift,fit=fit_local(robot,layout,closed,closed,C+[0,0,.06]-R@local,R)
+        if lift is None:row['reason']='trial_lift_IK_missed';continue
+        good,why=admitted(closed,lift);row['connections'].append(why)
+        if not good:continue
+        for rise in (.12,.16,.20):
+            if time.monotonic()-begin>seconds:break
+            raised,fit=fit_local(robot,layout,lift,lift,C+[0,0,rise]-R@local,R)
+            if raised is None:continue
+            good,why=admitted(lift,raised)
+            if not good:continue
+            for height in (.12,.16,.20):
+                if time.monotonic()-begin>seconds:break
+                transport,fit=fit_local(robot,layout,raised,raised,B+[0,0,height]-R@local,R)
+                if transport is None:continue
+                released=hand_target(transport,'open_hand')
+                withdraw,fit=fit_local(robot,layout,released,released,B+[0,0,height+.06]-R@local,R)
+                if withdraw is None:row['suffix_failure']='withdraw_IK';continue
+                checks=[admitted(raised,transport),admitted(transport,released),admitted(released,withdraw)]
+                if not all(good for good,_ in checks):row['suffix_failure']=[r for g,r in checks if not g];continue
+                drop,witness=drop_clear(geometry,layout,released,B+[0,0,height],B,grasp['radius_m'])
+                if not drop:continue
+                commands=[('preshape',shaped),('open_over_target',above),('approach',capture),('close',closed),('trial_lift',lift),('transport_raise',raised),('transport',transport),('release',released),('withdraw',withdraw)]
+                previous=start;total=60
+                for name,q in commands:
+                    if name=='open_over_target' and entry_nodes:
+                        for node in entry_nodes:total+=minimum_ticks(previous,np.asarray(node),layout)+2;previous=np.asarray(node)
+                        total+=8
+                    else:total+=minimum_ticks(previous,q,layout)+8;previous=q
+                if total>remaining_ticks:row['reason']='insufficient_remaining_ticks';continue
+                route=dict(entry_q=start.tolist(),waypoints=[dict(name=name,q=q.tolist()) for name,q in commands],orientation=R.tolist(),center=C.tolist(),box=B.tolist(),table_z_m=table,estimated_policy_ticks=total)
+                if entry_nodes:route['waypoints'][1]['cartesian_nodes']=entry_nodes
+                return route,dict(reason='nominal_complete_segment',records=records,elapsed_s=time.monotonic()-begin,ranking='collision/time feasibility then measured joint travel; no holding claim',endpoint_candidates=len(endpoints),drop=witness,transport_checks=[r for _,r in checks])
+    return None,dict(reason='finite_contact_first_search_no_admitted_route',records=records,endpoint_candidates=len(endpoints),elapsed_s=time.monotonic()-begin,search_timed_out=bool(time.monotonic()-begin>seconds))

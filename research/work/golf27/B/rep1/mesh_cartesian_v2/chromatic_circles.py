@@ -2,6 +2,34 @@
 import cv2,numpy as np
 from stereo_circle import circles as luminance
 
+
+def texture_circles(image,with_boundary=False):
+ """Neutral islands with measured radial edges; geometry gates remain downstream."""
+ gray=cv2.GaussianBlur(cv2.cvtColor(image,cv2.COLOR_RGB2GRAY),(3,3),.5)
+ hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV)
+ proposals=cv2.HoughCircles(gray,cv2.HOUGH_GRADIENT,1,10,param1=100,param2=18,minRadius=4,maxRadius=18)
+ if proposals is None:return []
+ yy,xx=np.ogrid[:image.shape[0],:image.shape[1]];out=[]
+ gx=cv2.Sobel(gray,cv2.CV_32F,1,0);gy=cv2.Sobel(gray,cv2.CV_32F,0,1);magnitude=np.hypot(gx,gy)
+ angles=np.linspace(0,2*np.pi,64,endpoint=False);cx=np.cos(angles);cy=np.sin(angles)
+ for u,v,r in proposals[0]:
+  if min(u,v)<1.8*r or u+1.8*r>=image.shape[1] or v+1.8*r>=image.shape[0]:continue
+  distance=np.hypot(xx-u,yy-v);inside=distance<.7*r;annulus=(distance>1.2*r)&(distance<1.8*r)
+  saturation,value=np.median(hsv[inside],axis=0)[1:];inner=float(gray[inside].std());outer=float(gray[annulus].std())
+  if saturation>80 or value<100 or outer<20 or inner>=.5*outer:continue
+  radial=[];strength=[];pixels=[]
+  for scale in (.9,1.,1.1):
+   x=np.rint(u+r*scale*cx).astype(int);y=np.rint(v+r*scale*cy).astype(int)
+   dot=abs(gx[y,x]*cx+gy[y,x]*cy);valid=(dot>25)&(dot>.8*magnitude[y,x]);radial.append(valid);strength.append(np.where(valid,dot,0));pixels.append(np.stack([x,y],axis=1))
+  coverage=float(np.mean(np.any(radial,axis=0)))
+  if coverage<.85:continue
+  proposal=dict(pixel=[float(u),float(v),float(r)],source='neutral_circle_on_textured_support',interior_std=inner,surrounding_std=outer,radial_coverage=coverage)
+  if with_boundary:
+   best=np.argmax(strength,axis=0);valid=np.any(radial,axis=0)
+   proposal['boundary_pixels']=np.asarray(pixels)[best,np.arange(len(angles))][valid].tolist()
+  out.append(proposal)
+ return out
+
 def circles(image):
  hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV);out=luminance(image)
  for saturation in (12,30,60,100):

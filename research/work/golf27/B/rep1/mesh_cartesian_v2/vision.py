@@ -6,9 +6,9 @@ BASE_T=np.array([.5,-.43,.75])
 def base(world):return BASE_R.T@(np.asarray(world)-BASE_T)
 def world(p):return BASE_R@np.asarray(p)+BASE_T
 
-def orange(image,previous=None,radius=None):
+def _orange_blob(image,previous=None,radius=None):
     hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV)
-    mask=cv2.inRange(hsv,np.array([4,190,90]),np.array([34,255,255]))
+    mask=cv2.inRange(hsv,np.array([4,190,90]),np.array([28,255,255]))
     mask=cv2.morphologyEx(mask,cv2.MORPH_CLOSE,np.ones((5,5),np.uint8))
     contours,_=cv2.findContours(mask,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
     out=[]
@@ -55,29 +55,34 @@ def box(image,ball=None):
     if score<.35:return None
     return dict(center=C,corners=corners,area=area,uncertainty=.040,fill=fill,source='partial_oriented_box_appearance_prior')
 
-def wrist_ball(image,T,K,dist,radius,previous):
-    hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV);mask=cv2.inRange(hsv,np.array([4,170,85]),np.array([34,255,255]));cs,_=cv2.findContours(mask,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE);out=[]
-    for c in cs:
-        area=cv2.contourArea(c)
-        if not 80<area<110000:continue
-        (u,v),r=cv2.minEnclosingCircle(c);fill=area/(np.pi*r*r)
-        if not 6<r<180 or fill<.66:continue
-        pix=np.array([[u,v],[u-r,v],[u+r,v],[u,v-r],[u,v+r]],float)
-        rays=cv2.fisheye.undistortPoints(pix.reshape(1,-1,2),K,dist).reshape(-1,2);rays=np.c_[rays,np.ones(5)];rays/=np.linalg.norm(rays,axis=1)[:,None]
-        alpha=np.median(np.arccos(np.clip(rays[1:]@rays[0],-1,1)))
-        if not .02<alpha<1.1:continue
-        pc=rays[0]*radius/np.sin(alpha);C=T[:3,3]+T[:3,:3]@pc
-        if not -.08<C[2]<.7:continue
-        delta=0 if previous is None else np.linalg.norm(C-previous)
-        if delta>.16:continue
-        out.append((fill-2*delta,C,[u,v,r]))
-    if not out:return None
-    fill,C,pix=max(out,key=lambda x:x[0]);return dict(center=C,radius=radius,pixel=pix,uncertainty=.025,fill=fill,source='fresh_wrist_silhouette_and_initial_visual_scale')
+def orange_edges(image):
+    """Closed radial boundaries when orange foreground merges with the cloth."""
+    hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV)
+    gray=cv2.GaussianBlur(cv2.cvtColor(image,cv2.COLOR_RGB2GRAY),(5,5),1)
+    gx=cv2.Sobel(gray,cv2.CV_32F,1,0);gy=cv2.Sobel(gray,cv2.CV_32F,0,1);magnitude=np.hypot(gx,gy)
+    circles=cv2.HoughCircles(gray,cv2.HOUGH_GRADIENT,1,16,param1=90,param2=18,minRadius=8,maxRadius=100)
+    if circles is None:return []
+    yy,xx=np.ogrid[:image.shape[0],:image.shape[1]]
+    angles=np.linspace(0,2*np.pi,64,endpoint=False);cx=np.cos(angles);cy=np.sin(angles);out=[]
+    for u,v,r in circles[0]:
+        inside=np.hypot(xx-u,yy-v)<.6*r;h,s,value=np.median(hsv[inside],axis=0)
+        if not 4<h<28 or s<170 or value<80:continue
+        radial=[];strength=[]
+        for scale in (.92,1.,1.08):
+            x=np.clip(np.rint(u+r*scale*cx).astype(int),0,image.shape[1]-1)
+            y=np.clip(np.rint(v+r*scale*cy).astype(int),0,image.shape[0]-1)
+            dot=abs(gx[y,x]*cx+gy[y,x]*cy)
+            radial.append((dot>25)&(dot>.8*magnitude[y,x]));strength.append(magnitude[y,x])
+        coverage=float(np.mean(np.any(radial,axis=0)))
+        contrast=float(np.median(np.max(strength,axis=0))/(5+np.mean(magnitude[inside])))
+        if coverage>=.85 and contrast>=1.7:out.append(([float(u),float(v),float(r)],coverage))
+    return out
 
-def circle_candidates(image,K=None,dist=None):
+
+def circle_candidates(image,K=None,dist=None,edges=False):
     hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV);out=[]
     for saturation in (170,205):
-        mask=cv2.inRange(hsv,np.array([4,saturation,80]),np.array([34,255,255]));contours,_=cv2.findContours(mask,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
+        mask=cv2.inRange(hsv,np.array([4,saturation,80]),np.array([28,255,255]));contours,_=cv2.findContours(mask,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
         for c in contours:
             area=cv2.contourArea(c)
             if not 45<area<110000:continue
@@ -89,6 +94,12 @@ def circle_candidates(image,K=None,dist=None):
             else:
                 pix=np.array([[u,v],[u-r,v],[u+r,v],[u,v-r],[u,v+r]],float);rays=cv2.fisheye.undistortPoints(pix.reshape(1,-1,2),K,dist).reshape(-1,2);rays=np.c_[rays,np.ones(5)];rays/=np.linalg.norm(rays,axis=1)[:,None];ray=rays[0];alpha=np.median(np.arccos(np.clip(rays[1:]@ray,-1,1)))
             out.append(([u,v,r],ray,float(alpha),float(fill)))
+    if edges and K is not None and not out:
+        for (u,v,r),fill in orange_edges(image):
+            pix=np.array([[u,v],[u-r,v],[u+r,v],[u,v-r],[u,v+r]],float)
+            rays=cv2.fisheye.undistortPoints(pix.reshape(1,-1,2),K,dist).reshape(-1,2);rays=np.c_[rays,np.ones(5)];rays/=np.linalg.norm(rays,axis=1)[:,None]
+            alpha=np.median(np.arccos(np.clip(rays[1:]@rays[0],-1,1)))
+            out.append(([u,v,r],rays[0],float(alpha),fill))
     return sorted(out,key=lambda x:-x[3])[:10]
 
 def multiview(obs,q,robot,calibration,previous):
@@ -117,40 +128,52 @@ def multiview(obs,q,robot,calibration,previous):
     if not out:return None
     _,C,rad,gap,c1,c2,p1,p2=min(out,key=lambda x:x[0]);return dict(center=C,radius=rad,pixel=p1,uncertainty=.015+gap/2,fill=1.-gap,source='triangulated_'+c1+'_'+c2,ray_gap=gap)
 
-_orange_blob=orange
 def orange(image,previous=None,radius=None):
     found=_orange_blob(image,previous,radius)
     if found is not None:return found
-    # A connected color region is insufficient on similarly colored textures.
-    # Use circular boundary evidence relative to interior texture, never position.
+    # Gray-region boundaries separate an orange sphere from an orange cloth.
+    # Shape and interior orange evidence are both required; hue alone is not identity.
     gray=cv2.cvtColor(image,cv2.COLOR_RGB2GRAY);hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV)
-    circles=cv2.HoughCircles(cv2.GaussianBlur(gray,(5,5),1),cv2.HOUGH_GRADIENT,1.2,30,param1=100,param2=23,minRadius=8,maxRadius=40)
-    if circles is None:return None
-    grad=np.hypot(cv2.Sobel(gray,cv2.CV_32F,1,0),cv2.Sobel(gray,cv2.CV_32F,0,1));out=[]
-    for u,v,rp in circles[0]:
-        x0=max(0,int(u-1.3*rp-3));x1=min(640,int(u+1.3*rp+4));y0=max(0,int(v-1.3*rp-3));y1=min(480,int(v+1.3*rp+4))
-        yy,xx=np.ogrid[y0:y1,x0:x1];rho=np.sqrt((xx-u)**2+(yy-v)**2);inner=rho<.65*rp;boundary=abs(rho-rp)<2.5
-        patch=hsv[y0:y1,x0:x1];color=(patch[:,:,0]>=4)&(patch[:,:,0]<=35)&(patch[:,:,1]>=120)&(patch[:,:,2]>80)
-        fraction=float(np.mean(color[inner]));ratio=float(np.mean(grad[y0:y1,x0:x1][boundary])/(5+np.mean(grad[y0:y1,x0:x1][inner])))
-        if fraction<.80 or ratio<2.5:continue
-        r=float(rp*1.05/(F+rp)) if radius is None else radius;depth=1.05-r if radius is None else r*F/rp
-        C=base([(float(u)-320)*depth/F,-(float(v)-240)*depth/F,1.8-depth]);move=0 if previous is None else float(np.linalg.norm(C-previous))
+    detector=cv2.MSER_create(2,90,5000);detector.setMaxVariation(.5);regions,_=detector.detectRegions(gray);out=[]
+    for points in regions:
+        hull=cv2.convexHull(points)
+        if len(hull)<5:continue
+        area=cv2.contourArea(hull);(u,v),(a,b),angle=cv2.fitEllipse(hull)
+        if not 90<area<5000 or min(a,b)<24 or max(a,b)/min(a,b)>1.3:continue
+        fill=float(area/(np.pi*a*b/4))
+        if fill<.8:continue
+        yy,xx=np.ogrid[:image.shape[0],:image.shape[1]];inner=(xx-u)**2+(yy-v)**2<(.30*min(a,b))**2
+        hue,saturation,value=np.median(hsv[inner],axis=0)
+        if not 4<hue<28 or saturation<170 or value<80:continue
+        rp=float(min(a,b)/2);r=rp*1.05/(F+rp) if radius is None else radius
+        depth=1.05-r if radius is None else r*F/rp
+        C=base([(u-320)*depth/F,-(v-240)*depth/F,1.8-depth]);move=0. if previous is None else float(np.linalg.norm(C-previous))
         if not -.08<C[2]<.8 or move>.3:continue
-        out.append((ratio-2*move,C,r,[float(u),float(v),float(rp)],ratio))
+        out.append((fill-2*move,C,r,[float(u),float(v),rp]))
     if not out:return None
-    _,C,r,pix,ratio=max(out,key=lambda x:x[0]);return dict(center=C,radius=r,pixel=pix,fill=1.,uncertainty=.05 if radius is None else .025,source='circular_boundary_over_interior_texture',edge_texture_ratio=ratio)
+    _,C,r,pix=max(out,key=lambda x:x[0])
+    return dict(center=C,radius=r,pixel=pix,fill=1.,uncertainty=.05,source='orange_closed_gray_region')
 
 
-def wrist_ball(image,T,K,dist,radius,previous):
+def wrist_ball(image,T,K,dist,radius,previous,support_z=None):
     """Shared color-threshold proposals avoid a merged low-saturation region."""
     out=[]
-    for pix,ray,alpha,fill in circle_candidates(image,K,dist):
+    proposals=circle_candidates(image,K,dist)
+    edge_only=not proposals
+    if edge_only and previous is not None:proposals=circle_candidates(image,K,dist,edges=True)
+    for pix,ray,alpha,fill in proposals:
         if not .02<alpha<1.1:continue
-        C=T[:3,3]+T[:3,:3]@ray*radius/np.sin(alpha)
+        direction=T[:3,:3]@ray
+        C=T[:3,3]+direction*radius/np.sin(alpha)
+        if edge_only and support_z is not None:
+            if direction[2]>=-.1:continue
+            distance=(support_z+radius-T[2,3])/direction[2]
+            if distance<=0 or abs(distance*np.sin(alpha)-radius)>.2*radius:continue
+            C=T[:3,3]+direction*distance
         if not -.08<C[2]<.7:continue
         delta=0. if previous is None else np.linalg.norm(C-previous)
         if delta>.20:continue
         out.append((fill-2*delta,C,pix,fill))
     if not out:return None
     _,C,pix,fill=max(out,key=lambda x:x[0])
-    return dict(center=C,radius=radius,pixel=pix,uncertainty=.025,fill=fill,source='multi_threshold_wrist_silhouette')
+    return dict(center=C,radius=radius,pixel=pix,uncertainty=.025,fill=fill,source='supported_current_edge_bearing' if edge_only and support_z is not None else 'current_edge_silhouette' if edge_only else 'multi_threshold_wrist_silhouette')

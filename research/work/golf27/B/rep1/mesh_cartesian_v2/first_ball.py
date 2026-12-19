@@ -23,19 +23,49 @@ class Policy(Hold):
         super().__init__(layout)
     def reset(self):
         super().reset();self.support_source=SupportSource();self.mode='observe';self.age=0;self.radius=None;self.C=None;self.B=None;self.confirm=0;self.goal=None;self.attempts=0;self.branch=None;self.last_visible=None;self.last_center=None;self.velocity=np.zeros(3);self.initial_center=None;self.lift_origin=None;self.held_local=None;self.start_R=None;self.cart_ref=None;self.cart_step=np.zeros(3);self.carry_local=None;self.loss_count=0;self.recoveries=0;self.box_tracker=BoxTracker();self.box_seen=None;self.capture_R=None;self.box_history=[];self.box_persistence_logged=False;self.reclaim_C=None;self.reclaim_count=0;self.box_anchor=None;self.box_anchor_samples=[];self.box_anchor_tick=None;self.route_target=None;self.route_blocked=0;self.route_attempts=0;self.route_center=None
+        self.previous_hand_q=None;self.grip_caps={}
     def event(self,event,**kw):print(json.dumps(dict({'skill_event':event,'tick':self.t-1,'seconds':(self.t-1)/20,'mode':self.mode,'before_action':True},**kw)),flush=True)
     def switch(self,mode):self.event('transition',next_mode=mode);self.mode=mode;self.age=0;self.confirm=0
+    def guarded_grip(self,q,open_q):
+        """Release proximal pressure when measured distal motion approaches a stop."""
+        measured=np.asarray(q,float);previous=self.previous_hand_q
+        self.previous_hand_q=measured.copy();goal=dict(self.prior['closed_hand'])
+        if self.mode in ('observe','clearance','approach','descend','retry_open'):
+            self.grip_caps={}
+        if self.mode in ('close','test_lift','raise','transport','await_box') and previous is not None:
+            for finger in range(1,6):
+                distal=[self.layout.names.index(f'right_finger{finger}_joint{j}') for j in (3,4)]
+                delta=measured[distal]-previous[distal];forecast=measured[distal]+delta
+                # Reserve one existing 0.08rad hand increment beyond a 50ms forecast.
+                low=(delta<0)&(forecast<self.layout.lower[distal]+.08)
+                high=(delta>0)&(forecast>self.layout.upper[distal]-.08)
+                if not np.any(low|high):continue
+                name=f'right_finger{finger}_joint1';i=self.layout.names.index(name)
+                direction=np.sign(goal[name]-open_q[name])
+                cap=float(np.clip(self.last_target[i]-direction*.08,min(open_q[name],goal[name]),max(open_q[name],goal[name])))
+                old=self.grip_caps.get(name,goal[name])
+                cap=min(old,cap) if direction>0 else max(old,cap)
+                self.grip_caps[name]=cap
+                if cap!=old:self.event('measured_finger_pressure_relief',finger=finger,measured=measured[distal].tolist(),forecast=forecast.tolist(),proximal_target=cap,reason='distal_limit_reserve',force_measured=False)
+        goal.update(self.grip_caps)
+        return goal
     def act(self,obs):
-        if self.t==1:return self.last_target[None,:].copy()
+        if self.t==1 or self.mode=='first_failed':return self.last_target[None,:].copy()
         self.radius=float(self.prior['physical_radius_prior_m'])
         self.age+=1;q=dict(zip(self.layout.names,map(float,obs.q)));P=self.robot.pose(q)
+        if self.mode not in ('retain','close','test_lift','release') and self.age>180:
+            self.event('independent_first_failure',reason='bounded_stage_progress_exhausted',stage_age=self.age)
+            self.switch('first_failed')
+            return self.last_target[None,:].copy()
         detection=orange(obs.rgb['cam_overhead'],self.C,None if self.mode=='observe' else self.radius)
         if self.radius is not None:
             alternatives=[]
+            source=self.support_source
+            support_z=float(source.plane[2]-.75) if self.mode in ('clearance','approach','descend','retry_open') and source.plane is not None and source.observed is not None and self.t-1-source.observed<=10 else None
             for side,link in [('right','wrist_3_link'),('left','L_arm_wrist_3_link')]:
                 cal=self.calibration[side];T=self.robot.pose(q,link)@np.array(cal['mount'])
-                wd=wrist_ball(obs.rgb['cam_wrist_'+side],T,np.array(cal['K']),np.array(cal['dist']),self.radius,self.C)
-                if wd is not None:wd['source']='fresh_'+side+'_wrist';alternatives.append(wd)
+                wd=wrist_ball(obs.rgb['cam_wrist_'+side],T,np.array(cal['K']),np.array(cal['dist']),self.radius,self.C,support_z=support_z)
+                if wd is not None:wd['geometry_source']=wd['source'];wd['source']='fresh_'+side+'_wrist';alternatives.append(wd)
             if alternatives and self.mode!='observe':detection=max(alternatives,key=lambda x:x['fill'])
         tri=multiview(obs,q,self.robot,self.calibration,self.C)
         if tri is not None:
@@ -73,16 +103,20 @@ class Policy(Hold):
         open_q=dict(self.prior['open_hand'])
         for n in hand:
             if n.startswith('right_finger1_'):open_q[n]=float(self.layout.initial_target[self.layout.names.index(n)])
-        closed_q=self.prior['closed_hand'];hand_goal=open_q
+        # Two hand increments of reserve before loading the open thumb. The
+        # homing target can sit too close to a randomized physical lower stop.
+        thumb=self.layout.names.index('right_finger1_joint1')
+        open_q['right_finger1_joint1']=max(open_q['right_finger1_joint1'],float(self.layout.lower[thumb]+.16))
+        closed_q=self.guarded_grip(obs.q,open_q);hand_goal=open_q
         fresh=detection is not None;arrived=False
         b=self.box_tracker.update(obs.rgb['cam_overhead'],self.C)
-        if self.box_anchor is None and self.mode in ('observe','clearance'):
-            stereo_box,box_evidence=self.stereo_box.box(obs.rgb['cam_stereo_left'],obs.rgb['cam_stereo_right'])
+        if self.box_anchor is None and b is not None and (self.mode in ('observe','clearance') or self.t%5==0):
+            stereo_box,box_evidence=self.stereo_box.box(obs.rgb['cam_stereo_left'],obs.rgb['cam_stereo_right'],reference=b['center'])
             if stereo_box is not None:
                 self.box_anchor_samples.append(stereo_box['center'].copy());self.box_anchor_samples=self.box_anchor_samples[-3:]
                 if len(self.box_anchor_samples)==3 and np.max(np.linalg.norm(np.array(self.box_anchor_samples)-self.box_anchor_samples[-1],axis=1))<.035:
                     self.box_anchor=np.median(self.box_anchor_samples,axis=0);self.box_anchor_tick=self.t;self.box_seen=self.t
-                    self.event('initial_box_stationarity_hypothesis',center=self.box_anchor.tolist(),source='three_current_RGB_stereo_surface_observations',error_band_mm=40.,prediction='under unchanged independently controlled approach and geometrically cleared transport, box remains near initial base-frame pose; online memory is a hypothesis, not fresh observation')
+                    self.event('initial_box_stationarity_hypothesis',center=self.box_anchor.tolist(),source='three_current_stereo_footprints_matched_to_overhead',error_band_mm=40.,prediction='under independently controlled approach and geometrically cleared transport, box remains near observed base-frame pose; online memory is a hypothesis, not fresh observation')
             else:self.box_anchor_samples=[]
         if self.box_anchor is not None:
             self.B=self.box_anchor.copy()
@@ -173,6 +207,10 @@ class Policy(Hold):
             hand_goal=closed_q
             if self.B is not None:
                 self.goal=P[:3,3].copy();self.goal[2]=max(self.goal[2],self.B[2]+.23);self.switch('raise')
+            elif self.age>=40:
+                self.event('independent_first_failure',reason='bounded_container_reobservation_exhausted')
+                self.switch('first_failed')
+                return self.last_target[None,:].copy()
         elif self.mode=='raise':
             hand_goal=closed_q
             if self.B is None:self.goal=P[:3,3].copy();self.switch('await_box')

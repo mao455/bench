@@ -38,6 +38,7 @@ class Policy(FirstBall):
         self.first_retained_count=0;self.second_attempts=0;self.mesh_last_plan_tick=None
         self.search_center=None;self.search_tick=None;self.act_queries=0
         self.coarse_route=False;self.refinement_started=None;self.refinement_history=[]
+        self.refinement_view_attempted=False
         self.view=None;self.view_attempted=False;self.view_done=False
         self.control_report={'owner':'independent_first_ball','ACT_calls':0}
 
@@ -48,13 +49,17 @@ class Policy(FirstBall):
             if self.view_done and cal is not None:
                 candidates,wr=wrist_entry(obs,self.robot,self.routes.geometry,self.layout.names,self.mesh_wrist_prior,None,cal['plane_corrected'][2]-.75,coarse=True)
                 overhead=edge_circles(obs.rgb['cam_overhead'])
+                matched_wrist=[]
                 for candidate in candidates:
                     W=world(candidate['center']);depth=1.8-W[2]
                     if depth<=.2:continue
                     pixel=np.array([320+OVERHEAD_F*W[0]/depth,240-OVERHEAD_F*W[1]/depth])
                     matched=any(np.linalg.norm(np.array(o['pixel'][:2])-pixel)*depth/OVERHEAD_F<=.035 and abs(o['pixel'][2]*depth/OVERHEAD_F-.021)<.007 for o in overhead)
-                    if matched and not any(np.linalg.norm(np.array(candidate['center'])-d['center'])<.02 for d in proposals):candidate['tick']=tick;proposals.append(candidate)
-                report=dict(report,wrist=wr,merged_candidates=len(proposals))
+                    if matched:candidate['tick']=tick;matched_wrist.append(candidate)
+                if proposals and matched_wrist:
+                    proposals=[d for d in proposals if any(np.linalg.norm(np.asarray(d['center'])-w['center'])<=.04 for w in matched_wrist)]
+                elif not proposals:proposals=matched_wrist
+                report=dict(report,wrist=wr,agreed_candidates=len(proposals))
             return (proposals[0] if len(proposals)==1 else None),report
         stereo,sr=self.mesh_stereo.observe(obs,self.routes.geometry,self.layout.names,tick,cal,anchor)
         support=None if cal is None else cal['plane_corrected'][2]-.75
@@ -78,6 +83,8 @@ class Policy(FirstBall):
 
     def act(self,obs):
         source=self.support_source
+        if self.second_started is not None and not self.second_failed and not self.second_finished and self.mesh_memory.calibration is None:
+            source.choose(self,obs,None,[])
         self.mesh_memory.update(dict(observed=source.observed,calibration=source.calibration),self.t-1)
         if self.second_started is None:
             action=FirstBall.act(self,obs)
@@ -110,16 +117,27 @@ class Policy(FirstBall):
             if self.coarse_route and self.mesh.route['waypoints'][self.mesh.index]['name']=='approach':
                 if self.refinement_started is None:self.refinement_started=self.t-1
                 anchor=np.array(self.mesh.route['center'])
-                found,report=held_observe(obs,self.robot,self.routes.geometry,self.layout.names,self.mesh_wrist_prior,anchor,anchor[2]-self.mesh_grasp['radius_m'])
-                self.refinement_history.append(None if len(found)!=1 else np.array(found[0]['center']));self.refinement_history=self.refinement_history[-3:]
-                ready=len(self.refinement_history)==3 and all(x is not None for x in self.refinement_history) and max(np.linalg.norm(x-self.refinement_history[-1]) for x in self.refinement_history)<.008
-                self.event('independent_target_refinement',ready=ready,vision=report,current=found,coarse_center=anchor.tolist())
+                calibration=self.mesh_memory.calibration
+                table_z=anchor[2]-self.mesh_grasp['radius_m'] if calibration is None else float(calibration['plane_corrected'][2]-.75)
+                found,report=held_observe(obs,self.robot,self.routes.geometry,self.layout.names,self.mesh_wrist_prior,anchor,table_z,supported=True)
+                candidate=None
+                if len(found)==1:
+                    candidate=np.array(found[0]['center'],float)
+                self.refinement_history.append(candidate);self.refinement_history=self.refinement_history[-3:]
+                ready=bool(len(self.refinement_history)==3 and all(x is not None for x in self.refinement_history) and max(np.linalg.norm((x-self.refinement_history[-1])[:2]) for x in self.refinement_history)<.008)
+                self.event('independent_target_refinement',ready=ready,vision=report,current=found,refinement_center=None if candidate is None else candidate.tolist(),height_source='registered_static_support_memory' if self.mesh_memory.calibration is not None else 'current_raw_silhouette',coarse_center=anchor.tolist())
                 if ready:
-                    center=self.refinement_history[-1]
+                    center=np.median(np.stack(self.refinement_history),axis=0)
                     route,report=plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),center,self.B,self.mesh_grasp,1190-(self.t-1))
                     self.event('mesh27_domain',status='refined_route_available' if route else 'refined_route_unavailable',route_report=report,selected_center=center.tolist(),selected_route=route)
                     if route is not None:self.mesh=Segment(route,self.t-1,self.mesh_grasp);self.coarse_route=False
                     else:self.second_failed=True
+                elif self.t-1-self.refinement_started>=10 and not self.refinement_view_attempted:
+                    self.refinement_view_attempted=True
+                    route,report=view_plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),self.B,table_z,self.mesh_wrist_prior,1190-(self.t-1),center=anchor,lateral=True)
+                    self.event('independent_refinement_view',accepted=route is not None,report=report,route=route)
+                    if route is not None:
+                        self.mesh=Segment(route,self.t-1,self.mesh_grasp);self.refinement_started=None;self.refinement_history=[]
                 elif self.t-1-self.refinement_started>=30:self.second_failed=True
                 return self.issue(obs,self.last_target,'independent_reobserve',reason='mandatory_current_wrist_refinement_before_descent')
             self.mode='second_'+self.mesh.route['waypoints'][self.mesh.index]['name']
@@ -150,7 +168,10 @@ class Policy(FirstBall):
             self.event('mesh27_domain',status='unknown_observation',observation=observation)
             return self.issue(obs,self.last_target,'independent_reobserve',reason='current_visual_identity_unknown')
         self.mesh_last_plan_tick=self.t-1;self.second_attempts+=1
-        route,report=plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),detection['center'],self.B,self.mesh_grasp,1190-(self.t-1))
+        if detection.get('coarse_only'):
+            route,report=view_plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),self.B,self.mesh_memory.calibration['plane_corrected'][2]-.75,self.mesh_wrist_prior,1190-(self.t-1),center=detection['center'])
+        else:
+            route,report=plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),detection['center'],self.B,self.mesh_grasp,1190-(self.t-1))
         self.event('mesh27_domain',status='nominal_route_available' if route else 'finite_route_search_failed',route_report=report,selected_center=detection['center'],selected_observation_tick=self.t-1,selected_route=route,remaining_ticks=1190-(self.t-1))
         if route is None:return self.issue(obs,self.last_target,'independent_reobserve',reason='finite_IK_or_path_search_failed')
         self.coarse_route=bool(detection.get('coarse_only'));self.mesh=Segment(route,self.t-1,self.mesh_grasp)

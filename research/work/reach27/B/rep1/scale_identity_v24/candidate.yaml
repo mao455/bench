@@ -1,9 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: measured_handoff_v22
-training_source: none; registered historical RGB scale prior and frozen ACT
-mechanism: apply existing physical sphere scale prior to initial contour identity and Hough proposal radius, before choosing one target
-output: named absolute float32 [1,D]
-P0: false
-first400_changed: true
-requires_new_first_ball_admission: true

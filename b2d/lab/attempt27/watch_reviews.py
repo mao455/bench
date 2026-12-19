@@ -37,6 +37,14 @@ def main(ids):
     import subprocess
     proof=subprocess.run([sys.executable,'-m','b2d.lab.attempt27.preparation_replay',cid],capture_output=True,text=True)
     write(SP/f'{cid}_preparation_attribution_process.json',dict(exit_code=proof.returncode,stdout=proof.stdout,stderr=proof.stderr))
+   if c['option']=='phase_reference_v1' and (r/'policy.log').exists():
+    import subprocess
+    proof=subprocess.run([sys.executable,'-m','b2d.lab.attempt27.phase_actual_attribution',cid],capture_output=True,text=True)
+    write(SP/f'{cid}_phase_attribution_process.json',dict(exit_code=proof.returncode,stdout=proof.stdout,stderr=proof.stderr))
+   if c['option']=='golf_overlay_ablation_v1' and (r/'policy.log').exists():
+    import subprocess
+    proof=subprocess.run([sys.executable,'-m','b2d.lab.attempt27.golf_ablation_actual',cid],capture_output=True,text=True)
+    write(SP/f'{cid}_golf_attribution_process.json',dict(exit_code=proof.returncode,stdout=proof.stdout,stderr=proof.stderr))
    if (r/'policy.log').exists():
     from .support_expiration_scan import find as expiration_events
     row['events']+=expiration_events(r,c['episodes'][0])
@@ -44,6 +52,11 @@ def main(ids):
     row['events']+=acquisition_events(r,c['episodes'][0])
     from .preshape_stall_scan import find as preparation_events
     row['events']+=preparation_events(r,c['episodes'][0])
+   if (r/'policy.log').exists():
+    from .optional_feedback_scan import find as feedback_events
+    row['events']+=feedback_events(r,c['episodes'][0])
+   from .execution_gap_scan import find as measured_geometry_events
+   row['events']+=measured_geometry_events(r,c['episodes'][0])
    write(SP/'new_scans'/f'{cid}.json',row);done.add(cid);new.append(row)
    if cid in (read(SP/'blind_review_cards.json').get('cards',[]) if (SP/'blind_review_cards.json').exists() else []):
     dest=SP/'blind_rankings'/f'{cid}.json'

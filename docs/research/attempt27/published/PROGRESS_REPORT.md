@@ -70,6 +70,10 @@
 |A060|1921|preparation_exit_v1|False/fail|pass/pass|pass/fail|1|已完成|
 |A061|1922|preparation_exit_v1|False/fail|pass/pass|pass/fail|1|已完成|
 |A062|1922|consensus_surface_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A063|1923|consensus_surface_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A064|1923|phase_reference_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A065|1924|phase_reference_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A066|1924|consensus_surface_v1|False/fail|pass/pass|pass/fail|1|已完成|
 
 A003/A004同版A/A在第18拍指令、第19拍实测已超过0.03rad；首400拍最大实测差0.7844rad。容差不放宽，后续新布局配对须另核前缀，失配只作布局比较。
 
@@ -118,7 +122,7 @@ verified_cycle_v1处理新发现的上游退出错误：手升高不等于球已
 |文件|SHA256|
 |---|---|
 |`runs/lab/studies/attempt27/authorization.json`|`f4108edf8f5e15d3da41225a9d6ad573702ed69822def4e9999263c7ce9d6fb5`|
-|`runs/lab/studies/attempt27/results.jsonl`|`67fd8032be2bf37e2b7292f72caa1198542504ca40f39bc1c732e8eefcd01e75`|
+|`runs/lab/studies/attempt27/results.jsonl`|`fe5bba7f8abf25bba01b29d97b092e0e577d38d3144756d27a9ceb0c443ee65d`|
 |`runs/lab/studies/attempt27/initial_checks.json`|`8c1791bcdd5f54f8755eac4ce88d02ee553ad818a89773f152bd2eb912862be5`|
 |`runs/lab/studies/attempt27/C035_alignment_joints.json`|`8d9ac6285106918b75e7d8237128e8b68dddaf2ff2bb3a6eab785717ce65e00c`|
 |`runs/lab/studies/attempt27/C035_C036_first_fork.json`|`2fa46995372467a470c0959ce7b8597bf2c87a4ab63e2a879e575d2c3ccbddf5`|
@@ -170,6 +174,10 @@ S010固定支持面模型与S009首球资格已按单worker顺序完成。S010�
 |S010|static_support_v1|2/2|[1, 1]|0|2|2|0|
 |S011|consensus_surface_v1|2/2|[1, 1]|0|1|2|1|
 |S011|preparation_exit_v1|2/2|[1, 1]|0|2|2|0|
+|S012|consensus_surface_v1|2/2|[1, 1]|0|2|2|0|
+|S012|phase_reference_v1|2/2|[1, 1]|0|2|2|0|
+|S013|support_source_v1|0/2|[]|0|0|0|0|
+|S013|golf_overlay_ablation_v1|0/2|[]|0|0|0|0|
 
 S007的A022原生及严格四球通过，但Jfull失败，局部来源重放没有指令分叉；不能归因来源筛选。A026原生成功但严格未知；另有真实同状态来源改令，仍不补齐末态稳定证据或前缀可比性。
 
@@ -183,8 +191,26 @@ S011 preparation_exit_v1只取消实测无进展的手指预形，通过原0.06r
 
 S009锁定20局全部完成：Q1∩M两块[8, 8]，数量门槛通过；J400 18/20、失败['A036', 'A040']，因此未获得含关节合规的首球资格。Jfull 4/20；原生1/20，原生且严格0/20，严格未知['A036', 'A042']。
 
-队列结束后没有自动追加实验；报告刷新时没有待执行卡。原起时与14:53:08截止不变，研究仍需按剩余额度推进。
+原62卡队列结束后没有自动追加实验；恢复检查后另登记S012四卡。当前待收割/执行卡数：4。原起时与14:53:08截止不变。
 
 A041在276拍已严格交付首球，649拍和702拍又退出；箱体507拍已出现运动。不能把Q1∩M当作最终保留交付。A061在1002/1003拍出现实测名义网格交叠，命令姿态未交叠；未触发的准备退出分支不能解释该异常。
 
-本机结算依据：`runs/lab/studies/attempt27/S009_completed_assessment.json` SHA256 `15d68ff744397c2093f2bb3072115fadf6500769679a326d4b07ac0e3ab22b1e`；`runs/lab/studies/attempt27/S011_completed_review.json` SHA256 `e368ce38f8b0c5d367585c37c8c2feafc04d61c5c102208762092b08a6529c84`。
+本机结算依据：`runs/lab/studies/attempt27/S009_completed_assessment.json` SHA256 `9777414f171a624e49ca73246713974c967e80b73df9c1a998aeaf29bb6f1524`；`runs/lab/studies/attempt27/S011_completed_review.json` SHA256 `e368ce38f8b0c5d367585c37c8c2feafc04d61c5c102208762092b08a6529c84`。
+
+369份现有几何审计中，4例命令端点未交叠、实测却交叠；通用发现器现已把该事件纳入chosen之前的问题生成。另有缺几何审计的历史记录，不能称全量连续物理认证。三例在实际交叠前存在混合臂/手相位反例而同步路径仍通过，另一例未找到该前兆。
+
+S012新方法phase_reference_v1保留原硬保护，以14个有限混合相位检查最终提案；有反例才依次检验有界单臂、双臂或全部关节制动，当前支持面净空不降低。A061同输入1001拍改令0.025305rad，独立1882历史630拍改令0.049381rad；正常四球A022回放无分叉。有限相位不是连续安全保证，分叉后的父轨迹不是候选轨迹。新布局1923/1924正常Full四卡按A/B、B/A执行，实际结果见完整分母表。
+
+首球原始立体凸起检测没有晋级：22布局132帧中112次返回，26次误差超过50mm，最大1998.620mm；该误差只作离线标签，不进入控制。不能用三帧一致或有高度证明目标身份。
+
+A041的右手在480–500拍已进入箱内/贴箱壁，510拍可见倾斜，560拍显著翻转；660–740拍可见首球在箱外。原高尔夫侧向手写修正在405–422拍有实改令，449拍已因手的运动退出这一周期，未验证持球；之后箱体运动主要随ACT及既有保护发生，尚无显式移箱目标证据。不能把早先的错误球心、空手抬起和后续翻箱混为同一个决定。
+
+恢复后的48项回归通过；phase候选实际RPC首10拍有/无记录完全相同、ACT额外调用0。A056剩余告警页已完成本机多视角抽查，仍不据稀疏图像宣布完整首试率。
+
+S012已收齐：父法[1,1]、候选[1,1]；两候选实际新分支改令0，790帧逐层重建误差均为0；四局Jfull均失败。不能把未触发的保护写成收益。
+
+S013回退到更早且更常发生的决定：原20局中11局有实际高尔夫侧向修正，6局在实改令时所选目标离真实目标超过50mm。新方法直接取消这层可选修正，仍按原次数观察，保留ACT、远端预形、原限位、限速、跟随和几何保护。它是消融实验，不是一个新的可靠身份检测器；准确的修正也可能被取消。
+
+同一合法输入、实际生产golf Policy及Preshape重放：A041405拍最终改令0.01215887rad，A037405拍0.01280344rad，父指令重建误差均0；A022完整四球轨迹无分叉。新布局1925/1926按A/B、B/A正常Full登记A067–A070，结果见上表。尚未据此宣称净交付获益。
+
+机器人遮挡筛查最初混用了双目焦距与顶视焦距，错误结果和计划已单独封存；修正后800个原始候选中735个误差>50mm，遮挡过滤拒275个，但该窗口内没有≤15mm的正例，不能证明保留了可用观测。未晋级、无仿真分配。

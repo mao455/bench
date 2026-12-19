@@ -13,6 +13,8 @@
 |S009|no_object_progress|reject below-support source before integrating descent goal|support_source_v1|20/20|
 |S010|joint_compliance|final support clearance using agreement of two independently registered rigid arms；fixed support model validity at final command boundary|consensus_surface_v1, static_support_v1|4/4|
 |S011|no_object_progress|final support clearance using agreement of two independently registered rigid arms；retain imposed distal preparation or return distal target ownership to existing ACT proposal|consensus_surface_v1, preparation_exit_v1|4/4|
+|S012|joint_compliance|final support clearance using agreement of two independently registered rigid arms；admit final parent command or choose a bounded arm brake after mixed-phase geometry|consensus_surface_v1, phase_reference_v1|4/4|
+|S013|unverified_visual_correction|reject below-support source before integrating descent goal；apply or cancel the optional planar golf correction, preserving the existing observation computation|support_source_v1, golf_overlay_ablation_v1|0/4|
 
 每次chosen前保存实测事件、候选问题、最强替代、分歧预测、完整顺序和证据哈希。新名字或数字阈值不能清空同一机制的失败。未知收益不虚构分数。
 

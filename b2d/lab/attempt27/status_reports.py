@@ -1,7 +1,7 @@
 """Publish coherent current summaries from complete ledgers and named receipts."""
 from collections import defaultdict
 from b2d.lab.core import PROJECT,read,lines,sha
-from .state import SP
+from .state import SP,status
 
 def main():
  from .publish import main as progress
@@ -25,7 +25,11 @@ def main():
  latest+=['','S010已完整收齐：父法[1,1]、候选[1,1]，候选固定模型过期分支0/2；不能归因持久化收益。候选60Hz峰0.001693与0.151878rad，均Jfull失败。正常模型下的既有支持面修正不算新分支触发。','', 'S011 preparation_exit_v1只取消实测无进展的手指预形，通过原0.06rad释放和几何检查把远端目标交回既有ACT；新布局四卡已完成，原参考[1,1]、候选[1,1]；候选连续观测窗口最长仅16/25拍，未达到冻结的100拍条件。同状态重建误差均<3e-8rad、无新分支改令，两对前缀在19/21拍和136/137拍已失配。不能宣称闭环收益。']
  from .completed_review import main as completed_review
  completed_review();q=read(SP/'S009_completed_assessment.json')
- latest+=['','S009锁定20局全部完成：Q1∩M两块'+str(q['Q1_M_blocks'])+'，数量门槛通过；J400 '+str(q['J400_pass'])+'/20、失败'+str(q['J400_failures'])+'，因此未获得含关节合规的首球资格。Jfull '+str(q['Jfull_pass'])+'/20；原生'+str(q['native'])+'/20，原生且严格'+str(q['native_and_strict'])+'/20，严格未知'+str(q['strict_unknown'])+'。','', '队列结束后没有自动追加实验；报告刷新时没有待执行卡。原起时与14:53:08截止不变，研究仍需按剩余额度推进。','', 'A041在276拍已严格交付首球，649拍和702拍又退出；箱体507拍已出现运动。不能把Q1∩M当作最终保留交付。A061在1002/1003拍出现实测名义网格交叠，命令姿态未交叠；未触发的准备退出分支不能解释该异常。','', '本机结算依据：`runs/lab/studies/attempt27/S009_completed_assessment.json` SHA256 `'+sha(SP/'S009_completed_assessment.json')+'`；`runs/lab/studies/attempt27/S011_completed_review.json` SHA256 `'+sha(SP/'S011_completed_review.json')+'`。']
+ latest+=['','S009锁定20局全部完成：Q1∩M两块'+str(q['Q1_M_blocks'])+'，数量门槛通过；J400 '+str(q['J400_pass'])+'/20、失败'+str(q['J400_failures'])+'，因此未获得含关节合规的首球资格。Jfull '+str(q['Jfull_pass'])+'/20；原生'+str(q['native'])+'/20，原生且严格'+str(q['native_and_strict'])+'/20，严格未知'+str(q['strict_unknown'])+'。','', '原62卡队列结束后没有自动追加实验；恢复检查后另登记S012四卡。当前待收割/执行卡数：'+str(len(status()['pending']))+'。原起时与14:53:08截止不变。','', 'A041在276拍已严格交付首球，649拍和702拍又退出；箱体507拍已出现运动。不能把Q1∩M当作最终保留交付。A061在1002/1003拍出现实测名义网格交叠，命令姿态未交叠；未触发的准备退出分支不能解释该异常。','', '本机结算依据：`runs/lab/studies/attempt27/S009_completed_assessment.json` SHA256 `'+sha(SP/'S009_completed_assessment.json')+'`；`runs/lab/studies/attempt27/S011_completed_review.json` SHA256 `'+sha(SP/'S011_completed_review.json')+'`。']
+ if (SP/'measured_geometry_gap_scan.json').exists():
+  latest+=['','369份现有几何审计中，4例命令端点未交叠、实测却交叠；通用发现器现已把该事件纳入chosen之前的问题生成。另有缺几何审计的历史记录，不能称全量连续物理认证。三例在实际交叠前存在混合臂/手相位反例而同步路径仍通过，另一例未找到该前兆。','', 'S012新方法phase_reference_v1保留原硬保护，以14个有限混合相位检查最终提案；有反例才依次检验有界单臂、双臂或全部关节制动，当前支持面净空不降低。A061同输入1001拍改令0.025305rad，独立1882历史630拍改令0.049381rad；正常四球A022回放无分叉。有限相位不是连续安全保证，分叉后的父轨迹不是候选轨迹。新布局1923/1924正常Full四卡按A/B、B/A执行，实际结果见完整分母表。','', '首球原始立体凸起检测没有晋级：22布局132帧中112次返回，26次误差超过50mm，最大1998.620mm；该误差只作离线标签，不进入控制。不能用三帧一致或有高度证明目标身份。','', 'A041的右手在480–500拍已进入箱内/贴箱壁，510拍可见倾斜，560拍显著翻转；660–740拍可见首球在箱外。原高尔夫侧向手写修正在405–422拍有实改令，449拍已因手的运动退出这一周期，未验证持球；之后箱体运动主要随ACT及既有保护发生，尚无显式移箱目标证据。不能把早先的错误球心、空手抬起和后续翻箱混为同一个决定。','', '恢复后的48项回归通过；phase候选实际RPC首10拍有/无记录完全相同、ACT额外调用0。A056剩余告警页已完成本机多视角抽查，仍不据稀疏图像宣布完整首试率。']
+ if (SP/'selections/S013.json').exists():
+  latest+=['','S012已收齐：父法[1,1]、候选[1,1]；两候选实际新分支改令0，790帧逐层重建误差均为0；四局Jfull均失败。不能把未触发的保护写成收益。','', 'S013回退到更早且更常发生的决定：原20局中11局有实际高尔夫侧向修正，6局在实改令时所选目标离真实目标超过50mm。新方法直接取消这层可选修正，仍按原次数观察，保留ACT、远端预形、原限位、限速、跟随和几何保护。它是消融实验，不是一个新的可靠身份检测器；准确的修正也可能被取消。','', '同一合法输入、实际生产golf Policy及Preshape重放：A041405拍最终改令0.01215887rad，A037405拍0.01280344rad，父指令重建误差均0；A022完整四球轨迹无分叉。新布局1925/1926按A/B、B/A正常Full登记A067–A070，结果见上表。尚未据此宣称净交付获益。','', '机器人遮挡筛查最初混用了双目焦距与顶视焦距，错误结果和计划已单独封存；修正后800个原始候选中735个误差>50mm，遮挡过滤拒275个，但该窗口内没有≤15mm的正例，不能证明保留了可用观测。未晋级、无仿真分配。']
  p.write_text(s+'\n'.join(latest)+'\n')
  (dest/'DOMAIN_REPORT.md').write_text('''# attempt27 方法适用范围与未知
 
@@ -42,5 +46,7 @@ def main():
 
 S009仅验证首400拍资格：同一候选、五个独立源布局、至少4次Q1∩M且全部J400通过后，锁20新布局10+10各需8次Q1∩M。所有运行仍为正常Full；整局Jfull失败及四球资格撤销不因前缀评估解除。误报、弃判、未到达、故障和截断保留完整分母。
 ''')
+ with (dest/'DOMAIN_REPORT.md').open('a') as f:
+  f.write('\nphase_reference_v1：对当前q/最终命令的14个混合相位检查，只在有反例时选择有界制动，保留原路径与支持面检查；这是有限筛查，不是连续安全包络。S012两候选无实际改令、均Jfull失败。\n\ngolf_overlay_ablation_v1：400拍后取消可选高尔夫平面修正，保留原观测计算、ACT、预形与硬保护；所有正常开局都执行同一消融，正确修正也可能损失。仅有同输入最终改令证明，正常闭环结果单列，不能称作身份修复。\n')
  print('published',len(scores),'completed of',len(cards),'allocated; no raw media copied')
 if __name__=='__main__':main()

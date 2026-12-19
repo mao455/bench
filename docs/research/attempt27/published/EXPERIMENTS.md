@@ -21,7 +21,11 @@
 |S010|static_support_v1|2/2|[1, 1]|0|2|2|0|
 |S011|consensus_surface_v1|2/2|[1, 1]|0|1|2|1|
 |S011|preparation_exit_v1|2/2|[1, 1]|0|2|2|0|
+|S012|consensus_surface_v1|2/2|[1, 1]|0|2|2|0|
+|S012|phase_reference_v1|2/2|[1, 1]|0|2|2|0|
+|S013|support_source_v1|0/2|[]|0|0|0|0|
+|S013|golf_overlay_ablation_v1|0/2|[]|0|0|0|0|
 
 故障、取消、未触发和截断均保留；None为未知。A026原生成功、严格未知，末态独立审计只确认3球，不升级为严格成功。重复布局与连续帧不作为独立样本。没有同版合格四球结论。首球准入、整局交付与关节合规分开。前缀容差仍为0.03rad与2拍；失配只作布局比较。
 
-本机结果账SHA256：`67fd8032be2bf37e2b7292f72caa1198542504ca40f39bc1c732e8eefcd01e75`。
+本机结果账SHA256：`fe5bba7f8abf25bba01b29d97b092e0e577d38d3144756d27a9ceb0c443ee65d`。

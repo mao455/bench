@@ -1,0 +1,83 @@
+{
+  "plans": [
+    {
+      "center_local_m": [
+        0.06762291170925966,
+        0.04831631728039717,
+        0.1234899374720036
+      ],
+      "radius_m": 0.021,
+      "closed_hand": {
+        "right_finger1_joint1": 0.8687229507339487,
+        "right_finger2_joint1": 0.8385171157520626,
+        "right_finger3_joint1": 0.1,
+        "right_finger4_joint1": 0.1,
+        "right_finger5_joint1": 0.1,
+        "right_finger1_joint2": 0.030020319201181304,
+        "right_finger2_joint2": 0.13605690661612774,
+        "right_finger3_joint2": 0.09732973575592041,
+        "right_finger4_joint2": 0.2101050764322281,
+        "right_finger5_joint2": 0.1872422844171524,
+        "right_finger1_joint3": 0.09851274224801776,
+        "right_finger2_joint3": 0.15202922207987735,
+        "right_finger3_joint3": 0.6,
+        "right_finger4_joint3": 0.6,
+        "right_finger5_joint3": 0.6,
+        "right_finger1_joint4": 0.10791621440520442,
+        "right_finger2_joint4": 0.5366326953175292,
+        "right_finger3_joint4": 0.6,
+        "right_finger4_joint4": 0.6,
+        "right_finger5_joint4": 0.6
+      },
+      "orientation": [
+        [
+          0.9936424111490729,
+          -0.10098284113564059,
+          0.04977172452338043
+        ],
+        [
+          -0.10098284113564059,
+          -0.6039939736490727,
+          0.790565459397119
+        ],
+        [
+          -0.04977172452338043,
+          -0.790565459397119,
+          -0.6103515625
+        ]
+      ],
+      "nominal_table_clearance_m": 0.013179656448678174,
+      "gravity_support": {
+        "feasible": true,
+        "normal_force_per_unit_weight": 3.5436196664721895,
+        "status": 0,
+        "scope": "existence of hypothetical friction-cone forces at nominal contacts; position controller has not been shown to realize them"
+      },
+      "open_hand": {
+        "right_finger1_joint1": 0.9974996435080967,
+        "right_finger2_joint1": 0.969921065635092,
+        "right_finger3_joint1": 0.1,
+        "right_finger4_joint1": 0.1,
+        "right_finger5_joint1": 0.1,
+        "right_finger1_joint2": -0.05555717858972073,
+        "right_finger2_joint2": -0.008512839394137703,
+        "right_finger3_joint2": 0.09732973575592041,
+        "right_finger4_joint2": 0.2101050764322281,
+        "right_finger5_joint2": 0.1872422844171524,
+        "right_finger1_joint3": -0.20523989170305001,
+        "right_finger2_joint3": -0.05351000025958767,
+        "right_finger3_joint3": 0.6,
+        "right_finger4_joint3": 0.6,
+        "right_finger5_joint3": 0.6,
+        "right_finger1_joint4": -0.2259038137660313,
+        "right_finger2_joint4": 0.03836583503234296,
+        "right_finger3_joint4": 0.6,
+        "right_finger4_joint4": 0.6,
+        "right_finger5_joint4": 0.6
+      },
+      "sampled_table_clearance_m": 0.012377870652902778
+    }
+  ],
+  "source_sha256": "41fe3c01370f282cea6f7b3c5222412743ae0458b48b9054564dcb6229bd6ac6",
+  "scope": "nominal sampled opening/closure and hypothetical friction feasibility only; not an admitted policy or measured grasp"
+}

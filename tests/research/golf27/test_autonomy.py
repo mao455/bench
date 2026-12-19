@@ -28,6 +28,7 @@ class Registration(unittest.TestCase):
   for p in self.patches:p.start()
   write(self.sp/'authorization.json',dict(study='golf27',simulation_authorized=True,authorization_id='TEST',user_authorization='isolated test only',max_runs=8,max_policy_steps=9520,max_wall_seconds=7200,per_run_seconds=1800,workers=1,split='paired',training=0))
   self.source=self.sp/'evidence.json';write(self.source,{'outcome':False})
+  self.core.write(self.sp/'stop_before_midnight.json',dict(authorization_id=self.core.read(self.sp/'authorization.json')['authorization_id'],simulation_dispatch_deadline_epoch=__import__('time').time()+43200))
  def tearDown(self):
   for p in reversed(self.patches):p.stop()
   for p in self.lab.rglob('*'):

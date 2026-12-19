@@ -1,7 +1,7 @@
 """Compact live view including post-score audit work and actual current counterexamples."""
 from datetime import datetime,timezone
 import os,time,uuid,psutil
-from b2d.lab.core import LAB,read,lines
+from b2d.lab.core import LAB,PROJECT,read,lines
 from .state import SP,budget,live_pids
 from .current import mark
 
@@ -30,14 +30,38 @@ def snapshot():
  batches=[read(p) for p in sorted((SP/'batches').glob('*.json'))];last_batch=batches[-1] if batches else {};plan=last_batch.get('plan',{});unknown=sum(r.get('joint_event_success') is None for r in records.values());success=sum(r.get('joint_event_success') is True for r in records.values())
  return dict(budget=b,activity=activity,audit_pending=audit_pending,live_serial_drivers=drivers,allocated=len(cards),scored=len(scores),audited=len(records),joint_second=success,joint_second_unknown=unknown,current_method=plan.get('method','H001'),current_design=plan.get('design','paired_AB_BA'),candidates=plan.get('candidates',{}),counterexamples=counterexamples,recent_reviews=[dict(path=str(p.relative_to(SP)),batch=r.get('batch'),outcome=r.get('outcome'),decision=r.get('next_experiment')) for p,r in recent])
 
-def update(note=None):
- s=snapshot();b=s['budget'];next_action='监测已登记执行与收割' if s['activity'] or s['audit_pending'] or s['live_serial_drivers'] else '根据完整审查选择、实现、登记下一实验'
- page=['# golf27 CURRENT',f'更新：{datetime.now(timezone.utc).isoformat()}','目标：正常Full中稳定、全程关节合规地严格交付四球；当前诊断为首球保留与严格高尔夫联合事件。',f"当前方法：{s['current_method']}；设计：{s['current_design']}",f"候选：{ {a:v.get('path') for a,v in s['candidates'].items()} }",f"授权 {b['authorization_id']}；固定起点 {b['clock_started_at']}；截止 {b['deadline']}；剩余 {b['remaining_wall_s']:.0f}秒。",f"分配 {b['reserved_runs']}/{b['max_runs']}局，{b['reserved_steps']}/114240拍；原评分{s['scored']}、物理审计{s['audited']}；合规二球{s['joint_second']}，未知{s['joint_second_unknown']}。",f"执行/待执行：{s['activity']}",f"已评分但尚缺审计/图：{s['audit_pending']}；实查存活串行驱动：{s['live_serial_drivers']}",f"最近判决：{s['recent_reviews']}",'关键反例：'+'；'.join(s['counterexamples']),f'下一动作：{next_action}。','恢复：.envs/policy/bin/python -m b2d.lab.golf27.auto_v2 resume','证据入口：batch_reviews/、records/、joint_records/、plots/、anomalies/、timeline.jsonl。','已观察到同一目标在普通回合结束后由宿主继续推进；没有验证宿主崩溃或机器重启后的自动恢复。串行驱动只执行已登记批次，不设计新方法。']
+def update(note=None, publish=False):
+ from zoneinfo import ZoneInfo
+ from .stop_policy import constrain
+ s=snapshot();original=s['budget'];authorization=read(SP/'authorization.json')
+ b=constrain(original,read(SP/'stop_before_midnight.json'))
+ cap=authorization['max_policy_steps'];remaining=max(0,b['remaining_wall_s'])
+ when=datetime.fromtimestamp(b['deadline'],ZoneInfo('Asia/Shanghai')).isoformat()
+ can_dispatch=remaining>=b['per_run_seconds']+120
+ command='.envs/policy/bin/python -m b2d.lab.golf27.auto resume' if can_dispatch else '.envs/policy/bin/python -m b2d.lab.golf27.current_v3 --publish'
+ records=[read(p) for p in (SP/'records').glob('golf27_G*.json')]
+ scores=lines(SP/'results.jsonl');complete=[r for r in records if r.get('status')=='complete']
+ native_strict=sum(r.get('native') is True and r.get('strict') is True for r in scores)
+ jfull=sum(r.get('native_strict_Jfull') is True for r in scores)
+ known={r['card'] for r in complete};unknown=s['allocated']-len(known)
+ counters=dict(allocated=s['allocated'],scored=s['scored'],physical_complete=len(complete),physical_unknown=unknown,compliant_second=s['joint_second'],native_strict=native_strict,native_strict_Jfull=jfull)
+ s.update(effective_budget=b,stage_counts=counters,command=command)
+ next_action='仅离线审计、恢复核验与收尾；本次窗口不再启动仿真' if not can_dispatch else ('监测已登记执行与收割' if s['activity'] or s['live_serial_drivers'] else '根据完整审查选择下一判别；登记仍须独立准入')
+ timestamp=datetime.now(ZoneInfo('Asia/Shanghai')).isoformat()
+ facts=[f'审计截止：{timestamp}',f'仿真有效截止：{when}；剩余 {remaining:.0f} 秒；单局上限 {b["per_run_seconds"]} 秒。',f'分配 {s["allocated"]}/{b["max_runs"]} 局，{b["reserved_steps"]}/{cap} 拍；已评分 {s["scored"]}；完整物理审计 {len(complete)}；未知 {unknown}。',f'合规二球 {s["joint_second"]}/{len(complete)}；原生且严格四球 {native_strict}/{s["scored"]}；其中 Jfull 交集 {jfull}。未完成物理审计不计作失败轨迹或成功。',f'当前历史方法：{s["current_method"]}；设计：{s["current_design"]}。',f'下一动作：{next_action}。',f'当前可执行命令：`{command}`']
+ page=['# golf27 CURRENT',*facts,f'执行/待执行：{s["activity"]}；存活串行驱动：{s["live_serial_drivers"]}',f'审计缺项：{s["audit_pending"]}',f'最近判决：{s["recent_reviews"]}','关键反例：'+'；'.join(s['counterexamples']),'原授权时钟与收据未修改；原始证据保留在 records/、joint_records/、batch_reviews/ 和 timeline.jsonl。']
  ownership=SP/'ownership_reviews/G008.json'
- if ownership.exists():
-  evidence=read(ownership);page.append('控制来源修订：'+str(evidence['difference'])+'；依据 ownership_reviews/G008.json，原审查保留。')
+ if ownership.exists():page.append('控制来源修订：'+str(read(ownership)['difference'])+'；依据 ownership_reviews/G008.json，原审查保留。')
  if note:page.append(note)
- tmp=SP/('CURRENT.'+uuid.uuid4().hex+'.tmp');tmp.write_text('\n\n'.join(page)+'\n');os.replace(tmp,SP/'CURRENT.md');return s
+ def atomic(path,content):
+  tmp=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp');tmp.write_text('\n\n'.join(content)+'\n');os.replace(tmp,path)
+ atomic(SP/'CURRENT.md',page)
+ if publish:
+  public=['# golf27 当前进展',*facts,'首球保留、合规到达、实际接管、有效闭合、拿稳的联合分母尚未统一重算；不以事件日志代替实际动作归属。','当前控制器尚未通过 ACT 手指隔离验收；本次整理没有新训练或新仿真，不构成候选晋级。','[阶段性结算](FINAL_REPORT.md) · [方法树](METHOD_TREE.md) · [复现与恢复](METHOD_AND_REPRODUCE.md) · [目录及退役索引](../README.md)','本机权威页为 runs/lab/studies/golf27/CURRENT.md；原始轨迹、运行日志和授权记录只在实验机。']
+  atomic(PROJECT/'docs/research/golf27/published/AUTO_CURRENT.md',public)
+ return s
+
 if __name__=='__main__':
- import json
- print(json.dumps(update(),ensure_ascii=False))
+ import argparse,json
+ parser=argparse.ArgumentParser();parser.add_argument('--publish',action='store_true')
+ print(json.dumps(update(publish=parser.parse_args().publish),ensure_ascii=False))

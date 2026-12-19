@@ -11,7 +11,7 @@ from .audit import audit_record
 from .postprocess import process
 from .auto_state import record_history,import_h001
 from .current import mark
-from .current_v2 import update
+from .current_v3 import update
 
 
 def telemetry(c,r):

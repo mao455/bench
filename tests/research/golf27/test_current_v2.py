@@ -2,7 +2,7 @@ import tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 from b2d.lab.core import write,append
-from b2d.lab.golf27 import current_v2 as m
+from b2d.lab.golf27 import current_v3 as m
 class CurrentView(unittest.TestCase):
  def test_score_does_not_hide_pending_audit_or_live_driver(self):
   with tempfile.TemporaryDirectory() as tmp:
@@ -21,4 +21,18 @@ class CurrentView(unittest.TestCase):
    write(sp/'batches/G004.json',dict(plan=dict(method='capture_offset_v1',design='BAAB',candidates={'A':{'path':'frozen'}})))
    with patch.object(m,'SP',sp),patch.object(m,'budget',return_value={}):
     s=m.snapshot();self.assertEqual(s['joint_second'],0);self.assertEqual(s['current_method'],'capture_offset_v1');self.assertIn('not a task success',s['counterexamples'][0])
+ def test_one_command_uses_effective_deadline_and_authorized_step_cap(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   sp=Path(tmp);(sp/'records').mkdir()
+   write(sp/'authorization.json',dict(max_policy_steps=28560))
+   write(sp/'stop_before_midnight.json',dict(authorization_id='test',simulation_dispatch_deadline_epoch=4000))
+   b=dict(authorization_id='test',deadline=6000,per_run_seconds=1800,max_runs=24,reserved_steps=1190)
+   state=dict(budget=b,allocated=1,scored=0,audited=0,joint_second=0,activity=[],live_serial_drivers=[],audit_pending=[],recent_reviews=[],counterexamples=[],current_method='test',current_design='fixture')
+   with patch.object(m,'SP',sp),patch.object(m,'snapshot',return_value=state),patch('b2d.lab.golf27.stop_policy.time.time',return_value=5000):
+    result=m.update();page=(sp/'CURRENT.md').read_text()
+   self.assertEqual(result['effective_budget']['deadline'],4000)
+   self.assertEqual(result['stage_counts']['physical_unknown'],1)
+   self.assertIn('1190/28560',page);self.assertNotIn('114240',page)
+   self.assertEqual(page.count('当前可执行命令'),1);self.assertNotIn('auto_v2 resume',page)
+   self.assertIn('current_v3 --publish',result['command'])
 if __name__=='__main__':unittest.main()

@@ -5,6 +5,7 @@ from b2d.lab.core import *
 from b2d.lab.handoff27.research_loop import decide,mechanism_key,validate_abandonment
 from .state import SP,budget,mutex,candidate_hash,next_layout,verify_tools as verify_parent
 from .current import mark
+from .stop_policy import admit_batch
 
 
 def verify_tools(lock):
@@ -71,8 +72,7 @@ def register_plan(plan_path):
             batch=known[0]
             if batch['authorization_sha256']!=budget()['authorization_sha256']:raise PermissionError('Batch authorization drift')
         else:
-            b=budget(n)
-            if b['remaining_wall_s']<max(1800,300*n):raise PermissionError('Insufficient conservative time reserve for this batch')
+            b=admit_batch(budget(n),n,read(SP/'stop_before_midnight.json'))
             pending=[c for c in lines(SP/'experiments.jsonl') if c['id'] not in {r['card_id'] for r in lines(SP/'results.jsonl')}]
             if pending:raise LabError('Finish existing batch before allocating another')
             start,bnumber=next_numbers();bid=f'G{bnumber:03d}';layouts=next_layout(unique);cards=[]

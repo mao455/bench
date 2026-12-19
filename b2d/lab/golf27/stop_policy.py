@@ -7,7 +7,9 @@ from .state import SP
 def constrain(original,record=None):
     record=read(SP/'stop_before_midnight.json') if record is None else record
     if record.get('authorization_id')!=original['authorization_id']:raise LabError('Stop instruction belongs to another authorization')
-    deadline=min(float(original['deadline']),float(record['simulation_dispatch_deadline_epoch']))
+    original_deadline=original['deadline']
+    if original_deadline is None:original_deadline=time.time()+original['max_wall_seconds']
+    deadline=min(float(original_deadline),float(record['simulation_dispatch_deadline_epoch']))
     return dict(original,deadline=deadline,remaining_wall_s=deadline-time.time(),per_run_seconds=min(900,original['per_run_seconds']),original_deadline=original['deadline'],stop_source='stop_before_midnight.json')
 
 

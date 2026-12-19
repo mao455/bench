@@ -3,7 +3,7 @@ import argparse,fcntl,time,json,os
 from b2d.lab.core import LAB,read,write,lines,LabError
 from .state import SP,budget,live_pids
 from .current import mark
-from .current_v4 import update
+from .current_v3 import update
 from .stop_policy import constrain
 
 def worker_free():
@@ -18,11 +18,17 @@ def resume():
         mark('serial_driver_started',pid=os.getpid())
         while True:
             update();cards=lines(SP/'experiments.jsonl');done={r['card_id'] for r in lines(SP/'results.jsonl')};pending=[c for c in cards if c['id'] not in done]
-            if not worker_free():time.sleep(15);continue
+            bound=constrain(budget())
+            if not worker_free():
+                if bound['remaining_wall_s']<=0:mark('serial_driver_stopped',reason='deadline_waiting_for_worker');return
+                time.sleep(min(15,bound['remaining_wall_s']));continue
             if not pending:break
             c=pending[0]
             if live_pids(LAB/'runs'/c['run_id']):time.sleep(15);continue
-            if constrain(budget())['remaining_wall_s']<1020:mark('serial_driver_stopped',reason='budget');return
+            if (LAB/'runs'/c['run_id']).exists():
+                from .auto_review_v2 import harvest
+                harvest(c['id']);update();continue
+            if bound['remaining_wall_s']<bound['per_run_seconds']+120:mark('serial_driver_stopped',reason='budget');return
             mark('run_dispatch',card=c['id'],batch=c['batch'])
             if c['batch']=='G001':
                 from .runner import execute
@@ -43,7 +49,7 @@ def resume():
                 update_batch(batch['id'])
         mark('serial_driver_idle',reason='registered_work_complete_requires_research_decision');update();print('REGISTERED_WORK_COMPLETE',flush=True)
 
-if __name__=='__main__':
+def main():
     p=argparse.ArgumentParser();p.add_argument('op',choices=['resume','current','register','review']);p.add_argument('value',nargs='?');a=p.parse_args()
     if a.op=='resume':resume()
     elif a.op=='current':print(json.dumps(update(),ensure_ascii=False))
@@ -53,3 +59,7 @@ if __name__=='__main__':
     else:
         from .auto_review_v2 import update_batch
         print(json.dumps(update_batch(a.value),ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

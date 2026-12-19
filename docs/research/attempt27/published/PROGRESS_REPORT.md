@@ -47,6 +47,29 @@
 |A057|1920|static_support_v1|False/fail|pass/pass|pass/fail|1|已完成|
 |A058|1920|consensus_surface_v1|False/fail|pass/pass|pass/fail|1|已完成|
 |A035|1899|support_source_v1|False/fail|fail/unknown|pass/pass|0|已完成|
+|A036|1900|support_source_v1|True/unknown|pass/pass|fail/fail|3|已完成|
+|A037|1901|support_source_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A038|1902|support_source_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A039|1903|support_source_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A040|1904|support_source_v1|False/fail|pass/pass|fail/fail|1|已完成|
+|A041|1905|support_source_v1|False/fail|pass/pass|pass/fail|0|已完成|
+|A042|1906|support_source_v1|False/unknown|pass/pass|pass/fail|3|已完成|
+|A043|1907|support_source_v1|False/fail|fail/unknown|pass/pass|0|已完成|
+|A044|1908|support_source_v1|False/fail|pass/pass|pass/fail|3|已完成|
+|A045|1909|support_source_v1|False/fail|fail/unknown|pass/pass|0|已完成|
+|A046|1910|support_source_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A047|1911|support_source_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A048|1912|support_source_v1|False/fail|pass/pass|pass/fail|3|已完成|
+|A049|1913|support_source_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A050|1914|support_source_v1|False/fail|pass/pass|pass/fail|2|已完成|
+|A051|1915|support_source_v1|False/fail|pass/pass|pass/fail|3|已完成|
+|A052|1916|support_source_v1|False/fail|pass/pass|pass/fail|3|已完成|
+|A053|1917|support_source_v1|False/fail|fail/unknown|pass/pass|0|已完成|
+|A054|1918|support_source_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A059|1921|consensus_surface_v1|False/fail|unknown/unknown|pass/pass|1|已完成|
+|A060|1921|preparation_exit_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A061|1922|preparation_exit_v1|False/fail|pass/pass|pass/fail|1|已完成|
+|A062|1922|consensus_surface_v1|False/fail|pass/pass|pass/fail|1|已完成|
 
 A003/A004同版A/A在第18拍指令、第19拍实测已超过0.03rad；首400拍最大实测差0.7844rad。容差不放宽，后续新布局配对须另核前缀，失配只作布局比较。
 
@@ -95,7 +118,7 @@ verified_cycle_v1处理新发现的上游退出错误：手升高不等于球已
 |文件|SHA256|
 |---|---|
 |`runs/lab/studies/attempt27/authorization.json`|`f4108edf8f5e15d3da41225a9d6ad573702ed69822def4e9999263c7ce9d6fb5`|
-|`runs/lab/studies/attempt27/results.jsonl`|`a3d4201c3a1885c66d8b16c12959bdc3fbaa836113809400f843ec9d4ecb8630`|
+|`runs/lab/studies/attempt27/results.jsonl`|`67fd8032be2bf37e2b7292f72caa1198542504ca40f39bc1c732e8eefcd01e75`|
 |`runs/lab/studies/attempt27/initial_checks.json`|`8c1791bcdd5f54f8755eac4ce88d02ee553ad818a89773f152bd2eb912862be5`|
 |`runs/lab/studies/attempt27/C035_alignment_joints.json`|`8d9ac6285106918b75e7d8237128e8b68dddaf2ff2bb3a6eab785717ce65e00c`|
 |`runs/lab/studies/attempt27/C035_C036_first_fork.json`|`2fa46995372467a470c0959ce7b8597bf2c87a4ab63e2a879e575d2c3ccbddf5`|
@@ -124,7 +147,7 @@ S008完整结果：父法[1,0]、手指内部余量候选[1,1]，两对前缀在
 
 A032手指余量405拍首次改令，A033403拍首次改令；两局均未交付第二球。A032762拍的大异常发生在支持面模型已过期时，S010因此针对模型有效性，而非再次修改手指余量阈值。
 
-S010固定支持面模型与S009首球资格按单worker顺序执行。S010保留“初始模型可能错误”和“还未取得模型”两类失败；固定桌面先验不等于精确标定。下面表格是当前完整账目，尚未结束的分母继续保留。
+S010固定支持面模型与S009首球资格已按单worker顺序完成。S010保留“初始模型可能错误”和“还未取得模型”两类失败；固定桌面先验不等于精确标定。下面表格来自完整结果账，故障、未知和未触发保留。
 
 |批次|方法|已结束/分配|保留球数|原生且严格|Q1∩M|J400通过|Jfull通过|
 |---|---|---:|---|---:|---:|---:|---:|
@@ -142,11 +165,11 @@ S010固定支持面模型与S009首球资格按单worker顺序执行。S010保�
 |S007|support_source_v1|5/5|[4, 1, 3, 1, 1]|1|5|5|0|
 |S008|consensus_surface_v1|2/2|[1, 0]|0|1|2|1|
 |S008|joint_interior_v1|2/2|[1, 1]|0|2|1|0|
-|S009|support_source_v1|1/20|[0]|0|0|1|1|
+|S009|support_source_v1|20/20|[0, 3, 1, 1, 1, 1, 0, 3, 0, 3, 0, 1, 1, 3, 1, 2, 3, 3, 0, 1]|0|16|18|4|
 |S010|consensus_surface_v1|2/2|[1, 1]|0|2|2|1|
 |S010|static_support_v1|2/2|[1, 1]|0|2|2|0|
-|S011|consensus_surface_v1|0/2|[]|0|0|0|0|
-|S011|preparation_exit_v1|0/2|[]|0|0|0|0|
+|S011|consensus_surface_v1|2/2|[1, 1]|0|1|2|1|
+|S011|preparation_exit_v1|2/2|[1, 1]|0|2|2|0|
 
 S007的A022原生及严格四球通过，但Jfull失败，局部来源重放没有指令分叉；不能归因来源筛选。A026原生成功但严格未知；另有真实同状态来源改令，仍不补齐末态稳定证据或前缀可比性。
 
@@ -156,4 +179,12 @@ S007的A022原生及严格四球通过，但Jfull失败，局部来源重放没�
 
 S010已完整收齐：父法[1,1]、候选[1,1]，候选固定模型过期分支0/2；不能归因持久化收益。候选60Hz峰0.001693与0.151878rad，均Jfull失败。正常模型下的既有支持面修正不算新分支触发。
 
-S011 preparation_exit_v1只取消实测无进展的手指预形，通过原0.06rad释放和几何检查把远端目标交回既有ACT；新布局四卡尚待排队执行。当前27项针对性回归通过，实际RPC首10拍一致；完整物理效果未知。
+S011 preparation_exit_v1只取消实测无进展的手指预形，通过原0.06rad释放和几何检查把远端目标交回既有ACT；新布局四卡已完成，原参考[1,1]、候选[1,1]；候选连续观测窗口最长仅16/25拍，未达到冻结的100拍条件。同状态重建误差均<3e-8rad、无新分支改令，两对前缀在19/21拍和136/137拍已失配。不能宣称闭环收益。
+
+S009锁定20局全部完成：Q1∩M两块[8, 8]，数量门槛通过；J400 18/20、失败['A036', 'A040']，因此未获得含关节合规的首球资格。Jfull 4/20；原生1/20，原生且严格0/20，严格未知['A036', 'A042']。
+
+队列结束后没有自动追加实验；报告刷新时没有待执行卡。原起时与14:53:08截止不变，研究仍需按剩余额度推进。
+
+A041在276拍已严格交付首球，649拍和702拍又退出；箱体507拍已出现运动。不能把Q1∩M当作最终保留交付。A061在1002/1003拍出现实测名义网格交叠，命令姿态未交叠；未触发的准备退出分支不能解释该异常。
+
+本机结算依据：`runs/lab/studies/attempt27/S009_completed_assessment.json` SHA256 `15d68ff744397c2093f2bb3072115fadf6500769679a326d4b07ac0e3ab22b1e`；`runs/lab/studies/attempt27/S011_completed_review.json` SHA256 `e368ce38f8b0c5d367585c37c8c2feafc04d61c5c102208762092b08a6529c84`。

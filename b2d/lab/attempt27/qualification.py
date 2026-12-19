@@ -2,6 +2,22 @@
 from b2d.lab.core import read,lines,LabError,sha
 from .state import SP,candidate_hash
 
+def locked_blocks_result(lock,cards,scores):
+ """Keep count gates, missing outcomes and joint compliance separate."""
+ blocks=lock['blocks'];ids=[cid for block in blocks for cid in block]
+ selected=[cards[cid] for cid in ids if cid in cards]
+ reasons=[]
+ if len(blocks)!=2 or any(len(b)!=10 for b in blocks) or len(set(ids))!=20:reasons.append('locked design is not20distinct cards in10+10')
+ if len(selected)!=20:reasons.append('card missing')
+ if any(c.get('candidate_hash')!=lock['candidate_hash'] for c in selected):reasons.append('candidate mismatch')
+ if len({c['episodes'][0] for c in selected})!=20:reasons.append('layouts are not20distinct')
+ missing=[cid for cid in ids if cid not in scores]
+ counts=[sum(cid in scores and scores[cid].get('Q1')=='pass' and scores[cid].get('M')=='pass' for cid in block) for block in blocks]
+ rows=[scores[cid] for cid in ids if cid in scores]
+ count_gate=not reasons and not missing and all(n>=lock['required_per_block'] for n in counts)
+ joint_pass=not reasons and not missing and all(r.get('J400')=='pass' for r in rows)
+ return dict(cards=ids,completed=len(rows),allocated=len(ids),missing=missing,design_errors=reasons,Q1_M_blocks=counts,Q1_M_count_gate=count_gate,J400_pass=sum(r.get('J400')=='pass' for r in rows),J400_failures=[cid for cid in ids if scores.get(cid,{}).get('J400')=='fail'],J400_all_pass=joint_pass,prefix_qualified=count_gate and joint_pass,Jfull_pass=sum(r.get('Jfull')=='pass' for r in rows),native=sum(r.get('native') is True for r in rows),native_and_strict=sum(r.get('native') is True and r.get('strict') is True for r in rows),strict_unknown=[cid for cid in ids if scores.get(cid,{}).get('strict_status')=='unknown'],full_task_qualified=False)
+
 def first400_gate(cards,scores,expected_hash):
  reasons=[]
  if len(cards)!=5 or len({c['episodes'][0] for c in cards})!=5:reasons.append('five distinct source layouts required')

@@ -55,6 +55,8 @@ def main(ids):
    if (r/'policy.log').exists():
     from .optional_feedback_scan import find as feedback_events
     row['events']+=feedback_events(r,c['episodes'][0])
+   from .retention_scan import find as retention_events
+   row['events']+=retention_events(r,c['episodes'][0])
    from .execution_gap_scan import find as measured_geometry_events
    row['events']+=measured_geometry_events(r,c['episodes'][0])
    write(SP/'new_scans'/f'{cid}.json',row);done.add(cid);new.append(row)

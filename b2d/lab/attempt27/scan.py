@@ -15,9 +15,10 @@ def analyze(run,ep,G):
   if bad:evt.append(dict(kind='joint_excursion',side=side,first_tick=bad[0][0],peak_tick=int(ex.argmax()),peak_rad=float(ex.max()),seconds=sum(b-a for a,b in bad)/20))
   elif np.any(ex>1e-4):
    numerical=blocks(ex>1e-4);evt.append(dict(kind='joint_numerical_excursion',side=side,first_tick=numerical[0][0],peak_tick=int(ex.argmax()),peak_rad=float(ex.max()),seconds=sum(b-a for a,b in numerical)/20,threshold_rad=1e-4,diagnostic_threshold_rad=.005,interpretation='formal J failure below historical diagnostic band, separately labelled'))
- n=m['n'];box=x['box'];shift=np.linalg.norm(box[:,:2]-box[0,:2],axis=1);relative_R=np.einsum('nij,kj->nik',x['boxrot'],x['boxrot'][0]);tilt=np.arccos(np.clip(relative_R[:,2,2],-1,1))*180/np.pi
- if shift.max()>.04 or tilt.max()>5:
-  t=int(np.flatnonzero((shift>.04)|(tilt>5))[0]);evt.append(dict(kind='container_motion',first_tick=t,peak_horizontal_mm=float(shift.max()*1000),peak_tilt_deg=float(tilt.max()),interpretation='kinematic side effect, intent unknown'))
+ n=m['n']
+ from .container_motion import detect as container_motion
+ movement=container_motion(x['box'],x['boxrot'])
+ if movement is not None:evt.append(movement)
  stages=score.get('strict_audit',{}).get('events',[]);stage_rows=[]
  for obj in range(4):
   attempts=[a for a in seg['rows'] if a['object_index']==obj];rate=seg['count_intervals'][obj];stage=stages[obj] if len(stages)>obj else {};success=stage.get('first_stable_start');end=success if success is not None else n

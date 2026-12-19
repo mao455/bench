@@ -19,6 +19,6 @@ def main(ids):
  rows=list(by.values());write(dest/'index.json',rows)
  text=['<!doctype html><meta charset="utf-8"><title>attempt27 对照与失败</title><style>body{font:16px sans-serif;max-width:1100px;margin:30px auto}video{width:100%}</style><h1>原执行：候选、对照与失败</h1><p>本机资料。原生、严格、关节合规分别看；前缀失配仅作布局比较。</p>']
  for row in rows:
-  s=row['score'];text.append(f'<h2>{html.escape(row["card"])} / {s["version"]} / {row["layout"]}</h2><video controls preload="metadata" src="{row["file"]}"></video><p>保留{s["retained_stages"]}球；Q1={s["Q1"]}，M={s["M"]}，Jfull={s["Jfull"]}；完整解码{row["decoded_frames"]}帧。</p>')
+  s=row['score'];text.append(f'<h2>{html.escape(row["card"])} / {s["version"]} / {row["layout"]}</h2><video controls preload="metadata" src="{row["file"]}"></video><p>末态按序稳定级数{s["retained_stages"]}（不是末帧几何球数）；Q1={s["Q1"]}，M={s["M"]}，Jfull={s["Jfull"]}；完整解码{row["decoded_frames"]}帧。</p>')
  (dest/'index.html').write_text('\n'.join(text));(SP/'review.html').write_text('<!doctype html><meta charset="utf-8"><title>attempt27 本机证据</title><h1>attempt27 本机证据</h1><p><a href="media/index.html">C035原片与三段带拍号片段</a></p><p><a href="videos/index.html">新候选、冻结对照和失败反例</a></p>')
 if __name__=='__main__':main(sys.argv[1:])

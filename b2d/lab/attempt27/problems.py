@@ -13,6 +13,7 @@ def discover(records):
    elif kind=='lost_after_lift': key=('lift_to_transport','unverified_possession')
    elif kind=='completion_without_object_progress': key=('observer_disable','unverified_cycle_exit')
    elif kind=='source_discontinuity': key=('observe_to_close','inconsistent_target_version')
+   elif kind=='retention_not_confirmed': key=('delivery_to_next_operation','unconfirmed_retention')
    elif kind=='wrong_target_feedback': key=('admit_observation_to_reference','unverified_visual_correction')
    elif kind=='held_without_delivery': key=('transport_target','held_but_unreachable_delivery')
    elif kind in ('ineffective_motion','stalled_with_remaining_work','unconfirmed_acquisition_stale','preparation_without_approach_progress'): key=('continuation_or_handoff','no_object_progress')

@@ -2,7 +2,8 @@
 import argparse,fcntl,time,json,os
 from b2d.lab.core import LAB,read,write,lines,LabError
 from .state import SP,budget,live_pids
-from .current import update,mark
+from .current import mark
+from .current_v2 import update
 
 def worker_free():
     with (LAB/'worker.lock').open('a') as f:

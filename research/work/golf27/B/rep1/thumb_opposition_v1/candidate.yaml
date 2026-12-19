@@ -1,0 +1,8 @@
+entry: controller.py
+input_fields: [q, rgb, instruction]
+parent: act_entry_tracking_v1
+training_source: none
+mechanism: finite whole-thumb posture search around historical RGB capture cavity
+output: named absolute float32 [1,D]
+P0: false
+first400_changed: true

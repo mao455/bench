@@ -1,8 +1,8 @@
-import json, os, shutil, subprocess, sys, tempfile, time, unittest
+import contextlib, json, os, shutil, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 from b2d.lab import core
-from b2d.lab.golf27 import state
+from b2d.lab.golf27 import state, stop_policy
 
 
 class Execution(unittest.TestCase):
@@ -60,23 +60,51 @@ class Execution(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);study=root/'study';lab=root/'lab'
             source=root/'evidence.json';core.write(source,dict(observation='fixture'))
+            candidate=root/'research/work/candidate';candidate.mkdir(parents=True)
             plan=dict(method='support',mechanism_key='support',evidence_source='evidence.json',evidence_sha256=core.sha(source),
-                slots=[dict(arm='B',layout_offset=0)],chosen_plan={},abandon_if=dict(observable='load',possible_values=['absent'],alternative_method='entry',alternative_mechanism_key='entry'))
+                slots=[dict(arm='B',layout_offset=0)],chosen_plan='support',
+                candidates=dict(B=dict(path='research/work/candidate',sha256=state.candidate_hash(candidate),parameters=dict(grasp_index=0))),
+                abandon_if=dict(observable='load',possible_values=['absent'],alternative_method='entry',alternative_mechanism_key='entry'))
             core.write(study/'plans/plan.json',plan)
-            card=dict(id='G999',study='golf27',run_id='temporary_run',episodes=[1601],candidate_hash='frozen')
-            batch=dict(id='G999',cards=[card],plan_sha256=core.sha(study/'plans/plan.json'),authorization_sha256='receipt')
-            core.write(study/'batches/G999.json',batch)
+            now=time.time()
+            receipt=dict(max_runs=2,max_policy_steps=2380,max_wall_seconds=3600,per_run_seconds=900,started_at=now,deadline=now+3600)
+            core.write(study/'authorization.json',receipt)
+            binding=dict(parameters=dict(grasp_index=0),entry='controller.py')
             original_write=core.write
             def interrupted(path,value):
-                if Path(path).parent.name=='cards':raise OSError('interruption after reservation')
-                return original_write(path,value)
-            with patch.object(state,'SP',study),patch.object(state,'PROJECT',root),patch.object(core,'LAB',lab),patch.object(state,'authorization'),patch.object(state,'verify_tools'),patch.object(state,'verify_card'),patch.object(state,'budget',return_value=dict(authorization_sha256='receipt')):
+                original_write(path,value)
+                if Path(path).parent.name=='batches':raise OSError('interruption after batch')
+            with contextlib.ExitStack() as stack:
+                for module,name,value in ((state,'SP',study),(stop_policy,'SP',study),(state,'LEGACY_SP',study),(state,'PROJECT',root),(state,'LAB',lab),(core,'LAB',lab)):
+                    stack.enter_context(patch.object(module,name,value))
+                stack.enter_context(patch('b2d.lab.golf27.current.mark'))
+                stack.enter_context(patch.object(state,'authorization',return_value=receipt))
+                stack.enter_context(patch.object(state,'verify_tools',return_value={}))
+                stack.enter_context(patch.object(state,'verify_card'))
+                stack.enter_context(patch.object(state,'snapshot',return_value=root/'snapshot'))
+                stack.enter_context(patch.object(state,'verify_snapshot',return_value=dict(binding=binding)))
+                missing=dict(plan);missing.pop('chosen_plan')
+                core.write(study/'plans/missing.json',missing)
+                with self.assertRaises(core.LabError):state.register_plan(study/'plans/missing.json')
+                self.assertFalse((study/'batches').exists())
                 with patch.object(state,'write',side_effect=interrupted):
                     with self.assertRaises(OSError):state.register_plan(study/'plans/plan.json')
-                state.register_plan(study/'plans/plan.json')
-                state.register_plan(study/'plans/plan.json')
+                self.assertEqual(state.budget()['reserved_runs'],1)
+                self.assertEqual(state.next_numbers(),(2,2))
+                core.write(study/'plans/other.json',dict(plan,chosen_plan='different'))
+                with self.assertRaisesRegex(core.LabError,'existing batch'):state.register_plan(study/'plans/other.json')
+                def after_reservation(path,value):
+                    if Path(path).parent.name=='cards':raise OSError('interruption after reservation')
+                    original_write(path,value)
+                with patch.object(state,'write',side_effect=after_reservation):
+                    with self.assertRaises(OSError):state.register_plan(study/'plans/plan.json')
+                first=state.register_plan(study/'plans/plan.json')
+                second=state.register_plan(study/'plans/plan.json')
+                self.assertEqual(first,second)
+                self.assertEqual(state.budget()['reserved_steps'],1190)
                 with core.registry() as connection:
                     self.assertEqual(connection.execute('select count(*) from samples').fetchone()[0],1)
+                self.assertEqual(len(core.lines(lab/'events.jsonl')),1)
             self.assertEqual(len(core.lines(study/'experiments.jsonl')),1)
 
     def test_mode_conflict_and_foreign_module_fail_before_loading(self):
@@ -84,6 +112,52 @@ class Execution(unittest.TestCase):
         with self.assertRaises(core.LabError):runner.run_plan(candidate=Path('candidate'),train='train')
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(core.LabError,'development-tree'):service.verify_service_location(directory)
+
+    def test_resume_repairs_score_audit_and_review_history_once(self):
+        from b2d.lab.golf27 import auto, review, audit, segment_analysis, runner
+        for interruption in ('score','review','audit_error'):
+            with self.subTest(interruption=interruption),tempfile.TemporaryDirectory() as directory,contextlib.ExitStack() as stack:
+                root=Path(directory);study=root/'study';lab=root/'lab';study.mkdir();lab.mkdir()
+                card=dict(id='G001',study='golf27',batch='G001',arm='B',run_id='fixture',episodes=[1601],binding={'fixture':True},source_hash='source',parameters=dict(grasp_index=0))
+                score=dict(card_id=card['id'],run_id=card['run_id'],episode=1601,native=None)
+                record=dict(card=card['id'],run=card['run_id'],layout=1601,score=score,status='truncated')
+                batch=dict(id='G001',cards=[card],plan=dict(mechanism_key='support',target_arm='B'))
+                core.write(study/'cards/G001.json',card);core.write(study/'batches/G001.json',batch)
+                core.append(study/'experiments.jsonl',card);core.append(study/'results.jsonl',score)
+                def audit_fixture(row):
+                    if interruption=='audit_error':raise ValueError('missing evidence')
+                    core.write(study/'records/golf27_G001.json',record)
+                    return record
+                for module in (auto,review,state,audit,segment_analysis,runner):
+                    stack.enter_context(patch.object(module,'SP',study))
+                    if hasattr(module,'LAB'):stack.enter_context(patch.object(module,'LAB',lab))
+                    if hasattr(module,'PROJECT'):stack.enter_context(patch.object(module,'PROJECT',root))
+                stack.enter_context(patch('b2d.lab.golf27.current.mark'))
+                stack.enter_context(patch.object(auto,'mark'))
+                stack.enter_context(patch.object(auto,'authorization'))
+                stack.enter_context(patch.object(auto,'budget',return_value={}))
+                stack.enter_context(patch.object(auto,'constrain',return_value=dict(remaining_wall_s=0,per_run_seconds=900)))
+                stack.enter_context(patch.object(auto,'worker_free',return_value=True))
+                stack.enter_context(patch.object(auto,'live_pids',return_value=[]))
+                stack.enter_context(patch.object(review,'live_pids',return_value=[]))
+                audit_call=stack.enter_context(patch.object(audit,'audit_record',side_effect=audit_fixture))
+                dispatch=stack.enter_context(patch.object(runner,'execute',side_effect=AssertionError('dispatch forbidden')))
+                if interruption=='review':
+                    with patch.object(state,'record_history',side_effect=OSError('after review write')):
+                        with self.assertRaises(OSError):review.harvest(card['id'])
+                    review_hash=core.sha(study/'batch_reviews/G001.json')
+                score_hash=core.sha(study/'results.jsonl')
+                for repeat in range(2):auto.resume()
+                dispatch.assert_not_called();self.assertEqual(audit_call.call_count,1)
+                self.assertEqual(core.sha(study/'results.jsonl'),score_hash)
+                self.assertEqual(len(list((study/'auto_history').glob('*.json'))),1)
+                self.assertEqual(core.read(study/'batch_reviews/G001.json')['next_experiment']['action'],'resolve_unknown_offline')
+                if interruption=='review':self.assertEqual(core.sha(study/'batch_reviews/G001.json'),review_hash)
+                if interruption=='audit_error':self.assertEqual(core.read(study/'records/golf27_G001.json')['status'],'audit_error')
+                history_hash=core.sha(study/'auto_history/G001.json')
+                core.write(study/'records/golf27_G001.json',dict(record,run='different'))
+                with self.assertRaises(core.LabError):review.harvest(card['id'])
+                self.assertEqual(core.sha(study/'auto_history/G001.json'),history_hash)
 
     def test_one_source_two_parameter_inputs_and_frozen_loader(self):
         original=core.PROJECT

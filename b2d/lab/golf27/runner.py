@@ -17,7 +17,9 @@ def execute(cid,lock=None):
     batch=read(SP/'batches'/f'{c["batch"]}.json')
     if c not in batch['cards']:raise LabError('Card outside frozen batch')
     order=[v['id'] for v in batch['cards']];done={r['card_id']:r for r in lines(SP/'results.jsonl')}
-    if cid in done:return done[cid]
+    if cid in done:
+        from .review import harvest
+        return harvest(cid)
     if any(v not in done for v in order[:order.index(cid)]):raise LabError('AB/BA execution order violation')
     with (LAB/'worker.lock').open('a') as lease:
         try:fcntl.flock(lease,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -72,7 +74,7 @@ def _launch(c,b,tv,run,snap,root):
     try:
         with (run/'policy.log').open('w') as pl,(run/'simulator.log').open('w') as sl:
             refresh_bounds()
-            server=Popen(plan['server'],cwd=snap,env=env,stdout=pl,stderr=subprocess.STDOUT,start_new_session=True)
+            server=Popen(plan['server'],cwd=plan['server_cwd'],env=env,stdout=pl,stderr=subprocess.STDOUT,start_new_session=True)
             status['server_pid']=server.pid;status['server_created_at']=psutil.Process(server.pid).create_time();write(run/'status.json',status)
             while True:
                 if server.poll() is not None:raise LabError('Policy startup failed; policy.log retained')

@@ -45,7 +45,7 @@ class Policy(FirstBall):
         self.control_report={'owner':'independent_first_ball'}
         self.recovery_count=0;self.recovery_after=None;self.failure_reason=None
         self.recovery_routes=[]
-        self.terminal_ticks=0;self.first_retention_tick=None;self.environment_unknown_since=None
+        self.first_retention_tick=None;self.environment_unknown_since=None
 
     def entry_observation(self,obs,anchor=None):
         tick=self.t-1;cal=self.mesh_memory.calibration
@@ -76,9 +76,13 @@ class Policy(FirstBall):
     def issue(self,obs,proposal,owner,reason=None):
         last=np.asarray(self.last_target,float);proposal=np.asarray(proposal,float)
         target,guard=checked_reference(self.layout,self.routes.geometry,np.asarray(obs.q),last,proposal)
-        if target is not None and self.mesh is not None and not self.coarse_route:
-            valid,path=checked_segment(self.routes.geometry,self.layout,np.asarray(obs.q),target,
-                self.mesh.route['table_z_m'],np.asarray(self.mesh.route['box']))
+        active_route=self.mesh if self.mesh is not None else self.view
+        if target is not None and active_route is not None:
+            if self.B is None or np.shape(self.B)!=(3,) or not np.isfinite(self.B).all():
+                valid,path=False,dict(reason='current_box_unknown')
+            else:
+                valid,path=checked_segment(self.routes.geometry,self.layout,np.asarray(obs.q),target,
+                    active_route.route['table_z_m'],self.B)
             if not valid:target=None;guard['issued_path_rejection']=path
         if target is None:
             self.second_failed=True;self.failure_reason='no_checked_motion_available'
@@ -95,10 +99,12 @@ class Policy(FirstBall):
         self.failure_reason=reason
         before_contact=stage in (None,'preshape','open_over_target','approach','second_observe','view')
         sufficient=1190-tick>=120 and self.recovery_count<2
+        holding=getattr(getattr(self.mesh,'witness',None),'state','unknown')
+        eligible=before_contact and sufficient and holding!='held'
         self.event('independent_recovery',reason=reason,stage=stage,
-            eligible=bool(before_contact and sufficient),attempt=self.second_attempts,
-            next_step='fresh_checked_view' if before_contact and sufficient else 'terminal')
-        if not before_contact or not sufficient:
+            eligible=bool(eligible),holding=holding,attempt=self.second_attempts,
+            next_step='fresh_checked_view' if eligible else 'terminal')
+        if not eligible:
             self.second_failed=True
             return
         self.recovery_count+=1
@@ -143,12 +149,12 @@ class Policy(FirstBall):
                 self.second_started=self.t-1;self.mode='second_observe';self.first_retention_tick=self.t-1
                 self.event('independent_handoff',to='independent_golf',visual_first_retention=True,measured_open=True)
             return action
+        environment_valid=self.environment_current(obs)
         if self.second_failed or self.second_finished:
-            self.terminal_ticks+=1
-            if self.terminal_ticks>3:raise RuntimeError('Independent attempt terminated: '+str(self.failure_reason or 'delivered'))
             self.mode='second_failed' if self.second_failed else 'second_delivered'
-            return self.issue(obs,self.last_target,'independent_terminal',reason='bounded_attempt_finished_no_ACT_fallback')
-        if not self.environment_current(obs):
+            return self.issue(obs,self.last_target,'independent_terminal',
+                reason=self.failure_reason if self.second_failed else 'local_second_delivery_no_validated_successor')
+        if not environment_valid:
             if self.environment_unknown_since is None:self.environment_unknown_since=self.t-1
             if self.t-1-self.environment_unknown_since>=30:
                 self.second_failed=True;self.failure_reason='box_support_or_first_retention_unknown'
@@ -220,14 +226,15 @@ class Policy(FirstBall):
             if d:d['tick']=self.t-1
             released=False
             if self.mode=='second_withdraw':
-                release,_=self.entry_observation(obs,np.asarray(self.mesh.route['box']))
-                released=release is not None and np.linalg.norm(np.asarray(release['center'])[:2]-np.asarray(self.mesh.route['box'])[:2])<.07
+                release,_=self.entry_observation(obs,self.B)
+                released=release is not None and release.get('tick')==self.t-1 and np.linalg.norm(np.asarray(release['center'])[:2]-self.B[:2])<.07
             target,report=self.mesh.step(self,obs,d,released)
             self.event('mesh27_control',**report,vision=vision,candidate_command=target.tolist(),observation_tick=self.t-1)
             return self.issue(obs,target,'independent_view' if self.coarse_route else 'independent_golf',reason=report['status'])
         if self.t-1-self.second_started>160 or self.second_attempts>=3:
             self.second_failed=True
-            return self.issue(obs,self.last_target,'independent_terminal',reason='bounded_observation_or_route_search_exhausted')
+            self.failure_reason='bounded_observation_or_route_search_exhausted'
+            return self.issue(obs,self.last_target,'independent_terminal',reason=self.failure_reason)
         if self.mesh_last_plan_tick is not None and self.t-1-self.mesh_last_plan_tick<20:
             return self.issue(obs,self.last_target,'independent_reobserve',reason='bounded_reobservation_interval')
         detection,observation=self.entry_observation(obs)

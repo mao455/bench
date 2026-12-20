@@ -14,6 +14,7 @@ def run_plan(task='27',policy='hold',start=1001,episodes=1,steps=None,channel='f
     # Legacy builder uses its own project root; replace only output/server inputs here.
     args.sim_python=PROJECT/'.envs/sim/bin/python';args.policy_python=PROJECT/'.envs/policy/bin/python'
     plan=launch.commands(args,run,port)
+    plan['server_cwd']=plan['cwd'] if policy in ('act','dp') else str(snapshot_dir or 'PLAN')
     namespace=protocol()['seed']['train_namespace'] if split=='train' else (200000000 if channel=='full' else 100000000)
     cmd=plan['simulator'];cmd[cmd.index('--seed')+1]=str(namespace)
     if channel=='full':cmd+=['--inv-cov-seed',str(namespace)]
@@ -90,7 +91,7 @@ def _execute(study='first27',task='27',policy='hold',split='preflight',start=100
     try:
         with (run/'policy.log').open('w') as pl,(run/'simulator.log').open('w') as sl:
             if time.time()>=deadline:raise TimeoutError('Execution authorization expired before dispatch')
-            server=subprocess.Popen(plan['server'],cwd=snap,env=env,stdout=pl,stderr=subprocess.STDOUT,start_new_session=True)
+            server=subprocess.Popen(plan['server'],cwd=plan['server_cwd'],env=env,stdout=pl,stderr=subprocess.STDOUT,start_new_session=True)
             while True:
                 if time.time()>=deadline:raise TimeoutError('Execution authorization expired during startup')
                 if server.poll() is not None:raise LabError('Policy exited before ready; inspect policy.log','policy_startup')

@@ -34,6 +34,11 @@ def segment_telemetry(event_rows,layer_rows,q60=None,physics_steps=None):
     controls.sort(key=lambda row:row['tick'])
     available=[row for row in domains if row.get('status')=='refined_route_available' or
         (row.get('status')=='nominal_route_available' and any(stage.get('name')=='close' for stage in (row.get('selected_route') or {}).get('waypoints',[])))]
+    def attempt_at(event):
+        report=layers.get(event['tick'],{}).get('controller',{})
+        routes=[row for row in available if row['tick']<=event['tick']]
+        return event.get('attempt',report.get('attempt',f"route@{routes[-1]['tick']}" if routes else 'unresolved'))
+    controls=[dict(event,attempt=attempt_at(event)) for event in controls]
     interventions=[];unknown=[];blocked=[];arrived=[]
     for event in controls:
         tick=event['tick'];stage=event.get('stage')
@@ -43,7 +48,7 @@ def segment_telemetry(event_rows,layer_rows,q60=None,physics_steps=None):
         if stage=='approach' and event.get('phase_complete') is True and event.get('measured_arm_arrived') is True and event.get('current_measured_compliant') is True:
             report=layers.get(tick,{}).get('controller',{})
             if report.get('owner')=='independent_golf' and any(row['tick']<=tick for row in available):
-                arrived.append(dict(tick=tick,attempt=report.get('attempt',0)))
+                arrived.append(dict(tick=tick,attempt=event['attempt']))
         if stage not in GRASP_STAGES or event.get('status') not in ('executing','finished'):continue
         row=layers.get(tick,{})
         proposal=event.get('candidate_command')
@@ -58,10 +63,10 @@ def segment_telemetry(event_rows,layer_rows,q60=None,physics_steps=None):
         indices=np.flatnonzero(intended&accepted&(abs(issued-previous)>1e-7))
         if np.any(intended&~accepted):blocked.append(tick)
         if not len(indices):continue
-        interventions.append(dict(tick=tick,stage=stage,attempt=row.get('controller',{}).get('attempt',0),
+        interventions.append(dict(tick=tick,stage=stage,attempt=event['attempt'],
             indices=indices.tolist(),direction=np.sign(issued-previous).tolist(),
             names=row.get('names',[]),q=row['q'],proposal=proposal.tolist(),issued=issued.tolist(),
-            protection=row.get('controller',{}).get('guard'),motion_onset_step=None))
+            protection=row.get('controller',{}).get('guard'),motion_onset_step=None,responses=[]))
     aligned=q60 is not None and np.asarray(q60).ndim==2
     if aligned:
         measured=np.asarray(q60)
@@ -70,7 +75,8 @@ def segment_telemetry(event_rows,layer_rows,q60=None,physics_steps=None):
     if aligned:
         for intervention in interventions:
             start=3*intervention['tick'];end=min(len(measured),start+15)
-            later=[event['tick'] for event in controls if event['tick']>intervention['tick'] and event.get('stage')!=intervention['stage']]
+            later=[event['tick'] for event in controls if event['tick']>intervention['tick'] and
+                (event.get('stage')!=intervention['stage'] or event['attempt']!=intervention['attempt'])]
             if later:end=min(end,3*min(later))
             for index in intervention['indices']:
                 stop=end
@@ -80,6 +86,8 @@ def segment_telemetry(event_rows,layer_rows,q60=None,physics_steps=None):
                     report=row.get('controller',{})
                     if report.get('attempt',intervention['attempt'])!=intervention['attempt']:
                         stop=min(stop,3*tick)
+                    if report.get('stage') not in (None,intervention['stage'],'second_'+intervention['stage']):
+                        stop=min(stop,3*tick)
                     issued=row.get('issued');prior=row.get('last_command')
                     if issued is not None and prior is not None and abs(issued[index]-prior[index])>1e-7:
                         stop=min(stop,3*tick)
@@ -88,22 +96,36 @@ def segment_telemetry(event_rows,layer_rows,q60=None,physics_steps=None):
                 onset=sustained_first(response>.03,3)
                 if onset is not None:
                     step=start+onset
+                    intervention['responses'].append(dict(joint=index,
+                        name=intervention['names'][index] if index<len(intervention['names']) else None,
+                        motion_onset_step=step,response_window=[start,stop]))
                     old=intervention['motion_onset_step']
                     if old is None or step<old:
                         intervention.update(motion_onset_step=step,motion_joint=index,response_window=[start,stop])
     measured=[row for row in interventions if row['motion_onset_step'] is not None]
-    closing=[row for row in measured if row['stage']=='close' and row.get('names') and 'finger' in row['names'][row['motion_joint']]]
+    closing=[row for row in measured if row['stage']=='close' and
+        any(response['name'] and 'finger' in response['name'] for response in row['responses'])]
     held=[row['tick'] for row in controls if row.get('held_witness') is True and row.get('holding',{}).get('state','held')=='held']
-    failures=[dict(id=str(row['tick']),kind='load_lost',phase=row.get('stage'),physics_step=3*row['tick']-1,is_failure=True)
+    failures=[dict(id=str(row['tick']),attempt=row['attempt'],kind='load_lost',phase=row.get('stage'),physics_step=3*row['tick']-1,is_failure=True)
               for row in controls if row.get('status')=='aborted' and row.get('reason')=='load_lost' and row.get('holding',{}).get('state')=='lost']
     arrival_count=len({row['attempt'] for row in arrived}) if arrived or not available or any('phase_complete' in row for row in controls) else None
+    attempts=[]
+    for attempt in dict.fromkeys(row['attempt'] for row in controls):
+        selected=[row for row in controls if row['attempt']==attempt]
+        attempts.append(dict(attempt=attempt,
+            arrivals=int(any(row['attempt']==attempt for row in arrived)) if arrival_count is not None else None,
+            measured_motion=sum(row['attempt']==attempt for row in measured) if aligned else None,
+            motion_onset_step=min((row['motion_onset_step'] for row in measured if row['attempt']==attempt),default=None),
+            measured_closure_ticks=[row['tick'] for row in closing if row['attempt']==attempt],
+            trial_lift_ticks=[row['tick'] for row in selected if row.get('stage')=='trial_lift'],
+            physical_events=[row for row in failures if row['attempt']==attempt],empty_lift=None))
     return dict(arrivals=arrival_count,arrival_events=arrived,
         refined_route_available=len(available),changed_commands=len(interventions),
         first_command_tick=interventions[0]['tick'] if interventions else None,
         owned_command_ticks=[row['tick'] for row in interventions],unverified_control_ticks=unknown,
         domain_status=dict(Counter(row.get('status') for row in domains)),
         route_rejections=dict(Counter(reason for row in domains for reason in rejection_reasons(row.get('route_report',{})))),
-        interventions=interventions,measured_motion=len(measured) if aligned else None,motion_onset_step=min((row['motion_onset_step'] for row in measured),default=None),
+        interventions=interventions,attempts=attempts,measured_motion=len(measured) if aligned else None,motion_onset_step=min((row['motion_onset_step'] for row in measured),default=None),
         measured_closure_ticks=[row['tick'] for row in closing],
         close_ticks=[row['tick'] for row in controls if row.get('stage')=='close'],
         trial_lift_ticks=[row['tick'] for row in controls if row.get('stage')=='trial_lift'],
@@ -125,21 +147,29 @@ def telemetry(card,record):
         if result['measured_motion']==0:result['measured_motion']=None
     result['empty_lift']=None
     signal_path=SP/'signals'/f"{card['run_id']}_{episode}.npz"
-    if signal_path.exists() and result['trial_lift_ticks']:
-        data=dict(np.load(signal_path));ticks=result['trial_lift_ticks']
-        if max(ticks)<len(data['C']):
+    data=dict(np.load(signal_path)) if signal_path.exists() else None
+    for attempt in result['attempts']:
+        ticks=attempt['trial_lift_ticks']
+        attempt['coverage_complete']=result['coverage_complete']
+        if (data is not None and ticks and max(ticks)<min(len(data['C']),len(data['palm'])) and
+            ticks==list(range(min(ticks),max(ticks)+1))):
             first,last=min(ticks),max(ticks)
+            if not np.isfinite(data['C'][first:last+1,1]).all() or not np.isfinite(data['palm'][first:last+1,0]).all():continue
             palm_rise=float(data['palm'][last,0,2,3]-data['palm'][first,0,2,3])
             ball_rise=float(np.max(data['C'][first:last+1,1,2]-data['C'][first,1,2]))
-            result.update(palm_rise_m=palm_rise,ball_rise_m=ball_rise)
+            attempt.update(palm_rise_m=palm_rise,ball_rise_m=ball_rise)
             if palm_rise>=.04:
-                result['empty_lift']=ball_rise<.02
-                if result['empty_lift']:
+                attempt['empty_lift']=ball_rise<.02
+                if attempt['empty_lift']:
                     rises=data['palm'][first:last+1,0,2,3]-data['palm'][first,0,2,3]
                     first_observed=first+int(np.flatnonzero(rises>=.04)[0])
-                    result['physical_events'].append(dict(id=card['id']+':empty_lift',kind='empty_lift',phase='trial_lift',
+                    failure=dict(id=card['id']+':empty_lift:'+str(attempt['attempt']),attempt=attempt['attempt'],kind='empty_lift',phase='trial_lift',
                         physics_step=3*first_observed-1,observation_tick=first_observed,is_failure=True,
-                        earliest_decision='contact_support_prediction'))
+                        earliest_decision='contact_support_prediction')
+                    attempt['physical_events'].append(failure)
+                    result['physical_events'].append(failure)
+    witnessed=[row['empty_lift'] for row in result['attempts'] if row['empty_lift'] is not None]
+    result['empty_lift']=any(witnessed) if witnessed else None
     fault=record.get('joint60_data',{}).get('first_formal')
     if fault:
         result['physical_events'].append(dict(id=card['id']+':joint',kind='joint_limit:'+fault['joint'],phase='measured_joint_window',physics_step=fault['physics_step'],is_failure=True,earliest_decision='joint_following_and_pressure'))

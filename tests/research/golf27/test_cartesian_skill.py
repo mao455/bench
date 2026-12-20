@@ -11,7 +11,7 @@ class CartesianPhase(unittest.TestCase):
     def fixture(self):
         route=dict(center=[0,0,0],box=[1,1,0],table_z_m=-1,estimated_policy_ticks=300,waypoints=[dict(name='approach',q=[.2,0.],cartesian_nodes=[[.1,0.],[.2,0.]]),dict(name='trial_lift',q=[.3,0.])])
         layout=SimpleNamespace(names=['arm','finger'],groups={'right_arm':['arm'],'left_arm':[],'right_hand':['finger']},lower=np.array([-2.,-2.]),upper=np.array([2.,2.]));geometry=SimpleNamespace(check=lambda q:dict(intersections=[]),poses=lambda q:{},names=[])
-        p=SimpleNamespace(t=1,layout=layout,last_target=np.zeros(2),routes=SimpleNamespace(geometry=geometry),robot=SimpleNamespace(pose=lambda q:np.eye(4)));return module.Segment(route,0,{}),p,SimpleNamespace(q=np.zeros(2))
+        p=SimpleNamespace(t=1,B=np.array(route['box'],float),layout=layout,last_target=np.zeros(2),routes=SimpleNamespace(geometry=geometry),robot=SimpleNamespace(pose=lambda q:np.eye(4)));return module.Segment(route,0,{}),p,SimpleNamespace(q=np.zeros(2))
     def test_nodes_share_one_phase_age_and_do_not_fake_holding(self):
         s,p,o=self.fixture();ages=[];nodes=[]
         for t in range(30):
@@ -25,11 +25,42 @@ class CartesianPhase(unittest.TestCase):
             if s.failed:break
         self.assertTrue(s.failed);self.assertLessEqual(t,100);self.assertEqual(s.index,0)
 
+    def test_new_box_position_invalidates_remaining_path(self):
+        segment,policy,observation=self.fixture()
+        vertices=np.array([[0,0,.1],[.01,0,.1],[0,.01,.12]])
+        policy.routes.geometry=SimpleNamespace(names=['right_palm'],meshes=[(vertices,np.array([[0,1,2]]))],
+            check=lambda named:dict(intersections=[]),poses=lambda named:{'right_palm':np.eye(4)})
+        policy.B=np.array([0.,0.,.2])
+        target,report=segment.step(policy,observation)
+        self.assertTrue(segment.failed)
+        self.assertEqual(report['reason'],'box_route_invalidated')
+        np.testing.assert_array_equal(target,policy.last_target)
+
+    def test_moved_box_cannot_authorize_opening_at_old_drop_point(self):
+        for shift,valid in ((.12,False),(.02,True)):
+            with self.subTest(shift=shift):
+                segment,policy,observation=self.fixture()
+                segment.route.update(box=[0,0,0],waypoints=[dict(name='release',q=[0.,0.])])
+                segment.grasp=dict(center_local_m=[0,0,0],radius_m=.021)
+                policy.B=np.array([shift,0,0]);policy.last_target=np.array([0.,.1]);observation.q=np.array([0.,.2])
+                pose=np.eye(4)
+                for tick in range(5):
+                    pose[2,3]=tick*.01
+                    segment.witness.update(tick,dict(center=[0,0,tick*.01],tick=tick),pose)
+                policy.robot.pose=lambda named:pose;policy.t=6
+                target,report=segment.step(policy,observation,dict(center=[0,0,.04],tick=5))
+                self.assertEqual(segment.failed,not valid)
+                self.assertEqual(segment.release_authorized,valid)
+                if not valid:np.testing.assert_array_equal(target,observation.q)
+                self.assertEqual(segment.route['box'],[0,0,0])
+
 
 class TrialLift(unittest.TestCase):
     def test_release_needs_current_load_and_does_not_recheck_after_opening(self):
         segment,policy,observation=CartesianPhase().fixture()
         segment.route['waypoints']=[dict(name='release',q=[0.,0.]),dict(name='withdraw',q=[.1,0.])]
+        segment.route['box']=[0,0,0];segment.validated_box=np.zeros(3);policy.B=np.zeros(3)
+        segment.grasp=dict(center_local_m=[0,0,0],radius_m=.021)
         policy.last_target=np.array([0.,.2]);observation.q=policy.last_target.copy()
         for tick in range(5):
             pose=np.eye(4);pose[2,3]=tick*.01
@@ -113,5 +144,6 @@ class TrialLift(unittest.TestCase):
     def test_trial_stage_cannot_handoff_without_witness(self):
         route=dict(center=[0,0,0],box=[1,1,0],table_z_m=-1,estimated_policy_ticks=100,waypoints=[dict(name='trial_lift',q=[0.,0.]),dict(name='transport',q=[.2,0.])]);segment=module.Segment(route,0,{})
         layout=SimpleNamespace(names=['arm','finger'],groups={'right_arm':['arm'],'left_arm':[],'right_hand':['finger']},lower=np.array([-2.,-2.]),upper=np.array([2.,2.]));geometry=SimpleNamespace(check=lambda q:dict(intersections=[]),poses=lambda q:{},names=[]);p=SimpleNamespace(t=1,layout=layout,last_target=np.zeros(2),routes=SimpleNamespace(geometry=geometry),robot=SimpleNamespace(pose=lambda q:np.eye(4)));obs=SimpleNamespace(q=np.zeros(2))
+        p.B=np.asarray(route['box'],float)
         for t in range(10):p.t=t+1;_,report=segment.step(p,obs)
         self.assertEqual(segment.index,0);self.assertFalse(segment.held);self.assertEqual(report['stage'],'trial_lift')

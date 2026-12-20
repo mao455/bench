@@ -20,21 +20,26 @@ def resume():
         except BlockingIOError:raise LabError('Existing serial driver owns the lease')
         mark('serial_driver_started',pid=os.getpid())
         while True:
+            from .review import harvest, harvest_complete, update_batch
             cards=lines(SP/'experiments.jsonl');done={row['card_id'] for row in lines(SP/'results.jsonl')}
-            pending=[card for card in cards if card['id'] not in done]
+            pending=[card for card in cards if card['id'] not in done or not harvest_complete(card)]
             bounded=constrain(budget())
             if not worker_free():
                 if bounded['remaining_wall_s']<=0:
                     mark('serial_driver_stopped',reason='deadline_waiting_for_worker');return
                 time.sleep(min(15,bounded['remaining_wall_s']));continue
-            if not pending:break
+            if not pending:
+                for batch in dict.fromkeys(card['batch'] for card in cards):update_batch(batch)
+                break
             card=pending[0];run=LAB/'runs'/card['run_id']
             if live_pids(run):
                 if bounded['remaining_wall_s']<=0:return
                 time.sleep(min(15,bounded['remaining_wall_s']));continue
-            if run.exists():
-                from .review import harvest
-                harvest(card['id']);continue
+            if card['id'] in done or run.exists():
+                harvest(card['id'])
+                if not harvest_complete(card):
+                    mark('serial_driver_stopped',reason='audit_incomplete',card=card['id']);return
+                continue
             if bounded['remaining_wall_s']<bounded['per_run_seconds']+120:
                 mark('serial_driver_stopped',reason='budget');return
             from .runner import execute

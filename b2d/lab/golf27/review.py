@@ -16,7 +16,12 @@ def intersection(*values):
 
 def _score(cid):
     c=read(SP/'cards'/f'{cid}.json');run=LAB/'runs'/c['run_id']
-    if any(r['card_id']==cid for r in lines(SP/'results.jsonl')):return dict(already_harvested=c['run_id'])
+    existing=[row for row in lines(SP/'results.jsonl') if row['card_id']==cid]
+    if existing:
+        expected=dict(run_id=c['run_id'],episode=c['episodes'][0],source_hash=c['source_hash'],parameters=c['parameters'])
+        if len(existing)!=1 or any(existing[0].get(key,value)!=value for key,value in expected.items()):
+            raise LabError('Conflicting score identity')
+        return existing[0]
     if any(pid!=os.getpid() for pid in live_pids(run)):raise LabError('Run still active')
     if not (run/'status.json').exists():raise LabError('Not started; preserve reservation')
     with (run/'harvest.lock').open('a') as lock:
@@ -81,26 +86,42 @@ def harvest(cid):
     if 'already_harvested' in row:row=next(r for r in lines(SP/'results.jsonl') if r['card_id']==cid)
     from .signals import extract
     from .audit import audit_record
-    from .review import update_batch
     dest=SP/'records'/f'golf27_{cid}.json'
-    try:
-        if dest.exists() and read(dest).get('status')!='audit_error':record=read(dest)
-        else:
-            if list((run/'recordings').rglob('*.hdf5')):extract(run,c['episodes'][0])
-            record=audit_record(dict(card=cid,study='golf27',run=run.name,layout=c['episodes'][0],aliases=[cid],registration=c,score=row))
-    except Exception as e:
-        record=dict(card=cid,study='golf27',run=run.name,layout=c['episodes'][0],status='audit_error',error=repr(e),joint_event_success=None)
-        write(dest,record)
-    if record.get('status')!='audit_error':
+    with mutex():
+        if not dest.exists():
+            try:
+                if list((run/'recordings').rglob('*.hdf5')):extract(run,c['episodes'][0])
+                audit_record(dict(card=cid,study='golf27',run=run.name,layout=c['episodes'][0],aliases=[cid],registration=c,score=row))
+            except Exception as error:
+                if not dest.exists():
+                    write(dest,dict(card=cid,study='golf27',run=run.name,layout=c['episodes'][0],score=row,
+                        status='audit_error',error=repr(error),joint_event_success=None))
+        record=read(dest)
+        expected=dict(card=cid,run=c['run_id'],layout=c['episodes'][0],score=row)
+        if any(record.get(key,value)!=value for key,value in expected.items()):raise LabError('Conflicting audit identity or score')
         series=SP/'series'/f'golf27_{cid}.npz'
-        if series.exists():
+        details_path=SP/'joint_records'/f'golf27_{cid}.json'
+        if record.get('status')!='audit_error' and series.exists() and not details_path.exists():
             try:
                 details=joint_details(dict(np.load(series)),read(run/f"audit/layout_episode_{c['episodes'][0]:06d}.json"),record.get('confirmations',[None,None])[1])
-                write(SP/'joint_records'/f'golf27_{cid}.json',dict(card=cid,joints=details))
+                write(details_path,dict(card=cid,joints=details))
             except Exception as error:
-                record=dict(record,joint_detail_error=repr(error))
+                write(details_path,dict(card=cid,status='audit_error',joints=None,error=repr(error)))
     update_batch(c['batch'])
     return dict(row,joint_event_success=record.get('joint_event_success'),joint_audit_status=record.get('status'))
+
+
+def harvest_complete(card):
+    path=SP/'records'/f"golf27_{card['id']}.json"
+    if not path.exists():return False
+    record=read(path)
+    if record.get('card')!=card['id'] or record.get('run')!=card['run_id']:
+        raise LabError('Conflicting audit identity')
+    score=_score(card['id'])
+    if record.get('score',score)!=score:raise LabError('Conflicting audit score')
+    return (record.get('status')=='audit_error' or
+        not (SP/'series'/f"golf27_{card['id']}.npz").exists() or
+        (SP/'joint_records'/f"golf27_{card['id']}.json").exists())
 
 def verdict(layout,commands,geometry):
     frames=geometry.get('frames',[])[:400]
@@ -126,35 +147,76 @@ def retained_ordered_count(events):
 
 
 def review_records(cards,records,telemetry,plan,history=(),comparisons=None):
-    from .decisions import first_physical_failure, assess_handoff, handoff, discrimination, decide, next_action
+    from .decisions import first_physical_failure, assess_handoff, handoff, discrimination, decide, next_action, mechanism_key
+    if not len(cards)==len(records)==len(telemetry):raise LabError('Incomplete card/evidence pairing')
+    arms={card.get('arm') for card in cards}
+    target_arm=plan.get('target_arm','B' if 'B' in arms else next(iter(arms)) if len(arms)==1 else None)
+    declared=plan.get('discrimination',{}).get('registered_before_observation') is True
     per_run=[]
     for card,record,observed in zip(cards,records,telemetry):
+        specification=plan.get('candidates',{}).get(card.get('arm'),{})
+        targeted=target_arm is not None and card.get('arm')==target_arm
+        prediction=specification.get('load_prediction',plan.get('load_prediction') if targeted else None)
+        if prediction is None and targeted and 'measured close with no ball lift or sustained comotion' in plan.get('early_falsifiers',[]):
+            prediction=plan.get('preferred_hypothesis')
+        matches=(specification.get('parameters',card.get('parameters'))==card.get('parameters') and
+            specification.get('sha256',card.get('candidate_hash'))==card.get('candidate_hash'))
+        matches=matches and record.get('card',card['id'])==card['id'] and record.get('run',card.get('run_id'))==card.get('run_id')
+        scope=dict(arm=card.get('arm'),source_hash=card.get('source_hash'),candidate_hash=card.get('candidate_hash'),
+            parameters=card.get('parameters'),prediction=prediction)
+        refutations=[];executed_failures=[]
+        first_fault=record.get('joint60_data',{}).get('first_formal')
+        for attempt in observed.get('attempts',[]):
+            close=attempt.get('measured_closure_ticks',[]);lift=attempt.get('trial_lift_ticks',[])
+            failures=[event for event in attempt.get('physical_events',[]) if event.get('attempt')==attempt['attempt']]
+            if (attempt.get('measured_motion') or 0)>0:
+                failure=first_physical_failure(failures)
+                onset=attempt.get('motion_onset_step')
+                if failure and onset is not None and onset+2<=failure['physics_step']:
+                    executed_failures.append(dict(failure,attempt=attempt['attempt']))
+            evidence=first_physical_failure([event for event in failures if event.get('kind')=='empty_lift'])
+            compliant=record.get('joint60')=='pass' or (evidence is not None and first_fault is not None and first_fault['physics_step']>evidence['physics_step'])
+            if (declared and matches and specification and scope['source_hash'] and prediction and
+                attempt['attempt'] not in (None,'unresolved') and close and lift and min(close)<min(lift) and
+                attempt.get('empty_lift') is True and evidence is not None and compliant and
+                3*min(lift)-1<=evidence['physics_step']<=3*max(lift)-1):
+                refutations.append(dict(card=card['id'],attempt=attempt['attempt'],scope=scope,
+                    assertion=prediction,evidence=evidence))
         failure=first_physical_failure(observed.get('physical_events',[]))
-        refuted=bool(observed.get('measured_closure_ticks') and observed.get('empty_lift') is True)
-        per_run.append(dict(card=card['id'],first_failure=failure,single_refutation=refuted,
-            arrivals=observed.get('arrivals'),measured_motion=observed.get('measured_motion',0),
+        per_run.append(dict(card=card['id'],scope=scope,matches=matches,targeted=targeted and matches,
+            first_failure=failure,single_refutation=bool(refutations),refutations=refutations,
+            executed_failures=executed_failures,attempts=observed.get('attempts',[]),
+            arrivals=observed.get('arrivals'),measured_motion=observed.get('measured_motion'),
             coverage_complete=observed.get('coverage_complete') is True,
             terminal_known=record.get('status')=='complete'))
-    distribution=Counter(':'.join(str(part) for part in row['first_failure']['signature']) for row in per_run if row['first_failure'])
+    selected=[row for row in per_run if row['targeted']]
+    distribution=Counter(':'.join(str(part) for part in row['first_failure']['signature']) for row in selected if row['first_failure'])
     gains=[]
     for reference,candidate,comparable in comparisons or []:
+        if not per_run[candidate]['targeted'] or per_run[reference]['targeted'] or not per_run[reference]['matches']:continue
+        if cards[reference].get('episodes')!=cards[candidate].get('episodes'):continue
         gains.append(assess_handoff(handoff(records[reference]),handoff(records[candidate]),comparable))
     gain=next((row for row in gains if row['value'] is True),None)
     if gain is None:gain=next((row for row in gains if row['value'] is False),dict(value=None,reason='no comparable prefix and successor record'))
-    kinds={row['first_failure']['signature'][0] for row in per_run if row['first_failure']}
-    outcome='executed_empty_lift' if any(row['single_refutation'] for row in per_run) else next(iter(kinds)) if len(kinds)==1 and all(row['coverage_complete'] for row in per_run) else None
+    outcomes={'executed_empty_lift' if row['single_refutation'] else row['first_failure']['signature'][0] if row['first_failure'] else None for row in selected}
+    outcome=next(iter(outcomes)) if len(outcomes)==1 and all(row['coverage_complete'] for row in selected) else None
     discriminated=discrimination(plan.get('discrimination'),{'batch_outcome':outcome})
-    entry=dict(batch=plan.get('id','unregistered_offline'),complete_batch=all(row['terminal_known'] for row in per_run),
-        coverage_complete=bool(per_run) and all(row['coverage_complete'] for row in per_run),
-        arrivals=None if any(row['arrivals'] is None for row in per_run) else sum(row['arrivals'] for row in per_run),
-        measured_motion=None if any(row['measured_motion'] is None for row in per_run) else sum(row['measured_motion'] for row in per_run),
-        failure_distribution=dict(distribution),per_run_failures=per_run,
-        single_refutation=any(row['single_refutation'] for row in per_run),
+    entry=dict(batch=plan.get('id','unregistered_offline'),complete_batch=bool(selected) and all(row['terminal_known'] for row in selected),
+        coverage_complete=bool(selected) and all(row['coverage_complete'] for row in selected),
+        arrivals=None if not selected or any(row['arrivals'] is None for row in selected) else sum(row['arrivals'] for row in selected),
+        measured_motion=None if not selected or any(row['measured_motion'] is None for row in selected) else sum(row['measured_motion'] for row in selected),
+        history_scope=dict(arm=target_arm,mechanism=mechanism_key(plan),domain=plan.get('domain'),
+            predictions=sorted({row['scope']['prediction'] for row in selected if row['scope']['prediction']})),
+        failure_distribution=dict(distribution),per_run_failures=selected,
+        executed_failure_distribution=dict(Counter(':'.join(str(part) for part in failure['signature'])
+            for row in selected for failure in row['executed_failures'])),
+        single_refutation=any(row['single_refutation'] for row in selected),
+        refutations=[refutation for row in selected for refutation in row['refutations']],
         domain=plan.get('domain','this executed grasp configuration'),return_to=plan.get('return_to','localization_following_or_contact_support'),
-        dependents=plan.get('dependents',[]),joint_failure=any(record.get('joint60')=='fail' for record in records),
+        dependents=plan.get('dependents',[]),joint_failure=any(record.get('joint60')=='fail' for record,row in zip(records,per_run) if row['targeted']),
         new_explanation=discriminated.get('value'),discrimination=discriminated,handoff=gain)
     decision=decide([*history,entry])
-    return dict(entry=entry,per_run=per_run,history_decision=decision,
+    return dict(entry=entry,per_run=per_run,refuted_assertions=[refutation for row in per_run for refutation in row['refutations']],history_decision=decision,
         next_experiment=dict(action=next_action(decision,discriminated),missing_evidence=decision.get('missing_evidence',[]),return_to=decision.get('return_to')))
 
 
@@ -162,9 +224,18 @@ def update_batch(bid):
     from .segment_analysis import telemetry, command_rows
     from .decisions import prefix, mechanism_key
     batch=read(SP/'batches'/f'{slug(bid)}.json')
+    from .state import record_history
     cards=batch['cards'];dest=SP/'batch_reviews'/f'{bid}.json'
-    if dest.exists():return read(dest)
     paths=[SP/'records'/f"golf27_{card['id']}.json" for card in cards]
+    plan=dict(batch['plan'],id=bid)
+    plan['mechanism_key']=mechanism_key(plan)
+    if dest.exists():
+        result=read(dest)
+        expected={card['id']:sha(path) for card,path in zip(cards,paths) if path.exists()}
+        if result.get('batch')!=bid or len(expected)!=len(cards) or result.get('input_hashes')!=expected:
+            raise LabError('Frozen batch review inputs changed')
+        record_history(bid,result['entry'],dest,plan['mechanism_key'])
+        return result
     if not all(path.exists() for path in paths):return dict(state='awaiting_evidence')
     records=[read(path) for path in paths]
     observed=[telemetry(card,record) for card,record in zip(cards,records)]
@@ -175,14 +246,13 @@ def update_batch(bid):
             cutoff=observed[candidate].get('first_command_tick')
             common=prefix(command_rows(LAB/'runs'/left['run_id'],left['episodes'][0]),command_rows(LAB/'runs'/right['run_id'],right['episodes'][0]),cutoff)
             comparisons.append((reference,candidate,common['comparable']))
-    plan=dict(batch['plan'],id=bid)
-    plan['mechanism_key']=mechanism_key(plan)
     historical=[read(path) for path in sorted((SP/'auto_history').glob('*.json'))]
     history=[row['entry'] for row in historical if mechanism_key(dict(mechanism_key=row['mechanism']))==plan['mechanism_key']]
     result=review_records(cards,records,observed,plan,history,comparisons)
     result.update(batch=bid,input_hashes={card['id']:sha(path) for card,path in zip(cards,paths)},telemetry=observed)
-    write(dest,result)
-    from .state import record_history
+    with mutex():
+        if dest.exists() and read(dest)!=result:raise LabError('Conflicting batch review')
+        if not dest.exists():write(dest,result)
     record_history(bid,result['entry'],dest,plan['mechanism_key'])
     return result
 

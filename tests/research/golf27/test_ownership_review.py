@@ -1,4 +1,6 @@
-import unittest
+import tempfile, unittest
+from pathlib import Path
+from unittest.mock import patch
 import numpy as np
 from b2d.lab.golf27.segment_analysis import segment_telemetry
 
@@ -57,6 +59,22 @@ class Ownership(unittest.TestCase):
         measured=np.zeros((30,2));measured[6,0]=.04;measured[7,1]=.04;measured[8,0]=.04
         self.assertEqual(segment_telemetry(events,layers,measured)['measured_motion'],0)
 
+    def test_arm_response_cannot_hide_simultaneous_finger_response(self):
+        for names in (['wrist','right_finger2_joint1'],['right_finger2_joint1','wrist']):
+            for responding in ('both','finger','arm','late','blocked'):
+                with self.subTest(names=names,responding=responding):
+                    events,layers=records()
+                    target=[.05 if 'finger' in name else .04 for name in names]
+                    events[1]['candidate_command']=target
+                    layers[0].update(names=names,issued=[0,0] if responding=='blocked' else target)
+                    measured=np.zeros((30,2))
+                    for index,name in enumerate(names):
+                        if responding in ('both','late','blocked') or (responding=='finger')==('finger' in name):
+                            start=24 if responding=='late' else 6
+                            measured[start:start+3,index]=target[index]
+                    result=segment_telemetry(events,layers,measured)
+                    self.assertEqual(result['measured_closure_ticks'],[2] if responding in ('both','finger') else [])
+
     def test_search_and_timeout_failures_are_not_physical_counterexamples(self):
         events,layers=records()
         for tick,reason in enumerate(('finite_search_exhausted','bounded_phase_progress_exhausted'),start=3):
@@ -67,3 +85,24 @@ class Ownership(unittest.TestCase):
         events.append(dict(skill_event='mesh27_control',tick=5,stage='transport',status='aborted',reason='load_lost',holding=dict(state='lost')))
         result=segment_telemetry(events,layers,np.zeros((30,2)))
         self.assertEqual(result['physical_events'][0]['physics_step'],14)
+
+    def test_distinct_attempts_do_not_share_closure_or_lift_window(self):
+        from b2d.lab.golf27 import segment_analysis as analysis
+        events,layers=records();events[1]['attempt']=0
+        events.extend(dict(skill_event='mesh27_control',tick=tick,attempt=attempt,stage='trial_lift',status='executing')
+            for attempt,ticks in ((0,range(3,6)),(1,range(6,9))) for tick in ticks)
+        measured=np.zeros((30,2));measured[6:9,0]=.05
+        result=segment_telemetry(events,layers,measured)
+        self.assertEqual([row['measured_closure_ticks'] for row in result['attempts']],[[2],[]])
+        self.assertEqual([row['trial_lift_ticks'] for row in result['attempts']],[[3,4,5],[6,7,8]])
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);run=root/'runs/fixture';run.mkdir(parents=True);(run/'policy.log').touch()
+            (root/'signals').mkdir();(root/'series').mkdir()
+            palm=np.tile(np.eye(4),(9,2,1,1));centers=np.zeros((9,4,3))
+            palm[3:9,0,2,3]=np.arange(6)*.01
+            np.savez(root/'signals/fixture_1.npz',C=centers,palm=palm)
+            np.savez(root/'series/golf27_test.npz',q60=measured,physics_steps=np.arange(len(measured)))
+            with patch.object(analysis,'SP',root),patch.object(analysis,'LAB',root),patch.object(analysis,'events',return_value=events),patch.object(analysis,'command_rows',return_value=layers):
+                result=analysis.telemetry(dict(id='test',run_id='fixture',episodes=[1]),dict(status='complete'))
+            self.assertIsNone(result['empty_lift'])
+            self.assertEqual([round(row['palm_rise_m'],3) for row in result['attempts']],[.02,.02])

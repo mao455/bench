@@ -66,8 +66,9 @@ class IndependentControl(unittest.TestCase):
                 if branch=='finished':p.second_finished=True
                 if branch=='failed':p.second_failed=True
                 if branch=='timeout':p.second_started=100
+                if branch=='first_failed':p.second_started=None;p.mode='first_failed'
             result=[]
-            frames=sorted((ROOT/'runs/lab/runs/20261219_225549_0bc53569/audit/observations').glob('*.npz')) if real else [None]*3
+            frames=sorted((ROOT/'runs/lab/runs/20261219_225549_0bc53569/audit/observations').glob('*.npz')) if real else [None]*6
             if real and not frames:self.skipTest('recorded legal RGB/q unavailable')
             with patch.object(controller,'plan',return_value=(None,{'reason':'finite_search_no_admitted_route'})):
                 for frame in frames:
@@ -78,14 +79,22 @@ class IndependentControl(unittest.TestCase):
                     with contextlib.redirect_stdout(io.StringIO()):action=session.dispatch({'command':'get_action_chunk','observation':packet})
                     result.append(dict(action=action.tolist(),stage=p.mode,t=p.t,started=p.second_started,failed=p.second_failed,finished=p.second_finished,attempts=p.second_attempts,report=p.control_report,last=p.last_target.tolist()))
             self.assertGreater(len(result),0)
+            if not real:
+                self.assertEqual(len(result),6)
+                if branch in ('failed','finished','first_failed'):
+                    self.assertEqual(p.second_attempts,0)
+                    self.assertIsNone(p.mesh)
+                self.assertIsNone(session.dispatch({'command':'close'}))
+                self.assertFalse(session.ready)
             self.assertEqual(p.actor.calls,0)
         return json.dumps(result,sort_keys=True)
     def test_complete_blocks_all_fallbacks_and_future_RPC_state(self):
         rng=np.random.default_rng(41);base=np.tile(self.layout.initial_target,(20,1));fingers=[i for i,n in enumerate(self.layout.names) if 'finger' in n]
         blocks=[base.copy() for _ in range(4)];blocks[1][:,fingers]=0;blocks[2][:,fingers]=blocks[2][:,fingers[::-1]];blocks[3][:,fingers]=rng.uniform(-2,2,(20,len(fingers)))
-        for branch in ('unknown','no_route','failed','finished','timeout'):
-            expected=self.replay(blocks[0],branch)
-            for block in blocks[1:]:self.assertEqual(expected,self.replay(block,branch),branch)
+        for branch in ('unknown','no_route','failed','finished','timeout','first_failed'):
+            with self.subTest(branch=branch):
+                expected=self.replay(blocks[0],branch)
+                for block in blocks[1:]:self.assertEqual(expected,self.replay(block,branch),branch)
     def test_legal_recorded_RGB_prefix_is_independent(self):
         self.recorded_policy()
         a=np.zeros((20,len(self.layout.names)));b=a.copy();b[:,[i for i,n in enumerate(self.layout.names) if 'finger' in n]]=1.3
@@ -100,7 +109,8 @@ class IndependentControl(unittest.TestCase):
         self.assertEqual(flags,[True,False])
     def test_coarse_approach_cannot_descend_without_current_refinement(self):
         p=self.policy;p.reset();p.t=350;p.second_started=320;p.coarse_route=True;p.last_target=self.layout.initial_target.copy()
-        p.mesh=SimpleNamespace(active=True,index=0,route={'center':[.4,.3,.02],'waypoints':[{'name':'approach'}]})
+        p.B=np.array([1.,1.,0.])
+        p.mesh=SimpleNamespace(active=True,index=0,route={'center':[.4,.3,.02],'box':p.B.tolist(),'table_z_m':-1,'waypoints':[{'name':'approach'}]})
         q=p.last_target.copy();issued=[]
         with patch.object(controller,'held_observe',return_value=([],{'reason':'occluded'})),patch.object(p.routes.geometry,'check',return_value={'intersections':[]}),contextlib.redirect_stdout(io.StringIO()):
             for tick in range(350,383):
@@ -112,7 +122,8 @@ class IndependentControl(unittest.TestCase):
 
     def test_three_current_refinements_are_serializable_before_replanning(self):
         p=self.policy;p.reset();p.t=372;p.second_started=320;p.coarse_route=True;p.last_target=self.layout.initial_target.copy()
-        p.mesh=SimpleNamespace(active=True,index=0,route={'center':[.4,.3,.02],'waypoints':[{'name':'approach'}]})
+        p.B=np.array([1.,1.,0.])
+        p.mesh=SimpleNamespace(active=True,index=0,route={'center':[.4,.3,.02],'box':p.B.tolist(),'table_z_m':-1,'waypoints':[{'name':'approach'}]})
         detection=[{'center':[.401,.300,.021]}];output=io.StringIO()
         with patch.object(p,'event',controller.FirstBall.event.__get__(p)),patch.object(controller,'held_observe',return_value=(detection,{})),patch.object(controller,'plan',return_value=(None,{'reason':'finite_route_search_failed'})) as planner,patch.object(p.routes.geometry,'check',return_value={'intersections':[]}),contextlib.redirect_stdout(output):
             for tick in range(372,375):
@@ -125,7 +136,7 @@ class IndependentControl(unittest.TestCase):
 
     def test_missing_refinement_gets_one_checked_view_then_bounded_failure(self):
         p=self.policy;p.reset();p.second_started=300;p.coarse_route=True;p.last_target=self.layout.initial_target.copy();p.B=np.array([.5,.2,.1])
-        route=dict(center=[.4,.3,.02],waypoints=[dict(name='approach',q=p.last_target.tolist())])
+        route=dict(center=[.4,.3,.02],box=p.B.tolist(),table_z_m=-1,waypoints=[dict(name='approach',q=p.last_target.tolist())])
         p.mesh=SimpleNamespace(active=True,index=0,route=route)
         with patch.object(controller,'held_observe',return_value=([],{})),patch.object(controller,'view_plan',return_value=(route,{})) as planner,patch.object(p.routes.geometry,'check',return_value={'intersections':[]}),contextlib.redirect_stdout(io.StringIO()):
             for tick in range(350,394):p.t=tick;p.act(Obs(p.last_target.copy(),self.rgb,''))
@@ -409,6 +420,7 @@ class IndependentControl(unittest.TestCase):
 
     def test_successful_refinement_reaches_measured_approach_without_ACT(self):
         policy=self.policy;policy.reset();policy.t=350;policy.second_started=300
+        policy.B=np.array([1.,1.,0.])
         policy.last_target=self.layout.initial_target.copy();policy.coarse_route=True
         route=dict(center=[.4,.3,.02],box=[1,1,0],table_z_m=-1,estimated_policy_ticks=100,
             waypoints=[dict(name='approach',q=policy.last_target.tolist()),dict(name='close',q=policy.last_target.tolist())])
@@ -475,11 +487,40 @@ class IndependentControl(unittest.TestCase):
         self.assertEqual(policy.mode,'first_failed')
 
     def test_unverified_last_command_is_not_a_safe_fallback(self):
-        policy=self.policy;policy.reset();policy.t=400;policy.second_started=300
-        policy.last_target=self.layout.initial_target.copy()
-        with patch.object(policy.routes.geometry,'check',return_value=dict(intersections=['blocked'])),patch.object(policy,'event'):
+        policy=self.policy
+        packet=dict(joint_action=dict(qpos=self.layout.initial_target.copy()),language='',
+            observation={name:dict(rgb=value) for name,value in self.rgb.items()})
+        for branch in ('finished','failed','first_failed'):
+            with self.subTest(branch=branch),patch.object(policy,'event') as event,patch.object(controller,'plan') as planner:
+                session=GolfSession(policy);session.dispatch(dict(command='reset'))
+                policy.t=400;policy.last_target=self.layout.initial_target.copy()
+                policy.second_started=None if branch=='first_failed' else 300
+                policy.second_finished=branch=='finished';policy.second_failed=branch=='failed'
+                if branch=='first_failed':policy.mode='first_failed'
+                for query in range(6):
+                    action=session.dispatch(dict(command='get_action_chunk',observation=packet))
+                    self.assertEqual(action.shape,(1,len(self.layout.names)))
+                with patch.object(policy.routes.geometry,'check',return_value=dict(intersections=['blocked'])):
+                    with self.assertRaisesRegex(RuntimeError,'no verified safe command'):
+                        session.dispatch(dict(command='get_action_chunk',observation=packet))
+                planner.assert_not_called()
+                self.assertEqual(event.call_args.args[0],'independent_control_stopped')
+                self.assertEqual(event.call_args.kwargs['reason'],'no_checked_motion_available')
+
+    def test_fresh_box_drift_rechecks_terminal_instruction(self):
+        policy=self.policy;policy.reset();policy.t=400;policy.second_started=300;policy.second_finished=True
+        policy.last_target=self.layout.initial_target.copy();policy.B=np.array([1.,1.,0.])
+        policy.C=np.array([1.,1.,-.1]);policy.radius=.05
+        policy.mesh=SimpleNamespace(route=dict(box=policy.B.tolist(),table_z_m=-1))
+        vertices=np.array([[0,0,.1],[.01,0,.1],[0,.01,.12]])
+        policy.routes.geometry=SimpleNamespace(names=['right_palm'],meshes=[(vertices,np.array([[0,1,2]]))],
+            check=lambda named:dict(intersections=[]),poses=lambda named:{'right_palm':np.eye(4)})
+        self.environment_patch.stop()
+        with patch.object(policy.box_tracker,'update',return_value=dict(center=[0,0,.2])),patch.object(policy.stereo_box,'box',return_value=(dict(center=[0,0,.2]),{})),patch.object(controller,'orange',return_value=None),patch.object(policy,'event'):
             with self.assertRaisesRegex(RuntimeError,'no verified safe command'):
-                policy.issue(Obs(policy.last_target.copy(),self.rgb,''),policy.last_target,'independent_reobserve')
+                policy.act(Obs(policy.last_target.copy(),self.rgb,''))
+        np.testing.assert_array_equal(policy.B,[0,0,.2])
+        np.testing.assert_array_equal(policy.mesh.route['box'],[1,1,0])
 
     def test_stale_center_does_not_authorize_first_ball_descent(self):
         import first_ball

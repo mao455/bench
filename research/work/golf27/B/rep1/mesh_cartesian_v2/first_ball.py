@@ -23,7 +23,7 @@ class Policy(Hold):
         super().__init__(layout)
     def reset(self):
         super().reset();self.support_source=SupportSource();self.mode='observe';self.age=0;self.radius=None;self.C=None;self.B=None;self.confirm=0;self.goal=None;self.attempts=0;self.branch=None;self.last_visible=None;self.last_center=None;self.velocity=np.zeros(3);self.initial_center=None;self.lift_origin=None;self.held_local=None;self.start_R=None;self.cart_ref=None;self.cart_step=np.zeros(3);self.carry_local=None;self.loss_count=0;self.recoveries=0;self.box_tracker=BoxTracker();self.box_seen=None;self.capture_R=None;self.box_history=[];self.box_persistence_logged=False;self.reclaim_C=None;self.reclaim_count=0;self.box_anchor=None;self.box_anchor_samples=[];self.box_anchor_tick=None;self.route_target=None;self.route_blocked=0;self.route_attempts=0;self.route_center=None
-        self.previous_hand_q=None;self.grip_caps={};self.release_authorized=False;self.failure_ticks=0
+        self.previous_hand_q=None;self.grip_caps={};self.release_authorized=False
     def event(self,event,**kw):
         record=dict(skill_event=event,tick=self.t-1,seconds=(self.t-1)/20,mode=self.mode,
             before_action=True,attempt=getattr(self,'second_attempts',0),
@@ -35,6 +35,7 @@ class Policy(Hold):
         target,guard=checked_reference(self.layout,self.routes.geometry,obs.q,self.last_target,proposal)
         if target is None:
             self.switch('first_failed')
+            self.event('independent_control_stopped',reason='no_checked_motion_available',guard=guard)
             raise RuntimeError('First-ball control stopped: no verified safe command')
         self.control_report=dict(owner='independent_first_ball',object='table_tennis',stage=self.mode,
             proposal=np.asarray(proposal).tolist(),issued=target.tolist(),guard=guard,
@@ -65,9 +66,6 @@ class Policy(Hold):
         goal.update(self.grip_caps)
         return goal
     def act(self,obs):
-        if self.mode=='first_failed':
-            self.failure_ticks+=1
-            if self.failure_ticks>3:raise RuntimeError('First-ball attempt terminated')
         if self.t==1 or self.mode=='first_failed':return self.finish_command(obs,self.last_target)
         self.radius=float(self.prior['physical_radius_prior_m'])
         self.age+=1;q=dict(zip(self.layout.names,map(float,obs.q)));P=self.robot.pose(q)

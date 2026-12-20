@@ -43,6 +43,17 @@ class Contracts(unittest.TestCase):
  def test_training_namespace(self):self.assertEqual(run_plan(start=4001,steps=32,split='train')['expected_seeds'],[302704000])
  def test_dp_only12(self):
   with self.assertRaises(ValueError):run_plan(task='27',policy='dp')
+ def test_official_server_paths_use_upstream_and_custom_uses_snapshot(self):
+  with tempfile.TemporaryDirectory() as directory:
+   root=Path(directory);upstream=root/'Bench2Dex';snapshot=root/'snapshot'
+   with patch('b2d.launch.budget',return_value=(1190,'fixture')),patch('b2d.launch.git_sha',return_value='fixture'):
+    for policy,task in (('act','27'),('dp','12'),('hold','27')):
+     plan=run_plan(task=task,policy=policy,root=root,snapshot_dir=snapshot)
+     expected=upstream if policy in ('act','dp') else snapshot
+     self.assertEqual(Path(plan.get('server_cwd',snapshot)),expected)
+     if policy in ('act','dp'):
+      self.assertEqual(Path(plan['server_cwd'])/plan['server'][1],upstream/'script/policy_model_server.py')
+      self.assertEqual(Path(plan['server_cwd'])/plan['server'][plan['server'].index('--config')+1],upstream/f'policy/{policy.upper()}/deploy_policy.yml')
  def test_prediction_uncertainty(self):
   self.assertEqual([classify(.2,.1),classify(-.2,.1),classify(0,.1),classify(None,.1)],['pass','fail','unknown','unknown'])
  def test_first_stable_window(self):

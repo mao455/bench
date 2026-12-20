@@ -29,11 +29,11 @@ def prefix(a,b,cutoff,threshold=.03):
 
 
 def handoff(r):
-    stages=r.get('physical_stages',[]);conf=r.get('confirmations',[None]*4)
-    if len(stages)<3:return None
+    stages=r.get('physical_stages',[]);conf=r.get('confirmations')
+    if conf is None or len(conf)!=4 or len(stages)<3:return None
     golf=stages[1];delivered=conf[1] is not None
     complete=r.get('status')=='complete'
-    return dict(object_identity=True if delivered else False if complete else None,
+    return dict(complete=complete,object_identity=True if delivered else False if complete else None,
         possession=True if golf.get('measured_carry_lift_spans') or delivered else False if complete and golf.get('never_lifted20mm') is True else None,
         successor_entered=True if stages[2].get('entry') is not None else False if complete else None,
         retained_previous=r.get('first_ball_retained_through_second'),
@@ -74,34 +74,45 @@ def discrimination(predictions,observation):
 
 def assess_handoff(reference,candidate,comparable):
     if comparable is not True or reference is None or candidate is None:return dict(value=None,reason='unmatched prefix or missing successor evidence')
+    if reference.get('complete') is not True or candidate.get('complete') is not True:
+        return dict(value=None,reason='truncated handoff evidence')
+    from .review import intersection
     needed=['object_identity','possession','successor_entered','retained_previous','completed_before_deadline']
-    if any(reference.get(k) is None or candidate.get(k) is None for k in needed):return dict(value=None,reason='handoff conditions missing')
-    r=all(reference[k] for k in needed);c=all(candidate[k] for k in needed)
-    return dict(value=c and not r,reference_accepted=r,candidate_accepted=c)
+    reference_accepted=intersection(*(reference.get(key) for key in needed))
+    candidate_accepted=intersection(*(candidate.get(key) for key in needed))
+    gain=intersection(candidate_accepted,None if reference_accepted is None else not reference_accepted)
+    return dict(value=gain,reference_accepted=reference_accepted,candidate_accepted=candidate_accepted)
 
 
 def decide(history):
+    if history:
+        scope=history[-1].get('history_scope')
+        history=[row for row in history if row.get('history_scope')==scope]
     groups={row['batch']:row for row in history}
     tail=list(groups.values())[-2:]
     result=dict(qualification_eligible=not any(row.get('joint_failure') is True for row in history),
         history_batches=[row['batch'] for row in tail],research_action='collect_or_audit_evidence',
         reason='missing completed, observable attempts',missing_evidence=[])
-    refuted=[row for row in tail if row.get('single_refutation') is True]
+    current_scopes=[row['scope'] for row in tail[-1].get('per_run_failures',[])] if tail else []
+    refuted=[dict(row,refutations=[item for item in row.get('refutations',[]) if item['scope'] in current_scopes])
+        for row in tail if row.get('single_refutation') is True]
+    refuted=[row for row in refuted if row['refutations']]
     if refuted:
         return dict(result,research_action='retract_mechanism',reason='executed observable attempt contradicts a necessary prediction',
                     return_to=refuted[-1].get('return_to','contact_or_entry'),domain=refuted[-1].get('domain'),
+                    refuted_assertions=refuted[-1].get('refutations',[]),
                     invalidated_dependents=refuted[-1].get('dependents',[]))
     known=[row for row in tail if row.get('complete_batch') and row.get('coverage_complete') is True]
     if len(known)==2 and all(row.get('arrivals')==0 for row in known):
         return dict(result,research_action='backtrack_entry',return_to='entry_perception_upstream',reason='two fully observed batches never reached the intended branch')
-    for row in reversed(tail):
+    for row in tail[-1:]:
         if row.get('handoff',{}).get('value') is True:
             return dict(result,research_action='validate_successor_gain',reason='comparable measured handoff gain; independent validation required')
         evidence=row.get('discrimination',{})
         if evidence.get('value') is True:
             return dict(result,research_action='follow_discriminating_evidence',reason=evidence.get('verdict'),next_method=evidence.get('next_method'))
     if len(known)==2:
-        signatures=[set(row.get('failure_distribution',{})) for row in known]
+        signatures=[set(row.get('executed_failure_distribution',{})) for row in known]
         repeated=signatures[0]&signatures[1]
         executed=all((row.get('measured_motion') or 0)>0 for row in known)
         homogeneous=all(len(signature)==1 for signature in signatures)

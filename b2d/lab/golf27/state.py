@@ -126,7 +126,9 @@ def next_numbers():
     cards=[];batches=[]
     for root in [LEGACY_SP,*list((LEGACY_SP/'sessions').glob('*'))]:
         cards.extend(int(row['id'][1:]) for row in lines(root/'experiments.jsonl'))
-        batches.extend(int(path.stem[1:]) for path in (root/'batches').glob('G*.json'))
+        for path in (root/'batches').glob('G*.json'):
+            batches.append(int(path.stem[1:]))
+            cards.extend(int(card['id'][1:]) for card in read(path)['cards'])
     return max(cards,default=0)+1,max(batches,default=0)+1
 
 
@@ -146,6 +148,17 @@ def register_plan(plan_path):
     authorization()
     from .current import mark
     plan_path=within(plan_path,SP/'plans',True);p=read(plan_path);tv=verify_tools()
+    required=('mechanism_key','chosen_plan','evidence_source','evidence_sha256','candidates','slots','abandon_if')
+    if not isinstance(p,dict) or any(not p.get(key) for key in required):
+        raise LabError('Missing required plan input, including chosen_plan')
+    if not isinstance(p['chosen_plan'],str) or not isinstance(p['candidates'],dict) or not isinstance(p['slots'],list):
+        raise LabError('Invalid plan inputs')
+    for slot in p['slots']:
+        if not isinstance(slot,dict) or slot.get('arm') not in ('A','B'):
+            raise LabError('Invalid plan arm')
+        specification=p['candidates'].get(slot['arm'],{})
+        if not all(isinstance(specification.get(key),str) and specification[key] for key in ('path','sha256')) or not isinstance(specification.get('parameters',{}),dict):
+            raise LabError('Missing candidate input')
     if not p.get('mechanism_key'):raise LabError('A stable method identity is required')
     p['mechanism_key']=mechanism_key(p)
     validate_abandonment(p)
@@ -162,13 +175,19 @@ def register_plan(plan_path):
     with mutex():
         known=[read(path) for path in (SP/'batches').glob('*.json') if read(path).get('plan_sha256')==sha(plan_path)]
         if known:
+            if len(known)!=1:raise LabError('Conflicting batch identities for plan')
             batch=known[0]
             if batch['authorization_sha256']!=budget()['authorization_sha256']:raise PermissionError('Batch authorization drift')
+            if batch['plan']!=p:raise LabError('Frozen plan changed')
         else:
             from .stop_policy import admit_batch
-            b=admit_batch(budget(n),n)
-            pending=[c for c in lines(SP/'experiments.jsonl') if c['id'] not in {r['card_id'] for r in lines(SP/'results.jsonl')}]
+            completed={row['card_id'] for row in lines(SP/'results.jsonl')}
+            registered={row['id'] for row in lines(SP/'experiments.jsonl')}
+            pending=[card for path in (SP/'batches').glob('*.json') for card in read(path)['cards']
+                if card['id'] not in completed or card['id'] not in registered or not (SP/'cards'/f"{card['id']}.json").exists()]
+            pending.extend(card for card in lines(SP/'experiments.jsonl') if card['id'] not in completed)
             if pending:raise LabError('Finish existing batch before allocating another')
+            b=admit_batch(budget(n),n)
             start,bnumber=next_numbers();bid=f'G{bnumber:03d}';layouts=next_layout(unique);cards=[]
             for offset,slot in enumerate(slots):
                 candidate=within(PROJECT/p['candidates'][slot['arm']]['path'],PROJECT/'research/work',True);h=candidate_hash(candidate)
@@ -187,8 +206,13 @@ def register_plan(plan_path):
             dest=SP/'cards'/f'{c["id"]}.json'
             if dest.exists() and read(dest)!=c:raise LabError('Immutable card changed')
             if not dest.exists():write(dest,c)
-            if c['id'] not in {r['id'] for r in lines(SP/'experiments.jsonl')}:append(SP/'experiments.jsonl',c)
-            register('golf27_card','golf27_'+c['id'],dest,'reserved',dict(study='golf27',run_id=c['run_id']))
+            existing=[row for row in lines(SP/'experiments.jsonl') if row['id']==c['id']]
+            if existing and existing!=[c]:raise LabError('Experiment registration changed')
+            if not existing:append(SP/'experiments.jsonl',c)
+            with registry() as db:
+                entity=db.execute('select kind,path from entities where id=?',('golf27_'+c['id'],)).fetchone()
+            if entity and entity!=('golf27_card',str(dest)):raise LabError('Card registry identity changed')
+            if not entity:register('golf27_card','golf27_'+c['id'],dest,'reserved',dict(study='golf27',run_id=c['run_id']))
     return batch
 
 

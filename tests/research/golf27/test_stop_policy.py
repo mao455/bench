@@ -3,7 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 from b2d.lab.core import LabError
 from b2d.lab.golf27.stop_policy import constrain, admit_batch
-from b2d.lab.golf27 import auto, current
+from b2d.lab.golf27 import auto, current, review
 from b2d.lab.core import append, write
 
 
@@ -22,7 +22,7 @@ class Stops(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
             card=dict(id='G001',run_id='never_started')
-            with patch.object(auto,'authorization'),patch.object(auto,'SP',root),patch.object(auto,'LAB',root),patch.object(auto,'mark'),patch.object(auto,'budget',return_value={}),patch.object(auto,'constrain',return_value=dict(remaining_wall_s=0,per_run_seconds=900)),patch.object(auto,'worker_free',return_value=True),patch.object(auto,'live_pids',return_value=[]),patch.object(auto,'lines',side_effect=[[card],[]]),patch('b2d.lab.golf27.runner.execute') as execute:
+            with patch.object(auto,'authorization'),patch.object(auto,'SP',root),patch.object(review,'SP',root),patch.object(auto,'LAB',root),patch.object(auto,'mark'),patch.object(auto,'budget',return_value={}),patch.object(auto,'constrain',return_value=dict(remaining_wall_s=0,per_run_seconds=900)),patch.object(auto,'worker_free',return_value=True),patch.object(auto,'live_pids',return_value=[]),patch.object(auto,'lines',side_effect=[[card],[]]),patch('b2d.lab.golf27.runner.execute') as execute:
                 auto.resume()
             execute.assert_not_called()
 

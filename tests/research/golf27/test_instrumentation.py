@@ -71,6 +71,31 @@ class MissingWindowTests(unittest.TestCase):
 
 from b2d.lab.golf27.audit import classify_joint_delivery, stable_starts, joint_event, ordered_exposure
 class OrderedExposure(unittest.TestCase):
+ def test_audit_rejects_reversed_equal_and_confirmation_boundary_faults(self):
+  from unittest.mock import patch
+  from b2d.lab import core
+  from b2d.lab.golf27 import audit as module
+  for first_confirm,second_confirm,fault in ((25,20,None),(20,20,None),(10,20,59),(10,20,60),(10,20,None)):
+   with self.subTest(first=first_confirm,second=second_confirm,fault=fault),tempfile.TemporaryDirectory() as directory:
+    root=Path(directory);run=root/'runs/fixture';(run/'recordings').mkdir(parents=True);(root/'series').mkdir()
+    measured=np.zeros((90,1))
+    if fault is not None:measured[fault,0]=-.001
+    q=np.r_[np.zeros((1,1)),measured[2:87:3]];commands=np.zeros_like(q)
+    with h5py.File(run/'recordings/episode_000001.hdf5','w') as recording:
+     recording['robot/qpos']=q;recording['action/commanded']=commands
+    core.write(run/'audit/layout_episode_000001.json',dict(active_joint_names=['joint'],lower=[0],upper=[1]))
+    core.write(run/'status.json',dict(state='executed'))
+    core.write(run/'audit/summary.json',dict(episodes=[dict(episode=1,native_success=False)]))
+    for step in range(90):core.append(run/'audit/action_trace.jsonl',dict(episode=1,qpos_post_step=measured[step].tolist(),full_target=[0.],physics_step=step,policy_queries=step//3+1))
+    good=np.zeros((30,4),bool);inside=np.ones_like(good)
+    good[first_confirm-9:first_confirm+1,0]=True;good[second_confirm-9:second_confirm+1,1]=True
+    with patch.object(module,'LAB',root),patch.object(module,'SP',root),patch.object(module,'PROJECT',root),patch.object(module,'conditions',return_value=(inside,good,np.zeros((30,4)))):
+     result=module.audit_record(dict(card='fixture',study='golf27',run='fixture',layout=1,aliases=[],score={},registration={}))
+    expected=first_confirm<second_confirm and fault!=59
+    self.assertIs(result['joint_event_success'],expected)
+    self.assertIs(result['first_ball_retained_through_second'],first_confirm<second_confirm)
+    if fault==60:self.assertEqual(result['violation_relative_to_second'],'after_confirmation')
+
  def test_cannot_skip_missing_second_delivery(self):
   from b2d.lab.golf27.audit import ordered_exposure
   v=ordered_exposure([10,None,30,40],50,np.zeros((150,1)),None,True,True,True)

@@ -57,6 +57,7 @@ class Execution(unittest.TestCase):
             launch.assert_not_called()
 
     def test_interrupted_temporary_registration_resumes_without_new_sample(self):
+        from b2d.lab.golf27 import review
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);study=root/'study';lab=root/'lab'
             source=root/'evidence.json';core.write(source,dict(observation='fixture'))
@@ -77,6 +78,7 @@ class Execution(unittest.TestCase):
             with contextlib.ExitStack() as stack:
                 for module,name,value in ((state,'SP',study),(stop_policy,'SP',study),(state,'LEGACY_SP',study),(state,'PROJECT',root),(state,'LAB',lab),(core,'LAB',lab)):
                     stack.enter_context(patch.object(module,name,value))
+                stack.enter_context(patch.object(review,'SP',study))
                 stack.enter_context(patch('b2d.lab.golf27.current.mark'))
                 stack.enter_context(patch.object(state,'authorization',return_value=receipt))
                 stack.enter_context(patch.object(state,'verify_tools',return_value={}))
@@ -159,6 +161,60 @@ class Execution(unittest.TestCase):
                 with self.assertRaises(core.LabError):review.harvest(card['id'])
                 self.assertEqual(core.sha(study/'auto_history/G001.json'),history_hash)
 
+    def test_predecessor_history_repaired_before_later_dispatch_or_admission(self):
+        from b2d.lab.golf27 import auto, review, runner, segment_analysis
+        for entrypoint in ('resume','register'):
+            with self.subTest(entrypoint=entrypoint),tempfile.TemporaryDirectory() as directory,contextlib.ExitStack() as stack:
+                root=Path(directory);study=root/'study';lab=root/'lab';study.mkdir();lab.mkdir()
+                first=dict(id='G001',study='golf27',batch='G001',arm='B',run_id='first',episodes=[1601],binding={'fixture':True},source_hash='source',parameters=dict(grasp_index=0))
+                second=dict(first,id='G002',batch='G002',run_id='second',episodes=[1602])
+                for module in (auto,review,state,segment_analysis,runner):
+                    stack.enter_context(patch.object(module,'SP',study))
+                    if hasattr(module,'LAB'):stack.enter_context(patch.object(module,'LAB',lab))
+                    if hasattr(module,'PROJECT'):stack.enter_context(patch.object(module,'PROJECT',root))
+                stack.enter_context(patch('b2d.lab.golf27.current.mark'))
+                stack.enter_context(patch.object(auto,'mark'))
+                stack.enter_context(patch.object(state,'authorization'))
+                stack.enter_context(patch.object(state,'verify_tools',return_value={}))
+                stack.enter_context(patch.object(auto,'authorization'))
+                stack.enter_context(patch.object(auto,'budget',return_value={}))
+                stack.enter_context(patch.object(auto,'constrain',return_value=dict(remaining_wall_s=2000,per_run_seconds=900)))
+                stack.enter_context(patch.object(auto,'worker_free',return_value=True))
+                stack.enter_context(patch.object(auto,'live_pids',return_value=[]))
+                for card in (first,second):
+                    core.write(study/f"cards/{card['id']}.json",card)
+                    core.write(study/f"batches/{card['batch']}.json",dict(id=card['batch'],cards=[card],plan=dict(mechanism_key='support')))
+                    core.append(study/'experiments.jsonl',card)
+                score=dict(card_id='G001',run_id='first',episode=1601,native=None)
+                core.append(study/'results.jsonl',score)
+                core.write(study/'records/golf27_G001.json',dict(card='G001',run='first',status='audit_error',score=score))
+                with patch.object(state,'record_history',side_effect=OSError('after review')):
+                    with self.assertRaises(OSError):review.update_batch('G001')
+                def dispatched(cid):
+                    self.assertTrue((study/'auto_history/G001.json').exists())
+                    self.assertEqual(cid,'G002')
+                    value=dict(card_id=cid,run_id='second',episode=1602,native=None)
+                    core.append(study/'results.jsonl',value)
+                    core.write(study/'records/golf27_G002.json',dict(card=cid,run='second',status='audit_error',score=value))
+                dispatch=stack.enter_context(patch.object(runner,'execute',side_effect=dispatched))
+                if entrypoint=='resume':
+                    for repeat in range(2):auto.resume()
+                    self.assertEqual(dispatch.call_count,1)
+                else:
+                    source=root/'evidence.json';core.write(source,{})
+                    plan=dict(chosen_plan='support',mechanism_key='support',evidence_source='evidence.json',evidence_sha256=core.sha(source),
+                        slots=[dict(arm='B',layout_offset=0)],candidates=dict(B=dict(path='research/work/candidate',sha256='fixture')),
+                        abandon_if=dict(observable='load',possible_values=['absent'],alternative_method='entry',alternative_mechanism_key='entry'))
+                    core.write(study/'plans/new.json',plan)
+                    for repeat in range(2):
+                        with self.assertRaisesRegex(core.LabError,'existing batch'):state.register_plan(study/'plans/new.json')
+                    dispatch.assert_not_called()
+                self.assertTrue((study/'auto_history/G001.json').exists())
+                history=core.read(study/'auto_history/G001.json');history['entry']['batch']='conflict'
+                core.write(study/'auto_history/G001.json',history)
+                with self.assertRaisesRegex(core.LabError,'History changed'):review.repair_missing_history()
+                self.assertEqual(core.read(study/'auto_history/G001.json'),history)
+
     def test_one_source_two_parameter_inputs_and_frozen_loader(self):
         original=core.PROJECT
         candidate_relative='research/work/golf27/B/rep1/mesh_cartesian_v2'
@@ -171,10 +227,10 @@ class Execution(unittest.TestCase):
             shutil.copytree(model,root/'data/dex2bench_dataset/Robots_p/ur5+wuji')
             with patch.object(core,'PROJECT',root),patch.object(core,'PROTOCOL',root/'configs/research/protocol.yaml'),patch.object(core,'LAB',Path(directory)/'lab'),patch.object(core,'register') as register,patch.object(core.subprocess,'check_output',return_value='fixture-commit'):
                 first=core.snapshot(root/candidate_relative,dict(grasp_index=0))
-                second=core.snapshot(root/candidate_relative,dict(grasp_index=1))
+                second=core.snapshot(root/candidate_relative,dict(grasp_index=1,grasp_objective='support'))
                 self.assertNotEqual(first.name,second.name)
                 self.assertEqual(core.verify_snapshot(first)['files'],core.verify_snapshot(second)['files'])
-                for parameters in (dict(grasp_index=-1),dict(grasp_index=True),dict(grasp_index=2),dict(unknown=1)):
+                for parameters in (dict(grasp_index=-1),dict(grasp_index=True),dict(grasp_index=2),dict(grasp_objective='unknown'),dict(unknown=1)):
                     with self.assertRaises(core.LabError):core.candidate_spec(root/candidate_relative,parameters)
                 (root/candidate_relative/'controller.py').write_text('raise RuntimeError("changed development tree")')
                 core.verify_snapshot(first)

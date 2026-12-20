@@ -12,6 +12,26 @@ def records(stage='close',tick=2,protected=False):
 
 
 class Ownership(unittest.TestCase):
+    def test_missing_timeline_cannot_count_two_complete_zero_arrivals(self):
+        from b2d.lab.golf27 import segment_analysis as analysis
+        from b2d.lab.golf27.review import review_records
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);run=root/'runs/fixture';run.mkdir(parents=True);(run/'policy.log').touch()
+            (root/'series').mkdir()
+            np.savez(root/'series/golf27_test.npz',q60=np.zeros((3570,1)),physics_steps=np.arange(3570))
+            card=dict(id='test',arm='B',run_id='fixture',episodes=[1]);record=dict(status='complete',n=1190)
+            event=dict(skill_event='decision',tick=0,mode='first_failed')
+            row=dict(tick=0,q=[0.],issued=[0.],controller=dict(stage='first_failed'))
+            for complete in (False,True):
+                events=[dict(event,tick=tick) for tick in range(1190)] if complete else [event]
+                layers=[dict(row,tick=tick) for tick in range(1190)] if complete else [row]
+                with patch.object(analysis,'SP',root),patch.object(analysis,'LAB',root),patch.object(analysis,'events',return_value=events),patch.object(analysis,'command_rows',return_value=layers):
+                    observed=analysis.telemetry(card,record)
+                self.assertEqual(observed['coverage_complete'],complete)
+                first=review_records([card],[record],[observed],dict(id='one'))
+                second=review_records([card],[record],[observed],dict(id='two'),[first['entry']])
+                self.assertEqual(second['next_experiment']['action']=='backtrack_entry',complete)
+
     def test_H008_inherited_protection_never_becomes_takeover(self):
         layers=[dict(tick=tick,issued=[.1],controller=dict(owner='independent_golf')) for tick in range(1195)]
         result=segment_telemetry([],layers,np.ones((3600,1)))

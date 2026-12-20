@@ -220,6 +220,15 @@ def review_records(cards,records,telemetry,plan,history=(),comparisons=None):
         next_experiment=dict(action=next_action(decision,discriminated),missing_evidence=decision.get('missing_evidence',[]),return_to=decision.get('return_to')))
 
 
+def repair_missing_history():
+    """Finish durable predecessor reviews before any admission or dispatch."""
+    settled={row['card_id'] for row in lines(SP/'results.jsonl')}
+    for path in sorted((SP/'batches').glob('*.json')):
+        batch=read(path);bid=batch['id']
+        if not (SP/'batch_reviews'/f'{bid}.json').exists():continue
+        if all(card['id'] in settled for card in batch['cards']):update_batch(bid)
+
+
 def update_batch(bid):
     from .segment_analysis import telemetry, command_rows
     from .decisions import prefix, mechanism_key

@@ -20,7 +20,8 @@ def resume():
         except BlockingIOError:raise LabError('Existing serial driver owns the lease')
         mark('serial_driver_started',pid=os.getpid())
         while True:
-            from .review import harvest, harvest_complete, update_batch
+            from .review import harvest, harvest_complete, update_batch, repair_missing_history
+            repair_missing_history()
             cards=lines(SP/'experiments.jsonl');done={row['card_id'] for row in lines(SP/'results.jsonl')}
             pending=[card for card in cards if card['id'] not in done or not harvest_complete(card)]
             bounded=constrain(budget())

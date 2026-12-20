@@ -79,6 +79,10 @@ def candidate_spec(candidate, parameters=None):
         if type(index) is not int or not 0<=index<len(plans):
             raise LabError('Invalid grasp index')
         parameters['grasp_index']=index
+    if 'grasp_objective' in spec.get('runtime_parameters',[]):
+        objective=parameters.get('grasp_objective','travel')
+        if objective not in ('travel','support'):raise LabError('Invalid grasp objective')
+        parameters['grasp_objective']=objective
     return spec,entry,parameters
 
 

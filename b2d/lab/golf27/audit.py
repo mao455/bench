@@ -129,7 +129,7 @@ def audit_record(row):
         formal=joint_event(ex,q60,a60,steps,queries,names,lo,hi,TOLERANCE_RAD,'first');diagnostic=joint_event(ex,q60,a60,steps,queries,names,lo,hi,DIAGNOSTIC_RAD,'first');peak=joint_event(ex,q60,a60,steps,queries,names,lo,hi,TOLERANCE_RAD,'peak')
         jointdata=dict(first_formal=formal,first_diagnostic=diagnostic,peak=peak,alignment_max_rad=alignment_error,issued_command_alignment_max_rad=cmd_error,physics_steps=len(steps),trace_sha256=hasher.hexdigest(),initial_q_compliant=bool(np.maximum(np.maximum(lo-q[0],q[0]-hi),0).max()<=TOLERANCE_RAD),joint_spans=[dict(joint=name,formal_spans=blocks(ex[:,j]>TOLERANCE_RAD),diagnostic_spans=blocks(ex[:,j]>DIAGNOSTIC_RAD),formal_duration_s=float((ex[:,j]>TOLERANCE_RAD).sum()/60),peak_rad=float(ex[:,j].max())) for j,name in enumerate(names) if np.any(ex[:,j]>TOLERANCE_RAD)])
     first_confirm,second=confirmations[:2]
-    retain=None if first_confirm is None or second is None else bool(inside[first_confirm:second+1,0].all())
+    retain=None if first_confirm is None or second is None else bool(first_confirm<second and inside[first_confirm:second+1,0].all())
     joint_prefix=None if second is None or not aligned else bool(jointdata['initial_q_compliant'] and (formal is None or formal['physics_step']>3*second-1))
     joint_success=None if not aligned or (second is None and not complete) else bool(first_confirm is not None and second is not None and first_confirm<second and retain and joint_prefix)
     stage_rows=ordered_exposure(confirmations,n,ex,formal,jointdata.get('initial_q_compliant'),aligned,complete)

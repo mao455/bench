@@ -141,7 +141,14 @@ def telemetry(card,record):
     path=SP/'series'/f"golf27_{card['id']}.npz"
     series=dict(np.load(path)) if path.exists() else {}
     result=segment_telemetry(event_rows,layers,series.get('q60'),series.get('physics_steps'))
-    result['coverage_complete']=record.get('status')=='complete' and bool(layers) and bool(event_rows) and result['motion_evidence_available']
+    count=record.get('n',1190)
+    ticks=[row.get('tick',row.get('query',1)-1) for row in layers]
+    timeline_complete=(type(count) is int and 0<count<=1190 and ticks==list(range(count)))
+    phases_complete=timeline_complete and all(row.get('controller',{}).get('stage') is not None for row in layers)
+    physics_complete=result['motion_evidence_available'] and len(series.get('q60',[]))>=3*count
+    result['coverage_complete']=record.get('status')=='complete' and phases_complete and bool(event_rows) and physics_complete
+    result['coverage']=dict(policy_ticks=len(ticks),expected_ticks=count,timeline_complete=timeline_complete,
+        phase_records_complete=phases_complete,physics_complete=physics_complete)
     if not result['coverage_complete']:
         if result['arrivals']==0:result['arrivals']=None
         if result['measured_motion']==0:result['measured_motion']=None

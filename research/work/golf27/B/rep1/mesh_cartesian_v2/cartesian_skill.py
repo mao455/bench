@@ -82,7 +82,7 @@ class Segment:
         for index in range(self.index,len(self.route['waypoints'])):
             stage=self.route['waypoints'][index]
             nodes=stage.get('cartesian_nodes',[stage['q']])
-            start=self.node_index if index==self.index else 0
+            start=getattr(self,'node_index',0) if index==self.index else 0
             if changed:
                 for node in nodes[start:]:
                     target=np.asarray(node,float)
@@ -125,6 +125,7 @@ class Segment:
         valid,box_report=self.check_box(p,measured,box)
         if not valid:
             self.active=False;self.failed=True;self.failure_reason='box_route_invalidated'
+            if name=='release':self.release_authorized=False
             return measured.copy(),dict(stage=name,status='aborted',reason=self.failure_reason,
                 box=box_report,holding=holding,held_witness=self.held,changed=bool(np.max(abs(measured-last))>1e-7))
         arms=[names.index(joint) for group in ('right_arm','left_arm') for joint in p.layout.groups[group]]

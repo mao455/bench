@@ -4,8 +4,10 @@ Accepts legal q and estimated centers only. The returned route is nominal,
 sampled geometry; online observation and measured holding are separate gates.
 """
 import time
+import copy,itertools
 import numpy as np
 import fcl
+import trimesh
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 from table_domain import support_gap
@@ -111,7 +113,91 @@ def connect(geometry,layout,a,b,table,box,deadline):
     return None,dict(reason='finite_connection_search_missed')
 
 
+def support_shapes(robot,geometry,layout,grasp):
+    """Fit lower-hemisphere support, then rank its worst sampled geometry.
+
+    Center and joint perturbations are nominal uncertainty samples, not force
+    measurements or a guarantee of contact. Whole-route guards still admit motion.
+    """
+    seed=layout.initial_target.astype(float).copy()
+    for name,value in grasp['closed_hand'].items():seed[layout.names.index(name)]=value
+    palm=robot.pose(dict(zip(layout.names,seed)));R=np.asarray(grasp['orientation'])
+    local=np.asarray(grasp['center_local_m']);radius=grasp['radius_m']
+    fingers=grasp.get('fingers',[1,2]);meshes={}
+    for finger in fingers:
+        link=f'right_finger{finger}_tip_link';index=geometry.names.index(link)
+        meshes[finger]=(link,trimesh.Trimesh(*geometry.meshes[index],process=False))
+    def surfaces(q,center):
+        rows=[];named=dict(zip(layout.names,q))
+        for finger,(link,mesh) in meshes.items():
+            pose=robot.pose(named,link);point,distance,face=trimesh.proximity.closest_point(mesh,(pose[:3,:3].T@(center-pose[:3,3]))[None,:])
+            point=pose[:3,:3]@point[0]+pose[:3,3]
+            direction=R@palm[:3,:3].T@(point-center)
+            normal=R@palm[:3,:3].T@pose[:3,:3]@mesh.face_normals[face[0]]
+            rows.append(dict(finger=finger,gap_m=float(distance[0]-radius),height_m=float(direction[2]),
+                direction=direction/np.linalg.norm(direction),normal=normal))
+        return rows
+    candidates=[]
+    for fraction in (0.,.2,.4):
+        depth=radius*fraction;target_local=local+R.T@np.array([0.,0.,depth])
+        center=palm[:3,:3]@target_local+palm[:3,3];closed=seed.copy()
+        for finger in fingers:
+            ids=[layout.names.index(f'right_finger{finger}_joint{joint}') for joint in range(1,5)]
+            initial=seed[ids].copy()
+            def residual(values):
+                q=closed.copy();q[ids]=values
+                item=next(row for row in surfaces(q,center) if row['finger']==finger)
+                return np.r_[item['gap_m']-.0002,item['height_m']+depth,.0002*(values-initial)]
+            fit=least_squares(residual,initial,bounds=(np.maximum(layout.lower[ids]+.08,initial-.35),
+                np.minimum(layout.upper[ids]-.08,initial+.35)),max_nfev=35,diff_step=1e-3)
+            if np.isfinite(fit.x).all():closed[ids]=fit.x
+        nominal=surfaces(closed,center)
+        if any(abs(row['gap_m'])>.002 or row['normal']@(-row['direction'])<.5 for row in nominal):continue
+        worst_height=-float('inf');worst_gap=0.;opposition=[]
+        for offset in [np.zeros(3),*[np.array(value)*.005 for value in itertools.product((-1,1),repeat=3)]]:
+            for error in (-.03,0.,.03):
+                trial=closed.copy()
+                for finger in fingers:
+                    index=layout.names.index(f'right_finger{finger}_joint3');trial[index]+=error
+                observed=surfaces(trial,center+palm[:3,:3]@R.T@offset)
+                worst_height=max(worst_height,max(row['height_m'] for row in observed))
+                worst_gap=max(worst_gap,max(row['gap_m'] for row in observed))
+                directions=[row['direction'][:2]/max(1e-9,np.linalg.norm(row['direction'][:2])) for row in observed]
+                opposition.append(min(float(a@b) for a,b in itertools.combinations(directions,2)))
+        quality=dict(status='nominal_support_hypothesis',depth_m=depth,worst_support_height_m=worst_height,
+            worst_positive_gap_m=worst_gap,worst_horizontal_opposition=max(opposition),
+            nominal_surfaces=[dict(finger=row['finger'],gap_m=row['gap_m'],height_m=row['height_m']) for row in nominal],
+            uncertainty=dict(center_half_width_m=.005,distal_following_rad=.03,samples=27),
+            prediction='lower opposed surfaces carry the sphere in the fixed trial lift',
+            falsifier='measured lower-side approach and closure followed by observable empty lift',force_certificate=False)
+        candidate=copy.deepcopy(grasp);candidate['center_local_m']=target_local.tolist()
+        candidate['closed_hand']={name:float(closed[layout.names.index(name)]) for name in grasp['closed_hand']}
+        candidate['grasp_quality']=quality;candidates.append(candidate)
+    candidates.sort(key=lambda candidate:(candidate['grasp_quality']['worst_support_height_m'],
+        candidate['grasp_quality']['worst_positive_gap_m']))
+    return candidates
+
+
 def plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds=25):
+    if grasp.get('objective','travel')=='travel':
+        return _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds)
+    begin=time.monotonic();candidates=support_shapes(robot,geometry,layout,grasp);attempts=[]
+    for candidate in candidates:
+        remaining=seconds-(time.monotonic()-begin)
+        if remaining<1:break
+        route,report=_plan_route(robot,geometry,layout,measured,center,box,candidate,remaining_ticks,remaining)
+        attempts.append(dict(quality=candidate['grasp_quality'],reason=report['reason']))
+        if route is not None:
+            route['grasp']=candidate;route['grasp_quality']=candidate['grasp_quality']
+            report.update(grasp_quality=candidate['grasp_quality'],
+                ranking='worst sampled necessary-finger support height, then gap; travel only within a hard-feasible shape',
+                shape_candidates=[item['grasp_quality'] for item in candidates],shape_attempts=attempts)
+            return route,report
+    return None,dict(reason='finite_support_route_search_missed',shape_attempts=attempts,
+        shape_candidates=[item['grasp_quality'] for item in candidates],elapsed_s=time.monotonic()-begin)
+
+
+def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds=25):
     """Choose a feasible contact branch before connecting its approach and delivery.
 
     The hand is preshaped at the measured wrist, then the arm moves. Each

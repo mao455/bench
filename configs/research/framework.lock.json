@@ -14,7 +14,7 @@
     "b2d/lab/__init__.py": "0534fbb701b31b7e5b639fbda773effdf7a73fed2dffedd29e8fd0e882d63eb0",
     "b2d/lab/__main__.py": "8ff997fd7b490463b74e255555d972f9e7abda6db3d47f845aff894a99cca220",
     "b2d/lab/act_adapter.py": "d4953bc259cba58604f83047a58040fb3962812419bcbaa338ee98699bf27ad1",
-    "b2d/lab/core.py": "bc36bf52c1f94670c0033252c34abcc57b4a7775c7ef4b4942be02ab282eab36",
+    "b2d/lab/core.py": "ff58cd2b31bd5a4b80629db70fc38093203f2cca192f90c10b81067952dffa12",
     "b2d/lab/data.py": "2c0ac7186ec053a4f50bc74b5598dfbc01e40beb26ac5d5ab010152e9cccfc01",
     "b2d/lab/evaluation.py": "86e0ee06d98c2cf0323667383c0e1472cc4c323a3e213530ec34a474545065ae",
     "b2d/lab/geometry.py": "89b50d371c0e7dbd3f92b422448289addabb61af59a2a8ee810e85b6bd2865af",
@@ -29,19 +29,19 @@
     "b2d/lab/workflow.py": "ee888d14e3723cc0693b1c49779f6fd84f56d073bb5654d96a55db1020ff6420",
     "b2d/lab/golf27/__init__.py": "193edf51594eb995a83b63a11f513073ca350145c1133e8921052aa6cb541a4b",
     "b2d/lab/golf27/__main__.py": "5d654f9ef71d25e34993e8e0255e3d0a03bb240af72de1f1f769359d1a0f73c7",
-    "b2d/lab/golf27/auto.py": "9b31e9c1acb65af617d2276c95f177238d05fd4bb429f56841567e4256f25694",
-    "b2d/lab/golf27/state.py": "0d20640db735ef56580de00a25c4b110da56c4eb015819dfdb0ccf5cae5480d4",
+    "b2d/lab/golf27/auto.py": "1393600254720f9633f29b69fdbe17983f70e1677d75fe1cedf62cb6d4eb8a5f",
+    "b2d/lab/golf27/state.py": "81297a57c2917629276e5b6b04de71d2da5c50a4f68c09fc1129ee4354e41223",
     "b2d/lab/golf27/stop_policy.py": "b2e5973bd5ed74cbc03f502ac1fb71d38c7060af95655783951683691b6e5dea",
     "b2d/lab/golf27/runner.py": "766665745f835642bf02b8288e188f252b9ac150efc67961006b7dc69c46362f",
     "b2d/lab/golf27/service.py": "5ce30fdd3e178e18df6a7f8536c052c7fe75102bc6861d7549382197171a9f57",
     "b2d/lab/golf27/current.py": "33097082157608a3fa93caea58817e684b7d229c66ebc90e08cc038609bddc05",
-    "b2d/lab/golf27/review.py": "af1561bcf6925c97fd3c29e2f68bda2a57d9b76cab490838bf5e9e2f18ddd324",
-    "b2d/lab/golf27/decisions.py": "f6d6da05652266628a1564c3360ac15cd3658fcfa6a2733f5771f3b75b12938f",
-    "b2d/lab/golf27/audit.py": "58f4edcc28a146db765227be82a84b4c0d497828dec31139db9865a72886cad3",
+    "b2d/lab/golf27/review.py": "d824f628c14659724476fc08fd6b93e92fdfdb1e170b3a608f3e1691ae99094e",
+    "b2d/lab/golf27/decisions.py": "ba0c364496b24046cfbdbe76797ade501fe3b7a8cc0a0357516b94e77d426f1d",
+    "b2d/lab/golf27/audit.py": "08aef9953a2fc814daacf501786353bd4252c758340e0f4935c2d8fb55e42245",
     "b2d/lab/golf27/joints.py": "d805398e44414d60f4a514438e49496870c271d1a4eab044ee111dd3b5db3e64",
     "b2d/lab/golf27/signals.py": "bf752482e9e8afdae293347086181de6e0b856f22524abcec4b951e51be2aa7a",
     "b2d/lab/golf27/geometry.py": "848d20309001f6e343b5c34aedcf069e095c395031b4396491ec3b56b5863d2b",
-    "b2d/lab/golf27/segment_analysis.py": "b138f463c8f543664056cd5e110a8607468cc7612031dc1fe88b6d6568604834",
+    "b2d/lab/golf27/segment_analysis.py": "935db87096f2e82c77801c96fc1dfce558d2dd8b14a0ad7e4189a946db860b61",
     "configs/research/protocol.yaml": "edbb37b2c71889b23e60a247d894a7f6e7994893af9db0e33491b7906d22f1f1",
     "configs/research/protocol.lock.json": "f06fe73d81047e6abf7a6fe2e8ac3a937436247327e75975a38dfd9a588c2227",
     "configs/research/official.lock.json": "4b7354a1190deb8f2c9fe465f56111cc7fe87e128703a054abe5b23b187defd0",
@@ -50,39 +50,39 @@
     "configs/tasks/12.json": "6493ede57878bb7196643fc4ab512a9c0c73f976707ef06ce8f7738748cdc50a",
     "configs/tasks/34.json": "d8ee84067b4aa00b11bc1713d2ab194a4057e8c6a7a7e15b9e30d2229fac4a76"
   },
-  "parent_commit": "5fb9250374e7aac729010db158f453a7014226a3",
-  "parent_lock_sha256": "970c1497fed19e4c8b7868bb829acf22d1667859827e8f68d82735a3464a7790",
+  "parent_commit": "89d09d1230d050fdfc56979ae8d0c45c6a4878ae",
+  "parent_lock_sha256": "ca96ef0bb20953016906a615b7cb8d18999ca948c65243c61aaa4d2329ab57f7",
   "scope": "explicit public runtime, protocol, authorization, isolation, evaluation, audit and safety dependencies",
   "revision": {
-    "reason": "offline local-completion, scoped evidence, interrupted harvest and upstream baseline launch fixes",
+    "reason": "ordered compliant handoff, full timeline coverage, predecessor history recovery and explicit grasp objective binding",
     "files": {
-      "b2d/lab/runner.py": {
-        "before": "bb6fd4adf905edfc915e944fe6923d9ea7d9abe966b5c77ab7b063defeb3459a",
-        "after": "1a963d9bdfbf09f1f3e846736751259d813b8aaa8abb3c22396aac6075ded7d9"
+      "b2d/lab/core.py": {
+        "before": "bc36bf52c1f94670c0033252c34abcc57b4a7775c7ef4b4942be02ab282eab36",
+        "after": "ff58cd2b31bd5a4b80629db70fc38093203f2cca192f90c10b81067952dffa12"
       },
       "b2d/lab/golf27/auto.py": {
-        "before": "8611c03fe2e3f58a2bcf774d11f456254bfc6703639e7d1463bff9c30112d4c4",
-        "after": "9b31e9c1acb65af617d2276c95f177238d05fd4bb429f56841567e4256f25694"
+        "before": "9b31e9c1acb65af617d2276c95f177238d05fd4bb429f56841567e4256f25694",
+        "after": "1393600254720f9633f29b69fdbe17983f70e1677d75fe1cedf62cb6d4eb8a5f"
       },
       "b2d/lab/golf27/state.py": {
-        "before": "6af9bc6a97318477f82299cc2601fec7db4641b47dc49809689c3184f096ee52",
-        "after": "0d20640db735ef56580de00a25c4b110da56c4eb015819dfdb0ccf5cae5480d4"
-      },
-      "b2d/lab/golf27/runner.py": {
-        "before": "e891f0723d1f07a9f805e98dd30749731d26b26b54d31d06fcd6aaede5b94d9a",
-        "after": "766665745f835642bf02b8288e188f252b9ac150efc67961006b7dc69c46362f"
+        "before": "0d20640db735ef56580de00a25c4b110da56c4eb015819dfdb0ccf5cae5480d4",
+        "after": "81297a57c2917629276e5b6b04de71d2da5c50a4f68c09fc1129ee4354e41223"
       },
       "b2d/lab/golf27/review.py": {
-        "before": "c0ed5854674035b6aebadb049ccb63b395ce6103d6a67e2f3f991ca6dee3d50a",
-        "after": "af1561bcf6925c97fd3c29e2f68bda2a57d9b76cab490838bf5e9e2f18ddd324"
+        "before": "af1561bcf6925c97fd3c29e2f68bda2a57d9b76cab490838bf5e9e2f18ddd324",
+        "after": "d824f628c14659724476fc08fd6b93e92fdfdb1e170b3a608f3e1691ae99094e"
       },
       "b2d/lab/golf27/decisions.py": {
-        "before": "ee1f7d7165ebe376ac717b7b6559f9af5a5bac5b4ce26524304ef4776c61b6c0",
-        "after": "f6d6da05652266628a1564c3360ac15cd3658fcfa6a2733f5771f3b75b12938f"
+        "before": "f6d6da05652266628a1564c3360ac15cd3658fcfa6a2733f5771f3b75b12938f",
+        "after": "ba0c364496b24046cfbdbe76797ade501fe3b7a8cc0a0357516b94e77d426f1d"
+      },
+      "b2d/lab/golf27/audit.py": {
+        "before": "58f4edcc28a146db765227be82a84b4c0d497828dec31139db9865a72886cad3",
+        "after": "08aef9953a2fc814daacf501786353bd4252c758340e0f4935c2d8fb55e42245"
       },
       "b2d/lab/golf27/segment_analysis.py": {
-        "before": "213b102cd1872067a0e1648d1e1206ae51ef1c86b1eb5e4712c64bb251dd2a1d",
-        "after": "b138f463c8f543664056cd5e110a8607468cc7612031dc1fe88b6d6568604834"
+        "before": "b138f463c8f543664056cd5e110a8607468cc7612031dc1fe88b6d6568604834",
+        "after": "935db87096f2e82c77801c96fc1dfce558d2dd8b14a0ad7e4189a946db860b61"
       }
     }
   },

@@ -172,6 +172,8 @@ def register_plan(plan_path):
     if not slots or any(type(slot.get('layout_offset')) is not int or slot['layout_offset']<0 for slot in slots):raise LabError('Invalid layout slots')
     unique=1+max(v['layout_offset'] for v in slots)
     if not n or sorted(set(v['layout_offset'] for v in slots))!=list(range(unique)):raise LabError('Invalid consecutive layout allocation')
+    from .review import repair_missing_history
+    repair_missing_history()
     with mutex():
         known=[read(path) for path in (SP/'batches').glob('*.json') if read(path).get('plan_sha256')==sha(plan_path)]
         if known:

@@ -33,10 +33,13 @@ def handoff(r):
     if conf is None or len(conf)!=4 or len(stages)<3:return None
     golf=stages[1];delivered=conf[1] is not None
     complete=r.get('status')=='complete'
+    ordered=conf[0] is not None and delivered and conf[0]<conf[1]
+    entry=stages[2].get('entry')
     return dict(complete=complete,object_identity=True if delivered else False if complete else None,
         possession=True if golf.get('measured_carry_lift_spans') or delivered else False if complete and golf.get('never_lifted20mm') is True else None,
-        successor_entered=True if stages[2].get('entry') is not None else False if complete else None,
+        successor_entered=bool(delivered and entry>conf[1]) if entry is not None else False if complete else None,
         retained_previous=r.get('first_ball_retained_through_second'),
+        compliant_second=False if delivered and not ordered else r.get('joint_event_success'),
         completed_before_deadline=conf[1]<1190 if delivered else False if complete else None)
 
 
@@ -77,7 +80,7 @@ def assess_handoff(reference,candidate,comparable):
     if reference.get('complete') is not True or candidate.get('complete') is not True:
         return dict(value=None,reason='truncated handoff evidence')
     from .review import intersection
-    needed=['object_identity','possession','successor_entered','retained_previous','completed_before_deadline']
+    needed=['object_identity','possession','successor_entered','retained_previous','completed_before_deadline','compliant_second']
     reference_accepted=intersection(*(reference.get(key) for key in needed))
     candidate_accepted=intersection(*(candidate.get(key) for key in needed))
     gain=intersection(candidate_accepted,None if reference_accepted is None else not reference_accepted)

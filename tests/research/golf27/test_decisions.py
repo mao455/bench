@@ -75,7 +75,7 @@ class EvidenceChain(unittest.TestCase):
         legal=dict(tick=0,rgb_sha256={str(index):str(index) for index in range(5)},names=['joint'],q=[0.],issued=[0.],legal_controller_state_before_observe={})
         comparable=prefix([legal],[dict(legal)],0)['comparable']
         reference=dict(status='complete',confirmations=[10,None,None,None],first_ball_retained_through_second=None,physical_stages=[{},dict(never_lifted20mm=True),dict(entry=None)])
-        candidate=dict(status='complete',confirmations=[10,20,40,None],first_ball_retained_through_second=True,physical_stages=[{},dict(measured_carry_lift_spans=[dict(start=11,end=20)]),dict(entry=30)])
+        candidate=dict(status='complete',confirmations=[10,20,40,None],joint_event_success=True,first_ball_retained_through_second=True,physical_stages=[{},dict(measured_carry_lift_spans=[dict(start=11,end=20)]),dict(entry=30)])
         cards=[dict(id=arm,arm=arm,episodes=[1]) for arm in ('A','B')]
         result=review_records(cards,[reference,candidate],[self.observed('unreached'),self.observed('close')],dict(id='batch'),comparisons=[(0,1,comparable)])
         self.assertEqual(result['next_experiment']['action'],'validate_successor_gain')
@@ -83,7 +83,10 @@ class EvidenceChain(unittest.TestCase):
         self.assertNotEqual(unmatched['next_experiment']['action'],'validate_successor_gain')
         for side,change in ((0,dict(status='truncated')),(1,dict(status='truncated')),
             (0,dict(confirmations=None)),(1,dict(confirmations=None)),
+            (1,dict(confirmations=[25,20,None,None])),(1,dict(confirmations=[20,20,None,None])),
+            (1,dict(joint_event_success=False)),(1,dict(joint_event_success=None)),
             (1,dict(first_ball_retained_through_second=None)),
+            (1,dict(physical_stages=[{},dict(measured_carry_lift_spans=[{}]),dict(entry=20)])),
             (1,dict(physical_stages=[{},dict(measured_carry_lift_spans=[{}]),dict(entry=None)]))):
             pair=copy.deepcopy([reference,candidate]);pair[side].update(change)
             result=review_records(cards,pair,[self.observed('unreached'),self.observed('close')],dict(id='batch'),comparisons=[(0,1,True)])
@@ -97,7 +100,7 @@ class EvidenceChain(unittest.TestCase):
 
     def test_reference_empty_lift_does_not_refute_candidate_domain(self):
         reference=dict(status='complete',joint60='pass',confirmations=[10,None,None,None],first_ball_retained_through_second=None,physical_stages=[{},dict(never_lifted20mm=True),dict(entry=None)])
-        candidate=dict(status='complete',confirmations=[10,20,40,None],first_ball_retained_through_second=True,physical_stages=[{},dict(measured_carry_lift_spans=[{}]),dict(entry=30)])
+        candidate=dict(status='complete',confirmations=[10,20,40,None],joint_event_success=True,first_ball_retained_through_second=True,physical_stages=[{},dict(measured_carry_lift_spans=[{}]),dict(entry=30)])
         cards=[dict(id=arm,arm=arm,source_hash='source',parameters=dict(grasp_index=index)) for index,arm in enumerate(('A','B'))]
         plan=dict(id='pair',target_arm='B',domain='B enclosure',candidates={arm:dict(parameters=card['parameters'],load_prediction='closure supports load') for arm,card in zip(('A','B'),cards)},discrimination=dict(registered_before_observation=True))
         result=review_records(cards,[reference,candidate],[self.observed('empty'),self.observed('close')],plan,comparisons=[(0,1,True)])

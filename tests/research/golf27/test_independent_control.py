@@ -177,6 +177,31 @@ class IndependentControl(unittest.TestCase):
             rejected,reason=plan(self.policy.robot,geometry,layout,np.asarray(route['entry_q']),route['center'],route['box'],self.policy.grasps[0],800)
         self.assertIsNone(rejected);self.assertEqual(reason['path']['phase_limit_ticks'],100)
 
+    def test_support_objective_changes_selected_contact_and_keeps_fallback_bounded(self):
+        self.recorded_policy()
+        import mesh_arm_route
+        policy=self.policy;policy.configure(dict(grasp_index=0,grasp_objective='support'))
+        candidates=mesh_arm_route.support_shapes(policy.robot,policy.routes.geometry,self.layout,policy.mesh_grasp)
+        self.assertGreater(len(candidates),1)
+        selected=candidates[0];quality=selected['grasp_quality']
+        self.assertLess(quality['worst_support_height_m'],0)
+        self.assertLess(quality['worst_horizontal_opposition'],-.5)
+        self.assertFalse(quality['force_certificate'])
+        self.assertGreater(quality['worst_positive_gap_m'],.005) # Uncertainty remains explicit.
+        self.assertFalse(np.allclose(selected['center_local_m'],policy.grasps[0]['center_local_m']))
+        choices=[]
+        def route(*args):
+            choices.append(args[6])
+            return (None,dict(reason='hard_path_constraint')) if len(choices)==1 else ({},dict(reason='nominal_complete_segment'))
+        with patch.object(mesh_arm_route,'_plan_route',side_effect=route):
+            result,report=mesh_arm_route.plan(policy.robot,policy.routes.geometry,self.layout,self.layout.initial_target,
+                [.4,.3,.021],[1,1,0],policy.mesh_grasp,600)
+        self.assertEqual(len(choices),2)
+        self.assertEqual(result['grasp']['center_local_m'],candidates[1]['center_local_m'])
+        self.assertEqual(report['shape_attempts'][0]['reason'],'hard_path_constraint')
+        for parameters in ({'grasp_objective':'unknown'},{'grasp_index':2},{'unknown':1}):
+            with self.assertRaises(ValueError):policy.configure(parameters)
+
     def test_orange_cloth_does_not_select_yellow_tennis(self):
         from vision import orange
         source=ROOT/'runs/lab/runs/20261220_030820_d6e3ad14/audit/observations/1974_1.npz'
@@ -521,6 +546,31 @@ class IndependentControl(unittest.TestCase):
                 policy.act(Obs(policy.last_target.copy(),self.rgb,''))
         np.testing.assert_array_equal(policy.B,[0,0,.2])
         np.testing.assert_array_equal(policy.mesh.route['box'],[1,1,0])
+
+    def test_environment_failure_revokes_pending_release_from_measured_state(self):
+        self.environment_patch.stop()
+        policy=self.policy
+        finger=self.layout.names.index('right_finger2_joint1')
+        for finished in (False,True):
+            policy.reset();policy.t=501;policy.second_started=300
+            policy.B=np.array([1.,1.,0.]);policy.C=np.array([1.,1.,-.1])
+            policy.first_retention_tick=480;policy.box_seen=499
+            policy.mesh_memory.calibration={'plane_corrected':[0,0,.75]};policy.mesh_memory.acquired_tick=500
+            measured=self.layout.initial_target.copy();measured[finger]=0. if finished else .20
+            policy.last_target=measured.copy();policy.last_target[finger]=0. if finished else .10
+            goal=measured.copy();goal[finger]=0.
+            route=dict(center=[1.,1.,.1],box=policy.B.tolist(),table_z_m=-1,estimated_policy_ticks=100,
+                waypoints=[dict(name='release',q=goal.tolist()),dict(name='withdraw',q=goal.tolist())])
+            policy.mesh=controller.Segment(route,499,policy.mesh_grasp)
+            policy.mesh.release_authorized=True;policy.mode='second_release'
+            if finished:policy.mesh.index=1;policy.mode='second_withdraw'
+            with patch.object(policy.box_tracker,'update',return_value=dict(center=[1.12,1.,0.])),patch.object(policy.stereo_box,'box',return_value=(dict(center=[1.12,1.,0.]),{})),patch.object(controller,'orange',return_value=None),patch.object(policy,'event'):
+                for tick in range(501,507):
+                    policy.t=tick;action=policy.act(Obs(measured,self.rgb,''))[0]
+                    self.assertAlmostEqual(action[finger],measured[finger],places=6)
+                    policy.last_target=action.copy()
+            self.assertFalse(policy.mesh.release_authorized)
+            self.assertFalse(policy.second_finished)
 
     def test_stale_center_does_not_authorize_first_ball_descent(self):
         import first_ball

@@ -30,9 +30,9 @@
     "b2d/lab/golf27/__init__.py": "193edf51594eb995a83b63a11f513073ca350145c1133e8921052aa6cb541a4b",
     "b2d/lab/golf27/__main__.py": "5d654f9ef71d25e34993e8e0255e3d0a03bb240af72de1f1f769359d1a0f73c7",
     "b2d/lab/golf27/auto.py": "1393600254720f9633f29b69fdbe17983f70e1677d75fe1cedf62cb6d4eb8a5f",
-    "b2d/lab/golf27/state.py": "81297a57c2917629276e5b6b04de71d2da5c50a4f68c09fc1129ee4354e41223",
+    "b2d/lab/golf27/state.py": "d7a5a8e39d7a41f2244e653a170f2a419a627d07ef160cd2ab7854b5bf051aac",
     "b2d/lab/golf27/stop_policy.py": "b2e5973bd5ed74cbc03f502ac1fb71d38c7060af95655783951683691b6e5dea",
-    "b2d/lab/golf27/runner.py": "766665745f835642bf02b8288e188f252b9ac150efc67961006b7dc69c46362f",
+    "b2d/lab/golf27/runner.py": "d70201a7fb9116081a50c9430482fe1cf5c09c4f88d54764b561a971f8d6e8e1",
     "b2d/lab/golf27/service.py": "5ce30fdd3e178e18df6a7f8536c052c7fe75102bc6861d7549382197171a9f57",
     "b2d/lab/golf27/current.py": "1d0d760ad6a207f4b4e1bc0c471bf5e725e187df8636f14bb8712f67eeacf72b",
     "b2d/lab/golf27/review.py": "d824f628c14659724476fc08fd6b93e92fdfdb1e170b3a608f3e1691ae99094e",
@@ -42,23 +42,35 @@
     "b2d/lab/golf27/signals.py": "bf752482e9e8afdae293347086181de6e0b856f22524abcec4b951e51be2aa7a",
     "b2d/lab/golf27/geometry.py": "848d20309001f6e343b5c34aedcf069e095c395031b4396491ec3b56b5863d2b",
     "b2d/lab/golf27/segment_analysis.py": "935db87096f2e82c77801c96fc1dfce558d2dd8b14a0ad7e4189a946db860b61",
-    "configs/research/protocol.yaml": "edbb37b2c71889b23e60a247d894a7f6e7994893af9db0e33491b7906d22f1f1",
-    "configs/research/protocol.lock.json": "f06fe73d81047e6abf7a6fe2e8ac3a937436247327e75975a38dfd9a588c2227",
+    "configs/research/protocol.yaml": "e1654c3ed92aa41e28f98814d8eb54f74e1e1e502f2788cf586412fa1da90259",
+    "configs/research/protocol.lock.json": "9deb41287b3b1a1e732986de5d813d87c6478da82345e1bce8174ce9b99f62b2",
     "configs/research/official.lock.json": "4b7354a1190deb8f2c9fe465f56111cc7fe87e128703a054abe5b23b187defd0",
     "configs/research/prompts/common.md": "8284aaa9cea95ce1a759fa4a421ec01230765c652a4b3d3cde2b8ef1f6ea83fd",
     "configs/tasks/27.json": "3f87d65ce57fc37a362e3cbc671992678a231c908f3847746a140798f3d4a190",
     "configs/tasks/12.json": "6493ede57878bb7196643fc4ab512a9c0c73f976707ef06ce8f7738748cdc50a",
     "configs/tasks/34.json": "d8ee84067b4aa00b11bc1713d2ab194a4057e8c6a7a7e15b9e30d2229fac4a76"
   },
-  "parent_commit": "4ab71daae33c86a40fd1508eae48a3e3ca898a42",
-  "parent_lock_sha256": "280a7c4e522c18cc563bfc4e331769c735b5eb3357c88f783291b7cd8dc62d13",
+  "parent_commit": "c7d93134454006a725783720fc89f54e5e49dc1f",
+  "parent_lock_sha256": "789d0f9cd2a0708ebc0570736c7593d7ef4c31b7533b49cff2bf3c606e62d7a6",
   "scope": "explicit public runtime, protocol, authorization, isolation, evaluation, audit and safety dependencies",
   "revision": {
-    "reason": "render current authorization-scoped physical counts and recorded stop reason without stale offline zero claims",
+    "reason": "Explicit same-study original-card diagnostic replay under a new bounded receipt; original occupancy and independent validation exclusion preserved",
     "files": {
-      "b2d/lab/golf27/current.py": {
-        "before": "33097082157608a3fa93caea58817e684b7d229c66ebc90e08cc038609bddc05",
-        "after": "1d0d760ad6a207f4b4e1bc0c471bf5e725e187df8636f14bb8712f67eeacf72b"
+      "b2d/lab/golf27/state.py": {
+        "before": "81297a57c2917629276e5b6b04de71d2da5c50a4f68c09fc1129ee4354e41223",
+        "after": "d7a5a8e39d7a41f2244e653a170f2a419a627d07ef160cd2ab7854b5bf051aac"
+      },
+      "b2d/lab/golf27/runner.py": {
+        "before": "766665745f835642bf02b8288e188f252b9ac150efc67961006b7dc69c46362f",
+        "after": "d70201a7fb9116081a50c9430482fe1cf5c09c4f88d54764b561a971f8d6e8e1"
+      },
+      "configs/research/protocol.yaml": {
+        "before": "edbb37b2c71889b23e60a247d894a7f6e7994893af9db0e33491b7906d22f1f1",
+        "after": "e1654c3ed92aa41e28f98814d8eb54f74e1e1e502f2788cf586412fa1da90259"
+      },
+      "configs/research/protocol.lock.json": {
+        "before": "f06fe73d81047e6abf7a6fe2e8ac3a937436247327e75975a38dfd9a588c2227",
+        "after": "9deb41287b3b1a1e732986de5d813d87c6478da82345e1bce8174ce9b99f62b2"
       }
     }
   },

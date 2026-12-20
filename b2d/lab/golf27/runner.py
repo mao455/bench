@@ -54,6 +54,9 @@ def _launch(c,b,tv,run,snap,root):
     plan['server']+=['--parameters',str(run/'control_parameters.json')]
     plan['server']+=['--expected-snapshot',c['source_hash']]
     plan['authorization_id']=b['authorization_id']
+    if c.get('diagnostic_source'):
+        if plan['expected_seeds']!=c['expected_seeds']:raise LabError('Diagnostic Full seed drift')
+        plan.update(evaluation_scope='diagnostic_replay',independent_validation_eligible=False,diagnostic_source=c['diagnostic_source'])
     manifest=dict(id=c['run_id'],study='golf27',task='27',condition='B',split=c['split'],candidate=c['candidate'] or 'act',candidate_hash=c['candidate_hash'],snapshot=str(snap),source_hash=snap.name,framework=verify_framework(),golf27_tools=tv,authorization_id=b['authorization_id'],effective_deadline=b['deadline'],effective_per_run_seconds=b['per_run_seconds'],stop_source=b['stop_source'],protocol_sha256=sha(PROTOCOL),created=time.time(),plan=plan,train=None,checkpoint=None,stress=None,parent=c.get('parent'),retention='evidence',allocated_steps=c['allocated_steps'],allocated_episodes=c['allocated_episodes'],card_id=cid,isolated_process=True,security_sandbox=False)
     write(run/'manifest.json',manifest);write(run/'commands.json',plan);write(run/'agent/selection.json',c)
     metadata={k:manifest[k] for k in ('study','split','allocated_steps','allocated_episodes','condition')}

@@ -1,4 +1,4 @@
-import importlib.util,sys,unittest
+import importlib.util,json,sys,unittest
 from pathlib import Path
 from types import SimpleNamespace
 import numpy as np
@@ -127,6 +127,33 @@ class TrialLift(unittest.TestCase):
         _,report=segment.step(policy,observation)
         self.assertEqual(report['closure']['response'],'blocked_or_following_unknown')
         self.assertFalse(report['held_witness'])
+        for tick in range(1,15):
+            policy.t=tick+1
+            _,report=segment.step(policy,observation)
+        self.assertEqual(segment.index,0)
+        self.assertEqual(report['stage'],'close')
+        self.assertFalse(segment.held)
+
+    def test_closure_requires_each_declared_finger_response(self):
+        segment,policy,observation=CartesianPhase().fixture()
+        policy.layout=SimpleNamespace(names=['arm','right_finger1_joint1','right_finger2_joint1','right_finger3_joint1'],
+            groups={'right_arm':['arm'],'left_arm':[],'right_hand':['right_finger1_joint1','right_finger2_joint1','right_finger3_joint1']},
+            lower=np.full(4,-2.),upper=np.full(4,2.))
+        segment.grasp=json.loads((root/'mesh_nominal_grasps.json').read_text())['plans'][0]
+        segment.route['waypoints']=[dict(name='close',q=[0.,.2,.2,0.]),dict(name='trial_lift',q=[.3,.2,.2,0.])]
+        policy.last_target=np.zeros(4);observation.q=np.zeros(4)
+        for tick in range(14):
+            policy.t=tick+1
+            if tick:observation.q=np.array([0.,.12,0.,0.])
+            target,report=segment.step(policy,observation);policy.last_target=target
+        self.assertEqual(segment.index,0)
+        self.assertEqual(report['closure']['response'],'blocked_or_following_unknown')
+        self.assertFalse(segment.held)
+        for tick in range(14,18):
+            policy.t=tick+1;observation.q=np.array([0.,.16,.12,0.])
+            target,report=segment.step(policy,observation);policy.last_target=target
+        self.assertEqual(segment.index,1)
+        self.assertFalse(segment.held)
 
     def test_empty_hand_never_becomes_holding(self):
         w=module.LiftWitness([0,0,0]);P=np.eye(4)

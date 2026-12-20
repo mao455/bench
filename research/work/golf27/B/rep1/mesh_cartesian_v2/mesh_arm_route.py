@@ -34,7 +34,7 @@ def solutions(robot,layout,q,xyz,R):
     return found,reports
 
 
-def clear(geometry,layout,q,table_z,box,table_margin=.003):
+def clear(geometry,layout,q,table_z,box,table_margin=.003,box_extent=None):
     named=dict(zip(layout.names,map(float,q)));bad=geometry.check(named)['intersections']
     if bad:return False,dict(reason='self_intersection',pairs=bad)
     poses=geometry.poses(named);table=float('inf');box_gap=float('inf')
@@ -44,17 +44,40 @@ def clear(geometry,layout,q,table_z,box,table_margin=.003):
         T=poses[name];v=geometry.meshes[i][0]@T[:3,:3].T+T[:3,3];lower_bound=float(v[:,2].min()-max(table_z,0.));minimum=lower_bound if lower_bound>=table_margin else support_gap(v,geometry.meshes[i][1],table_z);table=min(table,minimum)
         if minimum<table_margin:return False,dict(reason='moving_right_body_support_plane',link=name,table_gap_m=minimum)
         if box is not None:
-            lo=v.min(0);hi=v.max(0);half=np.array([.20,.16]);overlap=np.all(hi[:2]>box[:2]-half)&np.all(lo[:2]<box[:2]+half);gap=float(lo[2]-box[2]-.02)
+            lo=v.min(0);hi=v.max(0);half=np.array([.20,.16]) if box_extent is None else np.maximum(box_extent,[.20,.16]);overlap=np.all(hi[:2]>box[:2]-half)&np.all(lo[:2]<box[:2]+half);gap=float(lo[2]-box[2]-.02)
             if overlap:
                 box_gap=min(box_gap,gap)
                 if gap<0:return False,dict(reason='conservative_box_envelope',link=name,vertical_gap_m=gap)
     return True,dict(reason='sampled_nominal_clear',table_gap_m=table,box_vertical_gap_m=None if not np.isfinite(box_gap) else box_gap)
 
 
-def segment(geometry,layout,a,b,table_z,box,avoid_center=None,avoid_radius=0.):
+def box_visibility(geometry,layout,measured,box):
+    """Count nominal overhead rays and rays shared by both stereo cameras."""
+    from stereo_surface import ORIGIN
+    from vision import base
+    origins=np.array([base(origin) for origin in (np.array([0.,0.,1.8]),ORIGIN,ORIGIN+[.12,0,0])])
+    targets=np.asarray(box)+np.array([[0,0,0],[.10,.10,0],[.10,-.10,0],[-.10,.10,0],[-.10,-.10,0]])
+    poses=geometry.poses(dict(zip(layout.names,map(float,measured))))
+    if not geometry.names:return [5,5]
+    transforms=np.array([poses[name] for name in geometry.names]);rotations=transforms[:,:3,:3];translations=transforms[:,:3,3]
+    starts=np.einsum('nji,knj->kni',rotations,origins[:,None,:]-translations)
+    ends=np.einsum('nji,knj->kni',rotations,targets[:,None,:]-translations)
+    directions=ends[None,:,:,:]-starts[:,None,:,:]
+    parallel=abs(directions)<1e-12;divisor=np.where(parallel,1.,directions)
+    lower=np.asarray(geometry.bounds)[:,0]-.005;upper=np.asarray(geometry.bounds)[:,1]+.005
+    first=(lower-starts[:,None,:,:])/divisor;last=(upper-starts[:,None,:,:])/divisor
+    near=np.where(parallel,-np.inf,np.minimum(first,last)).max(axis=-1)
+    far=np.where(parallel,np.inf,np.maximum(first,last)).min(axis=-1)
+    outside=(parallel&((starts[:,None,:,:]<lower)|(starts[:,None,:,:]>upper))).any(axis=-1)
+    blocked=(~outside)&(near<=far)&(near<.98)&(far>.02)
+    visible=~blocked.any(axis=-1)
+    return [int(visible[0].sum()),int((visible[1]&visible[2]).sum())]
+
+
+def segment(geometry,layout,a,b,table_z,box,avoid_center=None,avoid_radius=0.,box_extent=None):
     count=max(3,int(np.ceil(np.max(abs(b-a))/.025))+1);minimum=float('inf')
     for u in np.linspace(0,1,count):
-        good,report=clear(geometry,layout,a+u*(b-a),table_z,box)
+        good,report=clear(geometry,layout,a+u*(b-a),table_z,box,box_extent=box_extent)
         if not good:return False,dict(report,fraction=float(u),samples=count)
         if avoid_center is not None:
             ball=fcl.CollisionObject(fcl.Sphere(avoid_radius),fcl.Transform(np.eye(3),np.asarray(avoid_center,float)))
@@ -114,7 +137,7 @@ def connect(geometry,layout,a,b,table,box,deadline):
 
 
 def support_shapes(robot,geometry,layout,grasp):
-    """Fit lower-hemisphere support, then rank its worst sampled geometry.
+    """Fit opposing surfaces and rank simultaneous reach before support height.
 
     Center and joint perturbations are nominal uncertainty samples, not force
     measurements or a guarantee of contact. Whole-route guards still admit motion.
@@ -153,28 +176,36 @@ def support_shapes(robot,geometry,layout,grasp):
             if np.isfinite(fit.x).all():closed[ids]=fit.x
         nominal=surfaces(closed,center)
         if any(abs(row['gap_m'])>.002 or row['normal']@(-row['direction'])<.5 for row in nominal):continue
-        worst_height=-float('inf');worst_gap=0.;opposition=[]
+        worst_height=-float('inf');worst_gap=0.;opposition=[];simultaneous=0;samples=0
+        errors=list(itertools.product((-.03,0.,.03),repeat=len(fingers)))
+        if 1 in fingers:errors.append(tuple(-.06 if finger==1 else 0. for finger in fingers))
         for offset in [np.zeros(3),*[np.array(value)*.005 for value in itertools.product((-1,1),repeat=3)]]:
-            for error in (-.03,0.,.03):
+            for pattern in errors:
                 trial=closed.copy()
-                for finger in fingers:
-                    index=layout.names.index(f'right_finger{finger}_joint3');trial[index]+=error
+                for finger,error in zip(fingers,pattern):
+                    index=layout.names.index(f'right_finger{finger}_joint3')
+                    direction=np.sign(grasp['closed_hand'][layout.names[index]]-grasp['open_hand'][layout.names[index]])
+                    trial[index]+=error*direction
                 observed=surfaces(trial,center+palm[:3,:3]@R.T@offset)
                 worst_height=max(worst_height,max(row['height_m'] for row in observed))
                 worst_gap=max(worst_gap,max(row['gap_m'] for row in observed))
                 directions=[row['direction'][:2]/max(1e-9,np.linalg.norm(row['direction'][:2])) for row in observed]
-                opposition.append(min(float(a@b) for a,b in itertools.combinations(directions,2)))
+                opposed=max(min(float(direction@other) for other_index,other in enumerate(directions) if other_index!=index) for index,direction in enumerate(directions))
+                opposition.append(opposed);samples+=1
+                simultaneous+=int(opposed<-.5 and all(abs(row['gap_m'])<=.002 and row['normal']@(-row['direction'])>=.5 for row in observed))
         quality=dict(status='nominal_support_hypothesis',depth_m=depth,worst_support_height_m=worst_height,
             worst_positive_gap_m=worst_gap,worst_horizontal_opposition=max(opposition),
+            simultaneous_surface_fraction=simultaneous/samples,simultaneous_surface_samples=simultaneous,
             nominal_surfaces=[dict(finger=row['finger'],gap_m=row['gap_m'],height_m=row['height_m']) for row in nominal],
-            uncertainty=dict(center_half_width_m=.005,distal_following_rad=.03,samples=27),
-            prediction='lower opposed surfaces carry the sphere in the fixed trial lift',
+            uncertainty=dict(center_half_width_m=.005,distal_following_rad=.03,independent_finger_errors=True,thumb_lag_rad=.06,samples=samples),
+            prediction='simultaneously reachable opposed surfaces carry the sphere in the fixed trial lift',
             falsifier='measured lower-side approach and closure followed by observable empty lift',force_certificate=False)
         candidate=copy.deepcopy(grasp);candidate['center_local_m']=target_local.tolist()
         candidate['closed_hand']={name:float(closed[layout.names.index(name)]) for name in grasp['closed_hand']}
         candidate['grasp_quality']=quality;candidates.append(candidate)
-    candidates.sort(key=lambda candidate:(candidate['grasp_quality']['worst_support_height_m'],
-        candidate['grasp_quality']['worst_positive_gap_m']))
+    candidates.sort(key=lambda candidate:(-candidate['grasp_quality']['simultaneous_surface_fraction'],
+        candidate['grasp_quality']['worst_positive_gap_m'],candidate['grasp_quality']['worst_horizontal_opposition'],
+        candidate['grasp_quality']['worst_support_height_m']))
     return candidates
 
 
@@ -186,11 +217,11 @@ def plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds
         remaining=seconds-(time.monotonic()-begin)
         if remaining<1:break
         route,report=_plan_route(robot,geometry,layout,measured,center,box,candidate,remaining_ticks,remaining)
-        attempts.append(dict(quality=candidate['grasp_quality'],reason=report['reason']))
+        attempts.append(dict(quality=candidate['grasp_quality'],reason=report['reason'],search=report if route is None else None))
         if route is not None:
             route['grasp']=candidate;route['grasp_quality']=candidate['grasp_quality']
-            report.update(grasp_quality=candidate['grasp_quality'],
-                ranking='worst sampled necessary-finger support height, then gap; travel only within a hard-feasible shape',
+            report.update(grasp_quality=candidate['grasp_quality'],route_ranking=report.get('ranking'),
+                ranking='simultaneous necessary-finger surface fraction, worst gap, necessary opposition, then height; route ranking reported separately',
                 shape_candidates=[item['grasp_quality'] for item in candidates],shape_attempts=attempts)
             return route,report
     return None,dict(reason='finite_support_route_search_missed',shape_attempts=attempts,
@@ -236,14 +267,16 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
             if good:endpoints.append((minimum_ticks(shaped,q,layout),R,q,closed,row))
             elif len(row['rejections'])<6:row['rejections'].append(why)
     endpoints.sort(key=lambda x:x[0])
-    for cost,R,capture,closed,row in endpoints:
+    selected=None;selected_score=None
+    for endpoint_index,(cost,R,capture,closed,row) in enumerate(endpoints):
         if time.monotonic()-begin>seconds:break
         row['connections']=[]
         above,fit=fit_local(robot,layout,capture,capture,C+[0,0,.16]-R@local,R)
         if above is None:row['reason']='backward_approach_IK_missed';continue
         checks=[admitted(shaped,above),admitted(above,capture)];entry_nodes=None
         if not checks[0][0] and checks[1][0] and checks[0][1].get('reason')=='conservative_box_envelope':
-            entry_nodes,connection=connect(geometry,layout,shaped,above,table,B,begin+seconds)
+            connection_deadline=time.monotonic()+max(0.,begin+seconds-time.monotonic())/(len(endpoints)-endpoint_index)
+            entry_nodes,connection=connect(geometry,layout,shaped,above,table,B,connection_deadline)
             checks[0]=(entry_nodes is not None,connection)
         row['connections'].extend(report for _,report in checks)
         if not all(good for good,_ in checks):continue
@@ -251,6 +284,7 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
         if lift is None:row['reason']='trial_lift_IK_missed';continue
         good,why=admitted(closed,lift);row['connections'].append(why)
         if not good:continue
+        completed_endpoint=False
         for rise in (.12,.16,.20):
             if time.monotonic()-begin>seconds:break
             raised,fit=fit_local(robot,layout,lift,lift,C+[0,0,rise]-R@local,R)
@@ -284,5 +318,29 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
                     waypoints=[dict(name=name,q=q.tolist()) for name,q in commands],orientation=R.tolist(),
                     center=C.tolist(),box=B.tolist(),table_z_m=table,estimated_policy_ticks=total)
                 if entry_nodes:route['waypoints'][1]['cartesian_nodes']=entry_nodes
-                return route,dict(reason='nominal_complete_segment',records=records,elapsed_s=time.monotonic()-begin,ranking='minimum_ticks travel cost among hard-feasible endpoints; grasp quality unknown',travel_cost_policy_ticks=int(cost),grasp_quality=route['grasp_quality'],endpoint_candidates=len(endpoints),drop=witness,transport_checks=[r for _,r in checks])
+                previous=start;occluded=0.;longest=0.;minimum_visible=5
+                for endpoint in [shaped,*([np.asarray(node) for node in entry_nodes] if entry_nodes else [above]),capture]:
+                    ticks=minimum_ticks(previous,endpoint,layout)
+                    samples=max(2,min(41,ticks+1));interval=ticks/(samples-1)
+                    for fraction in np.linspace(0,1,samples):
+                        visible=box_visibility(geometry,layout,previous+fraction*(endpoint-previous),B)[1]
+                        minimum_visible=min(minimum_visible,visible)
+                        occluded=occluded+interval if visible<4 else 0.
+                        longest=max(longest,occluded)
+                    previous=endpoint
+                observation=dict(occluded_motion_ticks=longest,minimum_visible_samples=minimum_visible,
+                    scope='nominal simultaneous stereo rays at minimum travel time; overhead alone cannot establish a stereo container observation; current RGB and safety guards remain required')
+                route['observation_prediction']=observation;row['observation_prediction']=observation
+                report=dict(reason='nominal_complete_segment',records=records,elapsed_s=time.monotonic()-begin,
+                    ranking='shorter nominal container occlusion, then visibility margin and travel within hard-feasible endpoints',
+                    travel_cost_policy_ticks=int(cost),observation_prediction=observation,grasp_quality=route['grasp_quality'],
+                    endpoint_candidates=len(endpoints),drop=witness,transport_checks=[item for _,item in checks])
+                score=(longest,-minimum_visible,cost)
+                if selected_score is None or score<selected_score:selected=(route,report);selected_score=score
+                completed_endpoint=True
+                break
+            if completed_endpoint:break
+    if selected is not None:
+        selected[1]['elapsed_s']=time.monotonic()-begin
+        return selected
     return None,dict(reason='finite_contact_first_search_no_admitted_route',records=records,endpoint_candidates=len(endpoints),elapsed_s=time.monotonic()-begin,search_timed_out=bool(time.monotonic()-begin>seconds))

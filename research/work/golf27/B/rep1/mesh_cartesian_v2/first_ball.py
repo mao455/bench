@@ -85,29 +85,30 @@ class Policy(Hold):
             if historical:reference=self.box_anchor
             found,report=self.stereo_box.box(obs.rgb['cam_stereo_left'],obs.rgb['cam_stereo_right'],reference=reference,
                 shape=self.stereo_box_shape if historical else None)
+            stereo_status='unique' if found is not None else ('conflicting' if report.get('matched',0)>1 or report.get('candidates') else 'missing')
+            report=dict(report,stereo_status=stereo_status)
             stereo_found=found
             projected=None
             if found is not None and 'rim_above_support_m' in found:
                 projected=self.stereo_box.project_box(overhead,found['rim_above_support_m'])
                 complete=overhead is not None and len(overhead.get('border_support',[]))==4 and min(overhead['border_support'])>=.6
-                dimensions=np.asarray(found.get('dimensions_m',[]))
-                if projected is not None and complete and dimensions.shape==(2,) and np.max(abs(projected['dimensions_m']-dimensions))<=.04 and np.linalg.norm(projected['center']-found['center'])<=.08:
-                    self.box_structure=dict(rim=found['rim_above_support_m'],dimensions=np.asarray(projected['dimensions_m']).copy(),tick=tick)
-            if self.box_structure is not None and found is None:
+                consistent=len(self.box_anchor_samples)>=2 and max(np.linalg.norm(np.asarray(found['center'])-previous) for previous in self.box_anchor_samples[-2:])<.035
+            projected_fallback=False
+            if self.box_structure is not None and historical and stereo_status=='missing':
                 projected=self.stereo_box.project_box(overhead,self.box_structure['rim'])
                 if projected is not None and np.max(abs(projected['dimensions_m']-self.box_structure['dimensions']))<=.04:
-                    if found is None or np.linalg.norm(projected['center']-found['center'])<=.08:
-                        found=projected
-                        historical=False
-                        report=dict(report,projection='current_rim_and_support',structure_tick=self.box_structure['tick'])
-            if found is not None and historical:
+                    found=projected;projected_fallback=True
+                    report=dict(report,projection='current_rim_and_support',structure_tick=self.box_structure['tick'])
+            if found is not None:
                 dimensions=np.asarray(found.get('dimensions_m',[]))
-                previous_dimensions=self.stereo_box_dimensions if self.stereo_box_dimensions is not None else self.box_dimensions
+                previous_dimensions=self.box_structure['dimensions'] if projected_fallback else (self.stereo_box_dimensions if self.stereo_box_dimensions is not None else self.box_dimensions)
                 same_shape=previous_dimensions is not None and dimensions.shape==(2,) and np.max(abs(dimensions-previous_dimensions))<=.04
-                report=dict(report,identity_shape_consistent=bool(same_shape),identity_shape_source='stereo_history')
-                if np.linalg.norm(np.asarray(found['center'])[:2]-self.box_anchor[:2])>.04 or not same_shape:
+                report=dict(report,identity_shape_consistent=bool(same_shape),identity_shape_source='overhead_history' if projected_fallback else 'stereo_history')
+                if (previous_dimensions is not None and not same_shape) or (historical and np.linalg.norm(np.asarray(found['center'])[:2]-self.box_anchor[:2])>.04):
                     found=None
             if found is not None:
+                if not projected_fallback and self.box_structure is None and projected is not None and complete and consistent and np.linalg.norm(projected['center']-found['center'])<=.04:
+                    self.box_structure=dict(rim=found['rim_above_support_m'],dimensions=np.asarray(projected['dimensions_m']).copy(),tick=tick)
                 center=np.asarray(found['center'],float)
                 if self.box_anchor is not None and np.linalg.norm(center-self.box_anchor)>.035:
                     self.box_anchor_samples=[]

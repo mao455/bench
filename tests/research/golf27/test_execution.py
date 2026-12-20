@@ -115,6 +115,60 @@ class Execution(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(core.LabError,'development-tree'):service.verify_service_location(directory)
 
+    def test_diagnostic_replay_is_new_charge_with_immutable_authorized_source(self):
+        from b2d.lab.golf27 import review
+        with tempfile.TemporaryDirectory() as directory,contextlib.ExitStack() as stack:
+            root=Path(directory);lab=root/'lab';legacy=lab/'studies/golf27';study=legacy/'sessions/current'
+            for module,name,value in ((state,'PROJECT',root),(state,'LAB',lab),(core,'LAB',lab),(state,'SP',study),
+                (state,'LEGACY_SP',legacy),(state,'SESSION_ID','current'),(stop_policy,'SP',study),(review,'SP',study)):
+                stack.enter_context(patch.object(module,name,value))
+            snapshot=lab/'artifacts/original';core.write(snapshot/'policy.json',dict(legal=True))
+            files={'policy.json':core.sha(snapshot/'policy.json')};source_hash=core.digest(files)
+            core.write(snapshot/'snapshot.json',dict(id=source_hash,files=files))
+            old=dict(id='G080',study='golf27',split='paired',episodes=[1601],authorization_id='old',run_id='original',snapshot=str(snapshot),source_hash=source_hash)
+            path=legacy/'sessions/old/cards/G080.json';core.write(path,old)
+            core.append(legacy/'sessions/old/experiments.jsonl',old)
+            core.reserve('golf27','27','paired',[1601],'B','original','original')
+            core.write(lab/'runs/original/manifest.json',dict(study='golf27',task='27',source_hash=source_hash,plan=dict(channel='full',expected_seeds=[202701600])))
+            reference=dict(path=str(path.relative_to(root)),sha256=core.sha(path))
+            receipt=dict(max_runs=2,max_policy_steps=2380,max_wall_seconds=3600,per_run_seconds=900,started_at=time.time(),deadline=time.time()+3600,diagnostic_sources=[reference])
+            core.write(study/'authorization.json',receipt)
+            stack.enter_context(patch.object(state,'authorization',return_value=receipt))
+            self.assertEqual(state.diagnostic_source(reference)[0],old)
+            with self.assertRaises(core.LabError):state.diagnostic_source(dict(reference,sha256='changed'))
+            original_hash=core.sha(path)
+            core.write(path,dict(old,episodes=[2001]))
+            with self.assertRaisesRegex(core.LabError,'card changed'):state.diagnostic_source(reference)
+            core.write(path,old);self.assertEqual(core.sha(path),original_hash)
+            candidate=root/'research/work/current';candidate.mkdir(parents=True)
+            evidence=root/'evidence.json';core.write(evidence,dict(observation='diagnostic'))
+            plan=dict(chosen_plan='test entry',mechanism_key='entry',evidence_source='evidence.json',evidence_sha256=core.sha(evidence),
+                slots=[dict(arm='B',layout_offset=0,diagnostic_source=reference)],candidates=dict(B=dict(path='research/work/current',sha256=state.candidate_hash(candidate))),
+                abandon_if=dict(observable='arrival',possible_values=['absent'],alternative_method='view',alternative_mechanism_key='view'))
+            plan_path=study/'plans/replay.json';core.write(plan_path,plan)
+            stack.enter_context(patch.object(state,'verify_tools',return_value={}))
+            stack.enter_context(patch.object(state,'snapshot',return_value=snapshot))
+            stack.enter_context(patch.object(state,'verify_card'))
+            original_verify=core.verify_snapshot
+            stack.enter_context(patch.object(state,'verify_snapshot',side_effect=lambda path:dict(original_verify(path),binding=dict(parameters={},entry='policy.py'))))
+            stack.enter_context(patch('b2d.lab.golf27.current.mark'))
+            stack.enter_context(patch.object(state,'next_layout',side_effect=AssertionError('fresh layout allocator used')))
+            original_write=core.write
+            def interrupted(destination,value):
+                original_write(destination,value)
+                if Path(destination).parent.name=='batches':raise OSError('after reservation boundary')
+            with patch.object(state,'write',side_effect=interrupted):
+                with self.assertRaises(OSError):state.register_plan(plan_path)
+            self.assertEqual(state.budget()['reserved_steps'],1190)
+            first=state.register_plan(plan_path)
+            self.assertEqual(first,state.register_plan(plan_path))
+            card=first['cards'][0]
+            self.assertEqual(card['parent'],'original');self.assertEqual(card['evaluation_scope'],'diagnostic_replay')
+            with core.registry() as connection:
+                rows=connection.execute('select run from samples order by rowid').fetchall()
+            self.assertEqual(rows,[('original',),(card['run_id'],)])
+            self.assertEqual(core.sha(path),original_hash)
+
     def test_resume_repairs_score_audit_and_review_history_once(self):
         from b2d.lab.golf27 import auto, review, audit, segment_analysis, runner
         for interruption in ('score','review','audit_error'):

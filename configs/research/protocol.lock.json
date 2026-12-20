@@ -1,6 +1,6 @@
 {
-  "version": "research-v2-maintained-source",
-  "sha256": "edbb37b2c71889b23e60a247d894a7f6e7994893af9db0e33491b7906d22f1f1",
-  "parent_commit": "9e7d80f609e15d1b53d089f79141084b42b2e7d8",
-  "parent_sha256": "f1cde3f8969555b105024c4509000d1aaed1ac52109e92357566ebb572f63b3b"
+  "version": "research-v3-diagnostic-development-replay",
+  "sha256": "e1654c3ed92aa41e28f98814d8eb54f74e1e1e502f2788cf586412fa1da90259",
+  "parent_commit": "c7d93134454006a725783720fc89f54e5e49dc1f",
+  "parent_sha256": "edbb37b2c71889b23e60a247d894a7f6e7994893af9db0e33491b7906d22f1f1"
 }

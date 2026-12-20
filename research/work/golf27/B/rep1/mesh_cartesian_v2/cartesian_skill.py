@@ -71,6 +71,7 @@ class Segment:
         self.failure_reason=None
         self.close_start=None
         self.close_response_count=0
+        self.close_response_counts={}
         self.unknown_load_age=0
         self.validated_box=np.asarray(route['box'],float).copy()
 
@@ -165,16 +166,20 @@ class Segment:
         closure=dict(command_complete=False,response='not_triggered',force_measured=False)
         if name=='close':
             if self.close_start is None:self.close_start=measured.copy()
-            direction=np.sign(goal[hand]-self.close_start[hand])
-            moved=bool(np.any((measured[hand]-self.close_start[hand])*direction>.03))
-            self.close_response_count=self.close_response_count+1 if moved else 0
+            fingers=self.grasp.get('fingers')
+            groups={str(finger):[index for index in hand if names[index].startswith(f'right_finger{finger}_')] for finger in fingers} if fingers else {names[index]:[index] for index in hand}
+            for finger,indices in groups.items():
+                direction=np.sign(goal[indices]-self.close_start[indices])
+                moved=bool(indices) and bool(np.any((measured[indices]-self.close_start[indices])*direction>.03))
+                self.close_response_counts[finger]=self.close_response_counts.get(finger,0)+1 if moved else 0
+            self.close_response_count=min(self.close_response_counts.values(),default=0)
             closure=dict(command_complete=bool(np.max(abs(target[hand]-goal[hand]))<.025),
                 response='measured_closure' if self.close_response_count>=3 else 'blocked_or_following_unknown',
-                response_ticks=self.close_response_count,force_measured=False)
+                response_ticks=self.close_response_count,finger_response_policy_ticks=dict(self.close_response_counts),force_measured=False)
         arm_arrived=float(np.max(abs(measured[arms]-goal[arms])))<.025
         hand_arrived=float(np.max(abs(measured[hand]-goal[hand])))<.12
         arrived=arm_arrived and hand_arrived
-        if name=='close':arrived=arm_arrived and closure['command_complete'] and self.age>=10
+        if name=='close':arrived=arm_arrived and closure['command_complete'] and self.age>=10 and self.close_response_count>=3
         if name=='trial_lift':arrived=arm_arrived and self.held
         needs_load=name in ('transport_raise','transport') or (name=='release' and not self.release_authorized)
         if needs_load and not self.held:

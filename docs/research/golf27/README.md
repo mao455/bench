@@ -1,14 +1,16 @@
 # golf27 入口与历史恢复
 
-旧额度已封存。当前状态入口：`python -m b2d.lab.golf27 current --session grasp-20261220-085820`，只读、不登记、不派发。新任务需用户明确授权和独立收据，固定原始截止。带有效 `B2D_GOLF27_AUTHORIZATION_ID` 的 `register <plan>` 登记下一小批，`resume` 仅执行已登记卡，`review <batch>` 收割；状态页与旧命令不授予运行权限。
+旧额度已封存。最近诊断任务的状态入口：`python -m b2d.lab.golf27 current --session diagnostic-20261220-125735`，只读、不登记、不派发。执行需用户明确授权和独立收据，固定原始截止。带有效 `B2D_GOLF27_AUTHORIZATION_ID` 的 `register <plan>` 登记下一小批，`resume` 仅执行已登记卡，`review <batch>` 复盘；状态页与旧命令不授予运行权限。
+
+获准的开发诊断复跑使用同一入口：收据 `diagnostic_sources` 与计划 slot 的 `diagnostic_source` 绑定原卡相对路径及 SHA256。仅接受本研究已占用的 paired 原卡，核对原快照、Full 种子和原登记归属；新卡、新快照、新计费记录保留 `parent`，不使用硬件重试豁免、不解除旧占用。普通布局仍由 `next_layout` 分配。`research-v3-diagnostic-development-replay` 只增加此研发例外，诊断复跑永不计独立验证，仍须有当次明确授权，所有输入、物理、分区边界和评分不变。
 
 唯一现役控制目录为 `research/work/golf27/B/rep1/mesh_cartesian_v2/`。`controller.py` 直接继承独立 `first_ball.py`，完全不加载 ACT。两指/三指用同一实现的 `{"grasp_index": 0}` / `{"grasp_index": 1}` 选择，均未晋级。三、四球尚无已验证衔接，不宣称解决 Full。
 
-修改参数：在执行输入里改 `grasp_index`，不复制源码。`grasp_objective=travel` 保留独立手控对照；`support` 在同一规划函数内拟合下半球指面并按最坏采样支撑高度、间隙排序，全部保留整段硬约束。几何排序并非承载证书。尝试实质新算法：原目录增加必要的差异函数，复用观测、FK、保护和执行；更新方法树中的父节点与可反驳预测。撤回失败实现：从默认调用链删除，保留其 Git 提交和原执行快照。上述操作均不自动授权物理试验。
+修改参数：在执行输入里改 `grasp_index`，不复制源码。`grasp_objective=travel` 保留原手型对照；`support` 在同一规划函数内拟合必要指面，先排同一扰动下的同时到面与对向比例，再排最坏间隙、对向和高度，包含各指独立误差及拇指滞后。在整段硬约束成立的路线间，优先减少双目共同观察的名义遮挡，再比较行程；单路头顶可见不能代替双目箱位。几何采样比例不是成功率或承载证书。尝试实质新算法：原目录增加必要的差异函数，复用观测、FK、保护和执行；更新方法树中的父节点与可反驳预测。撤回失败实现：从默认调用链删除，保留其 Git 提交和原执行快照。上述操作均不自动授权物理试验。
 
 ## 退役与恢复
 
-本轮审计基线为 [`9e7d80f609e15d1b53d089f79141084b42b2e7d8`](https://github.com/mao455/bench/tree/9e7d80f609e15d1b53d089f79141084b42b2e7d8)。以下目录的受跟踪原字节均由该提交恢复；不是把全部独有功能称为重复。支持面配准迁至现役 `support_registration.py`；布局/进程检测、执行计划分别归 state/storage 与公共 runner；严格审计、关节窗口、事件/几何和研究回退归当前 golf27 模块。用户未跟踪探针、配置与 pair_geometry_probe_v1 原样保留，未纳入生产、快照或发布。
+历史重构审计基线为 [`9e7d80f609e15d1b53d089f79141084b42b2e7d8`](https://github.com/mao455/bench/tree/9e7d80f609e15d1b53d089f79141084b42b2e7d8)。以下目录的受跟踪原字节均由该提交恢复；不是把全部独有功能称为重复。支持面配准迁至现役 `support_registration.py`；布局/进程检测、执行计划分别归 state/storage 与公共 runner；严格审计、关节窗口、事件/几何和研究回退归当前 golf27 模块。用户未跟踪探针、配置与 pair_geometry_probe_v1 原样保留，未纳入生产、快照或发布。
 
 |旧范围|当前来源|退役原因与历史|
 |---|---|---|
@@ -29,7 +31,7 @@ G001/G041/G044 旧快照及 G045–G068 的原卡、日志、轨迹、锁与收�
 
 [唯一公开状态](published/AUTO_CURRENT.md) · [当前方法树](published/METHOD_TREE.md) · [最近已完成物理实验](published/FINAL_REPORT.md)。原 G045–G068：24分配、21完整、18首球终局保留、19正式关节合规、3实测闭合、0拿稳；18未进入闭合与18终局保留不能视为同一集合。离线重构不改写这些成绩。
 
-## 本轮离线验收与差异
+## 历史离线验收与差异
 
 纯迁移：从审计基线在仓库外临时目录恢复早期 support_source_v1、缺清单反例 mesh_cartesian_v1 与当前包，共 147 文件逐字节核对 Git 对象。40 拍 path_progress 输出、5 帧合法 q 的三条 FK 链、52 组手部边界及三个配准筛查反例与迁移前一致，未见首个差异。G055 原快照 `c97e75614ba9554be5984cd9020e92da16e860da452469db49426816528ce77b` 与 G068 原快照 `05b4b8ba542794b64bbb61375fa25a7474aeb2a1b1f3770bebc3f5bebad5e84e` 各 802 文件校验通过；这不是重新执行历史策略。
 
@@ -45,7 +47,7 @@ ACT 在开工基线已退出，现保留并扩展禁止构造/调用、完整预
 
 唯一新增生产文件 support_registration.py 承担支持面观测/配准，替代三个跨研究依赖；Robot 与手部边界共用 lab.geometry。保留在线 path_geometry 与离线 audit Geometry 的输入隔离：前者不读物体真值/运行记录，后者保留独立审计定义。两者不通过从审计器转口导入互相依赖。
 
-## 交付核验
+## 历史重构交付核验
 
 开工为上述 `9e7d80f`，交付版本为本次源码提交。仅统计受跟踪普通 UTF-8 Python，物理行含空行/注释；完全重复按整文件字节分组、每组扣除第一份。
 

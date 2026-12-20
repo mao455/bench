@@ -1,4 +1,4 @@
-version: research-v2-maintained-source
+version: research-v3-diagnostic-development-replay
 upstream_sha: ef3bbc61446d3bcd0694ab66641a5e992e59031a
 tasks:
   '27': 1190
@@ -253,3 +253,15 @@ requirements_source:
   - history_from_git_and_original_snapshots
   - no_implicit_execution_authorization
 execution_authorization: separate_explicit_current_receipt_required
+development_replay:
+  study: golf27
+  task: '27'
+  split: paired
+  authorization: explicit_current_receipt_with_original_card_hashes
+  purpose: diagnostic_only_never_independent_validation
+  accounting: new_card_new_run_full_reservation_no_refund
+  source: same_study_original_card_snapshot_and_full_seed_verified
+  occupancy: preserve_original_rows_and_partition_bounds
+  controls: normal_full_initial_state_and_unchanged_input_physics_scoring
+  parent_commit: c7d93134454006a725783720fc89f54e5e49dc1f
+  parent_protocol_sha256: edbb37b2c71889b23e60a247d894a7f6e7994893af9db0e33491b7906d22f1f1

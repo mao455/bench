@@ -15,6 +15,7 @@ from cartesian_skill import Segment
 from tracking_guard import select as checked_reference
 from mesh_arm_route import segment as checked_segment
 from vision import orange
+from table_domain import BOUNDS
 
 
 class Policy(FirstBall):
@@ -49,6 +50,7 @@ class Policy(FirstBall):
         self.recovery_count=0;self.recovery_after=None;self.failure_reason=None
         self.recovery_routes=[]
         self.first_retention_tick=None;self.environment_unknown_since=None
+        self.safety_route=None
 
     def entry_observation(self,obs,anchor=None):
         tick=self.t-1;cal=self.mesh_memory.calibration
@@ -85,12 +87,23 @@ class Policy(FirstBall):
             checked_last[hand]=measured[hand]
         target,guard=checked_reference(self.layout,self.routes.geometry,measured,checked_last,proposal)
         active_route=self.mesh if self.mesh is not None else self.view
-        if target is not None and active_route is not None:
+        if active_route is not None:self.safety_route=active_route.route
+        if target is not None and self.safety_route is not None:
+            table_z=self.safety_route['table_z_m']
             if self.B is None or np.shape(self.B)!=(3,) or not np.isfinite(self.B).all():
                 valid,path=False,dict(reason='current_box_unknown')
+                calibration=self.mesh_memory.calibration
+                recent=self.box_seen is not None and 0<=self.t-1-self.box_seen<=40
+                if hold_measured and calibration is not None and recent:
+                    table_z=calibration['plane_corrected'][2]-.75
+                    envelope=np.r_[BOUNDS.mean(0),table_z+.22]
+                    extent=(BOUNDS[1]-BOUNDS[0])/2+np.array([.20,.16])
+                    valid,path=checked_segment(self.routes.geometry,self.layout,measured,target,table_z,envelope,box_extent=extent)
+                    path=dict(path,scope='bounded_hold_container_anywhere_on_support',box_position_is_unknown=True)
             else:
                 valid,path=checked_segment(self.routes.geometry,self.layout,np.asarray(obs.q),target,
-                    active_route.route['table_z_m'],self.B)
+                    table_z,self.B)
+            guard['issued_path_check']=path
             if not valid:target=None;guard['issued_path_rejection']=path
         if target is None:
             self.second_failed=True;self.failure_reason='no_checked_motion_available'
@@ -116,6 +129,8 @@ class Policy(FirstBall):
             self.second_failed=True
             return
         self.recovery_count+=1
+        active_route=self.mesh if self.mesh is not None else self.view
+        if active_route is not None:self.safety_route=active_route.route
         self.configure(self.parameters)
         self.recovery_after=tick
         self.mesh=None;self.view=None;self.coarse_route=False
@@ -185,7 +200,18 @@ class Policy(FirstBall):
             if self.second_failed or not (viewing and domain.get('box_fresh') and domain.get('support_consistent')):
                 return self.issue(obs,obs.q,'independent_reobserve',hold_measured=True,
                     reason='fresh_box_support_and_first_retention_required')
-        else:self.environment_unknown_since=None
+        else:
+            if self.environment_unknown_since is not None:
+                active_route=self.mesh if self.mesh is not None else self.view
+                if active_route is not None and active_route.active:
+                    active_route.validated_box=np.full(3,np.nan)
+                    valid,report=active_route.check_box(self,np.asarray(obs.q),self.B)
+                    active_route.total_age+=self.t-1-self.environment_unknown_since
+                    active_route.line_index=None
+                    if not valid or 1190-(self.t-1)<max(0,active_route.route['estimated_policy_ticks']-active_route.total_age):
+                        self.recover(obs,dict(reason='resumed_route_unavailable',path=report),active_route.route['waypoints'][active_route.index]['name'])
+                    self.event('environment_route_revalidation',accepted=valid,path=report)
+            self.environment_unknown_since=None
         if self.recovery_after is not None:
             detection,observation=self.entry_observation(obs)
             if detection is None or self.mesh_memory.calibration is None or self.t-1<=self.recovery_after:
@@ -276,7 +302,17 @@ class Policy(FirstBall):
             return self.issue(obs,self.last_target,'independent_reobserve',reason='current_visual_identity_unknown')
         self.mesh_last_plan_tick=self.t-1;self.second_attempts+=1
         if detection.get('coarse_only'):
-            route,report=view_plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),self.B,self.mesh_memory.calibration['plane_corrected'][2]-.75,self.mesh_wrist_prior,1190-(self.t-1),center=detection['center'])
+            table_z=self.mesh_memory.calibration['plane_corrected'][2]-.75
+            current,vision=held_observe(obs,self.robot,self.routes.geometry,self.layout.names,self.mesh_wrist_prior,detection['center'],table_z,supported=True)
+            measured=np.asarray(obs.q)
+            valid,path=checked_segment(self.routes.geometry,self.layout,measured,measured,table_z,self.B,
+                avoid_center=detection['center'],avoid_radius=self.mesh_grasp['radius_m']+.04) if len(current)==1 else (False,{})
+            if valid:
+                route=dict(waypoints=[dict(name='approach',q=measured.tolist())],center=detection['center'],
+                    box=self.B.tolist(),table_z_m=table_z,estimated_policy_ticks=30)
+                report=dict(reason='current_wrist_view_requires_three_frame_refinement',vision=vision,path=path)
+            else:
+                route,report=view_plan(self.robot,self.routes.geometry,self.layout,measured,self.B,table_z,self.mesh_wrist_prior,1190-(self.t-1),center=detection['center'])
         else:
             route,report=plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),detection['center'],self.B,self.mesh_grasp,1190-(self.t-1))
         self.event('mesh27_domain',status=('coarse_view_available' if detection.get('coarse_only') else 'refined_route_available') if route else 'finite_route_search_failed',route_report=report,selected_center=detection['center'],selected_observation_tick=self.t-1,selected_route=route,remaining_ticks=1190-(self.t-1))

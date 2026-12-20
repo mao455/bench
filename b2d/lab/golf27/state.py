@@ -132,6 +132,33 @@ def next_numbers():
     return max(cards,default=0)+1,max(batches,default=0)+1
 
 
+def diagnostic_source(reference):
+    receipt=authorization()
+    rule=protocol().get('development_replay',{})
+    if rule.get('study')!='golf27' or rule.get('split')!='paired' or reference not in receipt.get('diagnostic_sources',[]):
+        raise LabError('Diagnostic source is not explicitly authorized')
+    if not isinstance(reference,dict) or set(reference)!={'path','sha256'}:
+        raise LabError('Invalid diagnostic source binding')
+    path=within(PROJECT/reference['path'],LEGACY_SP,True)
+    if sha(path)!=reference['sha256']:raise LabError('Diagnostic source card changed')
+    card=read(path);episodes=card.get('episodes',[]);lower,upper=protocol()['splits']['paired']
+    if card.get('study')!='golf27' or card.get('split')!='paired' or len(episodes)!=1 or type(episodes[0]) is not int or not lower<=episodes[0]<=upper:
+        raise LabError('Diagnostic source outside same-study paired partition')
+    if card.get('authorization_id')==SESSION_ID or card.get('diagnostic_source'):
+        raise LabError('Diagnostic replay requires the original historical card')
+    manifest=verify_snapshot(card['snapshot'])
+    if manifest['id']!=card['source_hash']:raise LabError('Diagnostic source snapshot mismatch')
+    run=within(LAB/'runs'/slug(card['run_id']),LAB/'runs',True)
+    execution=read(run/'manifest.json');plan=execution['plan']
+    seeds=[protocol()['seed']['full_namespace']+27*protocol()['seed']['task_stride']+episodes[0]-1]
+    if execution.get('study')!='golf27' or str(execution.get('task'))!='27' or execution.get('source_hash')!=card['source_hash'] or plan.get('channel')!='full' or plan.get('expected_seeds')!=seeds:
+        raise LabError('Diagnostic source execution or Full seed mismatch')
+    with registry() as connection:
+        rows=connection.execute('select study,task,split,episode from samples where run=?',(card['run_id'],)).fetchall()
+    if rows!=[('golf27','27','paired',episodes[0])]:raise LabError('Diagnostic source allocation mismatch')
+    return card,seeds
+
+
 def verify_card(card):
     if card.get('study')!='golf27' or card.get('authorization_id')!=SESSION_ID:
         raise LabError('Card authorization identity mismatch')
@@ -142,6 +169,10 @@ def verify_card(card):
         raise LabError('Card parameter or entry drift')
     if card.get('tools',{}).get('sha256')!=manifest['binding']['framework_sha256']:
         raise LabError('Card/framework identity mismatch')
+    if card.get('diagnostic_source'):
+        original,seeds=diagnostic_source(card['diagnostic_source'])
+        if card['episodes']!=original['episodes'] or card.get('expected_seeds')!=seeds or card.get('parent')!=original['run_id'] or card.get('evaluation_scope')!='diagnostic_replay':
+            raise LabError('Diagnostic card source or evaluation scope mismatch')
     return manifest
 
 def register_plan(plan_path):
@@ -172,6 +203,16 @@ def register_plan(plan_path):
     if not slots or any(type(slot.get('layout_offset')) is not int or slot['layout_offset']<0 for slot in slots):raise LabError('Invalid layout slots')
     unique=1+max(v['layout_offset'] for v in slots)
     if not n or sorted(set(v['layout_offset'] for v in slots))!=list(range(unique)):raise LabError('Invalid consecutive layout allocation')
+    references=[slot.get('diagnostic_source') for slot in slots]
+    replay=any(reference is not None for reference in references)
+    sources={}
+    if replay:
+        if not all(references):raise LabError('Do not mix diagnostic and fresh layouts in one batch')
+        for slot,reference in zip(slots,references):
+            source=diagnostic_source(reference)
+            offset=slot['layout_offset']
+            if offset in sources and sources[offset]!=source:raise LabError('Diagnostic layout offset has conflicting sources')
+            sources[offset]=source
     from .review import repair_missing_history
     repair_missing_history()
     with mutex():
@@ -190,12 +231,15 @@ def register_plan(plan_path):
             pending.extend(card for card in lines(SP/'experiments.jsonl') if card['id'] not in completed)
             if pending:raise LabError('Finish existing batch before allocating another')
             b=admit_batch(budget(n),n)
-            start,bnumber=next_numbers();bid=f'G{bnumber:03d}';layouts=next_layout(unique);cards=[]
+            start,bnumber=next_numbers();bid=f'G{bnumber:03d}';layouts=[sources[offset][0]['episodes'][0] for offset in range(unique)] if replay else next_layout(unique);cards=[]
             for offset,slot in enumerate(slots):
                 candidate=within(PROJECT/p['candidates'][slot['arm']]['path'],PROJECT/'research/work',True);h=candidate_hash(candidate)
                 if h!=p['candidates'][slot['arm']]['sha256']:raise LabError('Candidate drift')
                 snap=snapshot(candidate,p['candidates'][slot['arm']].get('parameters',{}));binding=verify_snapshot(snap)['binding'];cid=f'G{start+offset:03d}'
                 cards.append(dict(id=cid,study='golf27',batch=bid,selection=bid,arm=slot['arm'],run_id=time.strftime('%Y%m%d_%H%M%S')+'_'+uuid.uuid4().hex[:8],episodes=[layouts[slot['layout_offset']]],split='paired',steps=1190,allocated_steps=1190,allocated_episodes=1,candidate=str(candidate),candidate_hash=h,snapshot=str(snap),source_hash=snap.name,role='frozen_reference' if slot['arm']=='A' else 'intervention',tools=tv,authorization_sha256=b['authorization_sha256'],mechanism_key=p['mechanism_key'],parameters=binding['parameters'],entry=binding['entry'],binding=binding,authorization_id=b['authorization_id']))
+                if replay:
+                    original,seeds=sources[slot['layout_offset']]
+                    cards[-1].update(diagnostic_source=slot['diagnostic_source'],parent=original['run_id'],expected_seeds=seeds,evaluation_scope='diagnostic_replay')
             batch=dict(id=bid,study='golf27',state='registered',registered_at=time.time(),authorization_sha256=b['authorization_sha256'],tools=tv,plan=p,plan_sha256=sha(plan_path),cards=cards,layouts=layouts,preregistered_before_results=True)
             write(SP/'batches'/f'{bid}.json',batch);mark('batch_registered',batch=bid,cards=[c['id'] for c in cards],evidence_source=p['evidence_source'],choice=p['chosen_plan'])
         # Resume a partially committed allocation, including registry-before-card interruption.

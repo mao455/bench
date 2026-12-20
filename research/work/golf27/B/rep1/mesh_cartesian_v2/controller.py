@@ -126,19 +126,25 @@ class Policy(FirstBall):
 
     def environment_current(self,obs):
         tick=self.t-1
-        box=self.box_tracker.update(obs.rgb['cam_overhead'],self.C)
-        if box is not None:
-            matched,report=self.stereo_box.box(obs.rgb['cam_stereo_left'],obs.rgb['cam_stereo_right'],reference=box['center'])
-            if matched is not None:
-                self.B=np.asarray(matched['center']);self.box_seen=tick
+        self.observe_box(obs)
         visible=orange(obs.rgb['cam_overhead'],self.C,self.radius)
+        if visible is None and self.C is not None and self.radius is not None:
+            alternatives=self.wrist_observations(obs,dict(zip(self.layout.names,map(float,obs.q))))
+            candidates=[item for item in alternatives if np.linalg.norm(np.asarray(item['center'])-self.C)<=.08]
+            if len(candidates)==1:visible=candidates[0]
+            elif candidates and max(np.linalg.norm(np.asarray(item['center'])-candidates[0]['center']) for item in candidates)<.035:
+                visible=dict(candidates[0],center=np.median([item['center'] for item in candidates],axis=0))
         if visible is not None and self.B is not None:
             center=np.asarray(visible['center'])
             if np.linalg.norm(center[:2]-self.B[:2])<.16 and self.B[2]-.30<center[2]<self.B[2]+.06:
                 self.first_retention_tick=tick
-        box_fresh=self.box_seen is not None and 0<=tick-self.box_seen<=10
+        box_fresh=self.B is not None and self.box_seen is not None and 0<=tick-self.box_seen<=10
         retention=self.first_retention_tick is not None and 0<=tick-self.first_retention_tick<=10
         support=self.mesh_memory.calibration is not None
+        domain=dict(box_fresh=bool(box_fresh),first_retention=bool(retention),support_consistent=bool(support),
+            retention_source=None if visible is None else visible.get('source','current_overhead'))
+        if domain!=getattr(self,'environment_report',None):self.event('environment_domain',**domain)
+        self.environment_report=domain
         return box_fresh and retention and support
 
     def act(self,obs):
@@ -173,9 +179,13 @@ class Policy(FirstBall):
             if self.environment_unknown_since is None:self.environment_unknown_since=self.t-1
             if self.t-1-self.environment_unknown_since>=30:
                 self.second_failed=True;self.failure_reason='box_support_or_first_retention_unknown'
-            return self.issue(obs,obs.q,'independent_reobserve',hold_measured=True,
-                reason='fresh_box_support_and_first_retention_required')
-        self.environment_unknown_since=None
+            domain=getattr(self,'environment_report',{})
+            viewing=self.view is not None and self.view.active
+            viewing=viewing or (self.coarse_route and self.mesh is not None and self.mesh.active and self.mesh.route['waypoints'][self.mesh.index]['name'] in ('view_scan','open_over_target'))
+            if self.second_failed or not (viewing and domain.get('box_fresh') and domain.get('support_consistent')):
+                return self.issue(obs,obs.q,'independent_reobserve',hold_measured=True,
+                    reason='fresh_box_support_and_first_retention_required')
+        else:self.environment_unknown_since=None
         if self.recovery_after is not None:
             detection,observation=self.entry_observation(obs)
             if detection is None or self.mesh_memory.calibration is None or self.t-1<=self.recovery_after:

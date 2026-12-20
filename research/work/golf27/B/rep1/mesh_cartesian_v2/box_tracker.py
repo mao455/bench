@@ -32,13 +32,26 @@ class BoxTracker:
    if candidates:
     _,corners=max(candidates,key=lambda x:x[0]);direct=dict(corners=corners,source='smoothed_box_interior')
   chosen=None;source=None
+  edge=cv2.Canny(cv2.GaussianBlur(gray,(5,5),0),30,80);distance=cv2.distanceTransform(255-edge,cv2.DIST_L2,3)
+  def boundary(corners):
+   border=[]
+   for start,end in zip(corners,np.roll(corners,-1,axis=0)):
+    pixels=start[None,:]+np.linspace(0,1,30)[:,None]*(end-start)
+    columns=np.clip(np.rint(pixels[:,0]).astype(int),0,gray.shape[1]-1);rows=np.clip(np.rint(pixels[:,1]).astype(int),0,gray.shape[0]-1)
+    border.append(float(np.mean(distance[rows,columns]<3.5)))
+   return border
   if flow is not None:
    chosen=flow;source='current_rgb_box_flow'
   if direct is not None:
    cs=np.asarray(direct['corners'],float)
-   if direct.get('source')=='paired_rim_lines_with_interior_texture_test' or chosen is None or np.linalg.norm(cs.mean(axis=0)-chosen.mean(axis=0))<35:chosen=cs;source=direct.get('source','box_detection')
+   if chosen is None:chosen=cs;source=direct.get('source','box_detection')
+   else:
+    sides=np.sort(np.linalg.norm(cs-np.roll(cs,1,axis=0),axis=1));tracked=np.sort(np.linalg.norm(chosen-np.roll(chosen,1,axis=0),axis=1))
+    complete=line is not None and line.get('support',0)>.95 and np.all(sides>=tracked*.90) and np.max(sides/tracked)<1.5
+    if min(boundary(cs))>=.6 and np.linalg.norm(cs.mean(axis=0)-chosen.mean(axis=0))<35 and (np.max(abs(sides/tracked-1))<.15 or complete):
+     chosen=cs;source=direct.get('source','box_detection')
   self.gray=gray
   if chosen is None:
    self.points=None;self.misses+=1;return None
   self.corners=chosen;self.misses=0;mask=np.zeros(gray.shape,np.uint8);cv2.fillConvexPoly(mask,chosen.astype(np.int32),255);mask=cv2.erode(mask,np.ones((7,7),np.uint8));appearance=cv2.inRange(hsv,np.array([0,22,70]),np.array([43,190,255]));mask=cv2.bitwise_and(mask,appearance);self.points=cv2.goodFeaturesToTrack(gray,100,.01,5,mask=mask)
-  u,v=chosen.mean(axis=0);C=base([(u-320)*.90/F,-(v-240)*.90/F,.90]);self.last=dict(center=C,corners=chosen.tolist(),source=source,uncertainty=.04);return self.last
+  u,v=chosen.mean(axis=0);C=base([(u-320)*.90/F,-(v-240)*.90/F,.90]);self.last=dict(center=C,corners=chosen.tolist(),source=source,uncertainty=.04,border_support=boundary(chosen));return self.last

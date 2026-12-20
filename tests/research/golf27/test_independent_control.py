@@ -160,6 +160,15 @@ class IndependentControl(unittest.TestCase):
         before=p.robot.pose(dict(zip(p.layout.names,q)))[:3,3]
         after=p.robot.pose(dict(zip(p.layout.names,goal)))[:3,3]
         self.assertLess(np.linalg.norm(after-center),np.linalg.norm(before-center))
+        from cartesian_route import view_plan
+        fresh,report=view_plan(p.robot,p.routes.geometry,p.layout,q,np.asarray(route['box']),
+            route['table_z_m'],p.mesh_wrist_prior,600,center=center,lateral=True)
+        self.assertIsNotNone(fresh,report)
+        endpoint=np.asarray(fresh['waypoints'][0]['q'])
+        self.assertGreaterEqual(p.robot.pose(dict(zip(p.layout.names,endpoint)))[2,3],before[2]-.004)
+        accepted,report=segment(p.routes.geometry,p.layout,q,endpoint,route['table_z_m'],
+            np.asarray(route['box']),avoid_center=center,avoid_radius=.061)
+        self.assertTrue(accepted,report)
 
     def test_contact_first_route_keeps_phase_and_full_path_guards(self):
         self.recorded_policy()
@@ -251,6 +260,20 @@ class IndependentControl(unittest.TestCase):
         self.assertEqual(detection['source'],'supported_current_edge_bearing')
         self.assertAlmostEqual(detection['center'][2],support_z+.05)
         self.assertEqual(orange_edges(np.full((480,640,3),[230,160,20],np.uint8)),[])
+
+    def test_color_bearing_uses_current_support_only_when_apparent_size_agrees(self):
+        import vision
+        pose=np.eye(4);pose[:3,:3]=np.diag([1.,-1.,-1.]);pose[2,3]=.5
+        ray=np.array([0.,0.,1.]);alpha=np.arcsin(.05/.46)
+        proposal=([320.,240.,18.],ray,alpha,.9)
+        with patch.object(vision,'circle_candidates',return_value=[proposal]):
+            raw=vision.wrist_ball(self.rgb['cam_wrist_right'],pose,np.eye(3),np.zeros(4),.05,[0,0,.04])
+            supported=vision.wrist_ball(self.rgb['cam_wrist_right'],pose,np.eye(3),np.zeros(4),.05,[0,0,.04],support_z=.01)
+            invalid=vision.wrist_ball(self.rgb['cam_wrist_right'],pose,np.eye(3),np.zeros(4),.05,[0,0,.04],support_z=.3)
+        self.assertAlmostEqual(raw['center'][2],.04)
+        self.assertAlmostEqual(supported['center'][2],.06)
+        self.assertEqual(supported['source'],'supported_current_color_bearing')
+        self.assertIsNone(invalid)
 
     def test_fragmented_wrist_rim_requires_support_and_current_anchor(self):
         self.recorded_policy()
@@ -436,7 +459,7 @@ class IndependentControl(unittest.TestCase):
         with patch.object(policy.box_tracker,'update',return_value=None),patch.object(controller,'orange',return_value=None):
             policy.box_seen=80;policy.first_retention_tick=99
             self.assertFalse(policy.environment_current(observation))
-            policy.box_seen=99
+            policy.box_seen=99;policy.B=np.array([.2,.2,.1])
             self.assertTrue(policy.environment_current(observation))
             policy.first_retention_tick=80
             self.assertFalse(policy.environment_current(observation))
@@ -460,6 +483,40 @@ class IndependentControl(unittest.TestCase):
         self.assertEqual(policy.mesh.index,1)
         self.assertEqual(policy.actor.calls,0)
         self.assertTrue(any(call.kwargs.get('phase_complete') for call in event.call_args_list))
+
+    def test_current_wrist_retention_survives_overhead_occlusion(self):
+        policy=self.policy;policy.reset();policy.t=501;policy.C=np.array([.6,.1,.075]);policy.radius=.05
+        policy.B=np.array([.64,.11,.12]);policy.box_seen=500;policy.first_retention_tick=480
+        policy.mesh_memory.calibration={'plane_corrected':[0,0,.75]}
+        self.environment_patch.stop()
+        observation=Obs(self.layout.initial_target.copy(),self.rgb,'')
+        with patch.object(policy,'observe_box'),patch.object(controller,'orange',return_value=None),patch.object(policy,'wrist_observations',return_value=[dict(center=[.588,.115,.064],source='fresh_right_wrist')]),patch.object(policy,'event'):
+            self.assertTrue(policy.environment_current(observation))
+        self.assertEqual(policy.first_retention_tick,500)
+        self.assertEqual(policy.environment_report['retention_source'],'fresh_right_wrist')
+        with patch.object(policy,'observe_box'),patch.object(controller,'orange',return_value=None),patch.object(policy,'wrist_observations',return_value=[dict(center=[.9,.4,.2],source='fresh_right_wrist')]),patch.object(policy,'event'):
+            policy.t=512;policy.box_seen=511
+            self.assertFalse(policy.environment_current(observation))
+
+    def test_missing_retention_allows_only_bounded_checked_view(self):
+        self.environment_patch.stop()
+        for stage in ('view_scan','close'):
+            policy=self.policy;policy.reset();policy.t=100;policy.second_started=80
+            policy.B=np.array([1.,1.,.1]);policy.box_seen=99;policy.first_retention_tick=80
+            policy.last_target=self.layout.initial_target.copy();policy.mesh_memory.calibration={'plane_corrected':[0,0,.75]};policy.mesh_memory.acquired_tick=99
+            goal=policy.last_target.copy();arm=self.layout.names.index(self.layout.groups['right_arm'][0]);goal[arm]=.12
+            route=dict(center=[.4,.3,.02],box=policy.B.tolist(),table_z_m=-1,estimated_policy_ticks=100,waypoints=[dict(name=stage,q=goal.tolist())])
+            segment=controller.Segment(route,99,policy.mesh_grasp)
+            if stage=='view_scan':policy.view=segment
+            else:policy.mesh=segment
+            observation=Obs(policy.last_target.copy(),self.rgb,'')
+            with patch.object(policy,'observe_box'),patch.object(controller,'orange',return_value=None),patch.object(policy,'event'):
+                action=policy.act(observation)[0]
+                self.assertGreater(action[arm],0) if stage=='view_scan' else self.assertEqual(action[arm],0)
+                policy.t=131;policy.box_seen=130
+                action=policy.act(observation)[0]
+            self.assertTrue(policy.second_failed)
+            self.assertEqual(action[arm],0)
 
     def test_first_ball_stale_box_prevents_release(self):
         import first_ball
@@ -591,6 +648,106 @@ class IndependentControl(unittest.TestCase):
         self.assertIsNone(memory.calibration)
         self.assertIsNone(memory.acquired_tick)
 
+    def test_current_stereo_refreshes_box_when_overhead_is_biased_or_occluded(self):
+        policy=self.policy;policy.reset();observation=Obs(self.layout.initial_target.copy(),self.rgb,'')
+        center=np.array([.6,.1,.19]);found=dict(center=center,dimensions_m=[.37,.30])
+        with patch.object(policy.stereo_box,'box',return_value=(found,{})),patch.object(policy,'event'):
+            for tick in (3,8,13):
+                policy.t=tick+1
+                with patch.object(policy.box_tracker,'update',return_value=dict(center=center+[0,.06,-.04],border_support=[1.,1.,1.,1.])):
+                    policy.observe_box(observation)
+                self.assertEqual(policy.box_seen,tick)
+                np.testing.assert_array_equal(policy.B,center)
+            policy.t=19
+            with patch.object(policy.box_tracker,'update',return_value=None):policy.observe_box(observation)
+            self.assertEqual(policy.box_seen,18)
+            self.assertEqual(policy.box_source,'current_stereo_identity_tracking')
+        with patch.object(policy.stereo_box,'box',return_value=(None,{})),patch.object(policy.box_tracker,'update',return_value=None),patch.object(policy,'event'):
+            policy.t=30;policy.observe_box(observation)
+        self.assertIsNone(policy.B)
+        self.assertEqual(policy.box_seen,18)
+
+    def test_drifting_flow_cannot_veto_current_stereo_identity(self):
+        policy=self.policy;policy.reset();policy.t=301
+        center=np.array([.6,.1,.18]);policy.box_anchor=center.copy();policy.box_seen=290
+        policy.box_dimensions=np.array([.36,.27])
+        found=dict(center=center+[.002,0,0],dimensions_m=[.36,.27])
+        drifted=dict(center=center+[.1,.1,0],border_support=[1.,1.,1.,1.])
+        with patch.object(policy.stereo_box,'box',return_value=(found,{})) as detector,patch.object(policy.box_tracker,'update',return_value=drifted),patch.object(policy,'event'):
+            policy.observe_box(Obs(self.layout.initial_target.copy(),self.rgb,''))
+        np.testing.assert_array_equal(detector.call_args.kwargs['reference'],center)
+        np.testing.assert_array_equal(policy.B,found['center'])
+        self.assertEqual(policy.box_seen,300)
+
+    def test_registration_consensus_uses_distinct_current_evidence_not_last_three_only(self):
+        memory=controller.CalibrationMemory()
+        for tick,offset in ((0,0.),(5,.001),(10,.03),(15,.002)):
+            calibration=dict(available=True,pooled=dict(rotation=np.eye(3).tolist(),translation_m=[offset,0,0]))
+            memory.update(dict(observed=tick,calibration=calibration),tick)
+        self.assertIsNotNone(memory.calibration)
+        self.assertEqual(memory.calibration['memory']['source_observation_ticks'],[0,5,15])
+        self.assertEqual(memory.acquired_tick,15)
+        memory.update(dict(observed=15,calibration=calibration),56)
+        self.assertIsNone(memory.calibration)
+        self.assertEqual(memory.acquired_tick,15)
+
+    def test_container_projection_requires_current_boundary_and_support(self):
+        from stereo_surface import StereoSurface
+        observer=StereoSurface();observer.last_surface=(None,None,None,None,np.array([0.,0.,.75]))
+        top=dict(corners=[[420.,120.],[600.,120.],[600.,240.],[420.,240.]],border_support=[1.,1.,1.,1.])
+        original=observer.project_box(top,.15)
+        self.assertIsNotNone(original)
+        moved=dict(top,corners=(np.asarray(top['corners'])+[60.,0.]).tolist())
+        shifted=observer.project_box(moved,.15)
+        self.assertGreater(np.linalg.norm(shifted['center']-original['center']),.10)
+        self.assertIsNone(observer.project_box(dict(top,border_support=[1.,.2,.2,1.]),.15))
+        observer.last_surface=None
+        self.assertIsNone(observer.project_box(top,.15))
+        shape=dict(dimensions_m=[.38,.28],axes_xy=np.eye(2).tolist())
+        current=dict(center=np.array([.65,.1,.15]),dimensions_m=[.28,.28],axes_xy=np.eye(2).tolist())
+        restored=observer.complete_footprint(current,[.6,.1,.15],shape)
+        np.testing.assert_allclose(restored['center'],[.6,.1,.15])
+        current['center'][0]+=.01
+        moved=observer.complete_footprint(current,[.6,.1,.15],shape)
+        np.testing.assert_allclose(moved['center'],[.61,.1,.15])
+        ambiguous=dict(current,center=np.array([.6,.1,.15]),dimensions_m=[.32,.28])
+        self.assertIsNone(observer.complete_footprint(ambiguous,[.6,.1,.15],shape))
+        self.assertIsNone(observer.complete_footprint(dict(current,dimensions_m=[.2,.28]),[.6,.1,.15],shape))
+        self.assertIsNone(observer.complete_footprint(dict(current,axes_xy=[[0,1],[1,0]]),[.6,.1,.15],shape))
+
+    def test_held_box_reobservation_moves_only_on_checked_current_path(self):
+        import first_ball
+        for clear_path in (True,False):
+            policy=self.policy;policy.reset();policy.t=200;policy.mode='await_box'
+            policy.C=np.array([0.,0.,.2]);policy.carry_local=policy.C.copy()
+            policy.stereo_box.last_surface=(None,None,None,None,np.array([0.,0.,.75]))
+            observation=Obs(self.layout.initial_target.copy(),self.rgb,'')
+            policy.last_target=observation.q.copy()
+            proposal=observation.q.copy();arm=self.layout.names.index(self.layout.groups['right_arm'][0]);proposal[arm]=.04
+            detection=dict(center=policy.C.copy(),radius=.05,source='current_test_RGB')
+            with patch.object(first_ball,'orange',return_value=detection),patch.object(first_ball,'wrist_ball',return_value=None),patch.object(first_ball,'multiview',return_value=None),patch.object(policy,'observe_box',return_value=dict(center=[1,1,.15])),patch.object(first_ball,'fit_local',return_value=(proposal,{})),patch.object(first_ball,'segment',return_value=(clear_path,dict(reason='checked' if clear_path else 'collision'))),patch.object(policy,'event'):
+                action=first_ball.Policy.act(policy,observation)[0]
+            self.assertEqual(policy.box_reobservations,1)
+            self.assertEqual(policy.mode,'await_box')
+            self.assertGreater(action[arm],0) if clear_path else self.assertEqual(action[arm],0)
+            self.assertIsNone(policy.B)
+
+    def test_current_rim_replaces_missing_stereo_without_reusing_position(self):
+        policy=self.policy;policy.reset();observation=Obs(self.layout.initial_target.copy(),self.rgb,'')
+        policy.box_structure=dict(rim=.15,dimensions=np.array([.36,.24]),tick=5)
+        projected=dict(center=np.array([.6,.1,.19]),dimensions_m=np.array([.36,.24]),source='current_overhead_rim_on_current_support')
+        with patch.object(policy.stereo_box,'box',return_value=(None,{})),patch.object(policy.stereo_box,'project_box',return_value=projected),patch.object(policy.box_tracker,'update',return_value=dict(center=projected['center'])),patch.object(policy,'event'):
+            policy.t=101;policy.observe_box(observation)
+            np.testing.assert_array_equal(policy.B,projected['center'])
+            self.assertEqual(policy.box_seen,100)
+            projected['center']+=np.array([.12,0,0])
+            policy.t=106;policy.observe_box(observation)
+            np.testing.assert_array_equal(policy.B,projected['center'])
+            self.assertEqual(policy.box_seen,105)
+        with patch.object(policy.stereo_box,'box',return_value=(None,{})),patch.object(policy.stereo_box,'project_box',return_value=None),patch.object(policy.box_tracker,'update',return_value=None),patch.object(policy,'event'):
+            policy.t=117;policy.observe_box(observation)
+            self.assertIsNone(policy.B)
+
     def test_recovery_does_not_repeat_the_same_view(self):
         policy=self.policy;policy.reset();policy.t=400;policy.second_started=300
         policy.last_target=self.layout.initial_target.copy();policy.B=np.array([1.,1.,0.])
@@ -604,5 +761,34 @@ class IndependentControl(unittest.TestCase):
                 policy.t=tick+2;policy.act(observation)
         self.assertTrue(policy.second_failed)
         self.assertEqual(policy.failure_reason,'no_untried_recovery_view')
+
+    def test_box_identity_compares_shape_from_the_same_sensor(self):
+        policy=self.policy;policy.reset();policy.t=372
+        policy.box_anchor=np.array([.62,.09,.175]);policy.B=policy.box_anchor.copy();policy.box_seen=366
+        policy.box_dimensions=np.array([.34,.24])
+        policy.stereo_box_dimensions=np.array([.38,.29])
+        current=dict(center=np.array([.625,.093,.175]),dimensions_m=np.array([.387,.293]),source='current_stereo')
+        observation=Obs(self.layout.initial_target.copy(),self.rgb,'')
+        with patch.object(policy.stereo_box,'box',return_value=(current,{})),patch.object(policy.box_tracker,'update',return_value=None),patch.object(policy,'event'):
+            policy.observe_box(observation)
+            self.assertEqual(policy.box_seen,371)
+            np.testing.assert_array_equal(policy.B,current['center'])
+            current['dimensions_m']=np.array([.5,.29]);policy.t=377
+            policy.observe_box(observation)
+            self.assertEqual(policy.box_seen,371)
+            policy.t=383;policy.observe_box(observation)
+            self.assertIsNone(policy.B)
+        policy.reset();policy.t=1
+        current['dimensions_m']=np.array([.38,.29])
+        with patch.object(policy.stereo_box,'box',return_value=(current,{})),patch.object(policy.box_tracker,'update',return_value=dict(center=current['center'],border_support=[1.]*4)),patch.object(policy,'event'):
+            policy.observe_box(observation)
+            for tick,width in ((6,.27),(11,.25),(16,.23),(21,.21)):
+                current['dimensions_m']=np.array([.38,width]);policy.t=tick
+                policy.observe_box(observation)
+            np.testing.assert_array_equal(policy.stereo_box_dimensions,[.38,.29])
+            self.assertLess(policy.box_seen,15)
+            current['dimensions_m']=np.array([.38,.28]);policy.t=26
+            policy.observe_box(observation)
+            self.assertEqual(policy.box_seen,25)
 
 if __name__=='__main__':unittest.main()

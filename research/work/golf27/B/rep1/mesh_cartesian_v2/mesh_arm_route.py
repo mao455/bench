@@ -41,7 +41,7 @@ def clear(geometry,layout,q,table_z,box,table_margin=.003):
     for i,name in enumerate(geometry.names):
         moving=name.startswith(('right_finger','right_palm')) or name in ['upper_arm_link','forearm_link','wrist_1_link','wrist_2_link','wrist_3_link']
         if not moving:continue
-        T=poses[name];v=geometry.meshes[i][0]@T[:3,:3].T+T[:3,3];lower_bound=float(v[:,2].min()-table_z);minimum=lower_bound if lower_bound>=table_margin else support_gap(v,geometry.meshes[i][1],table_z);table=min(table,minimum)
+        T=poses[name];v=geometry.meshes[i][0]@T[:3,:3].T+T[:3,3];lower_bound=float(v[:,2].min()-max(table_z,0.));minimum=lower_bound if lower_bound>=table_margin else support_gap(v,geometry.meshes[i][1],table_z);table=min(table,minimum)
         if minimum<table_margin:return False,dict(reason='moving_right_body_support_plane',link=name,table_gap_m=minimum)
         if box is not None:
             lo=v.min(0);hi=v.max(0);half=np.array([.20,.16]);overlap=np.all(hi[:2]>box[:2]-half)&np.all(lo[:2]<box[:2]+half);gap=float(lo[2]-box[2]-.02)

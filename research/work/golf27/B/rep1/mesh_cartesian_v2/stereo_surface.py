@@ -1,6 +1,6 @@
 """RGB-derived stereo surface; nominal parallel120mm stereo pair, no true depth."""
-import cv2,numpy as np
-from vision import base
+import itertools,cv2,numpy as np
+from vision import base,BASE_R,F as OVERHEAD_F
 F=640*7.34/20.955
 ORIGIN=np.array([-.06,-.3,1.5])
 Z=np.array([0.,.3,-.68]);Z/=np.linalg.norm(Z)
@@ -41,7 +41,25 @@ class StereoSurface:
    score=fill-5*abs(above-radius)-4*abs(size-radius);out.append(dict(center=base(W),radius=radius,pixel=[u,v,rp],fill=fill,uncertainty=.035,source='RGB_stereo_surface_above_estimated_support',score=score,above_support_m=float(above),surface_pixels=int(chosen.sum())))
   return (max(out,key=lambda x:x['score']) if out else None),dict(candidates=[{k:(v.tolist() if hasattr(v,'tolist') else v) for k,v in o.items()} for o in out],support_plane=a.tolist(),support_fraction=bestcount/len(points))
 
- def box(self,left,right,reference=None):
+ def complete_footprint(self,current,reference,shape):
+  if reference is None or shape is None:return current
+  dimensions=np.asarray(current['dimensions_m']);expected=np.asarray(shape['dimensions_m'])
+  axes=np.asarray(current['axes_xy']);previous=np.asarray(shape['axes_xy'])
+  if np.any(dimensions>expected+.04) or np.any(dimensions<expected*.6):return None
+  missing=expected-dimensions
+  if np.max(missing)<=.04:return current
+  if np.min(abs(np.sum(axes*previous,axis=0)))<.98:return None
+  choices=[(-extent/2,extent/2) if extent>.04 else (0.,) for extent in missing]
+  centers=[]
+  for offset in itertools.product(*choices):
+   center=np.asarray(current['center']).copy();center[:2]+=axes@np.asarray(offset)
+   if np.linalg.norm(center[:2]-np.asarray(reference)[:2])<=.04:centers.append(center)
+  if len(centers)!=1:return None
+  return dict(current,center=centers[0],dimensions_m=expected.tolist(),
+      raw_center_m=np.asarray(current['center']).tolist(),raw_dimensions_m=dimensions.tolist(),
+      source='current_stereo_edges_with_observed_rigid_shape',completed_edges=True)
+
+ def box(self,left,right,reference=None,shape=None):
   self.detect(left,right)
   if self.last_surface is None:return None,dict(reason='no_support')
   world,valid,height,hsv,plane=self.last_surface
@@ -57,8 +75,26 @@ class StereoSurface:
    if not .20<long<.55 or not .12<short<.40 or not 1.05<long/short<2.2:continue
    rim=float(np.quantile(height[valid_component],.90));W=np.array([x,y,x*plane[0]+y*plane[1]+plane[2]+rim]);C=base(W)
    score=float(len(pts)/(long*short))
-   out.append(dict(center=C,source='RGB_stereo_elevated_container_footprint',uncertainty=.04,dimensions_m=[long,short],rim_above_support_m=rim,surface_pixels=len(pts),score=score))
+   corners=cv2.boxPoints(rect);edges=np.roll(corners,-1,axis=0)-corners
+   direction=edges[np.argmax(np.linalg.norm(edges,axis=1))];direction/=np.linalg.norm(direction)
+   long_axis=BASE_R[:2,:2].T@direction;axes=np.column_stack((long_axis,[-long_axis[1],long_axis[0]]))
+   current=dict(center=C,source='RGB_stereo_elevated_container_footprint',uncertainty=.04,dimensions_m=[long,short],axes_xy=axes.tolist(),rim_above_support_m=rim,surface_pixels=len(pts),score=score)
+   completed=self.complete_footprint(current,reference,shape)
+   if completed is not None:out.append(completed)
   # Density cannot distinguish the container from another raised rectangle.
   # Require agreement with the current overhead observation (two 40mm bands).
   matched=[] if reference is None else [o for o in out if np.linalg.norm(o['center'][:2]-np.asarray(reference)[:2])<=.08]
   return (matched[0] if len(matched)==1 else None),dict(candidates=[{k:(v.tolist() if hasattr(v,'tolist') else v) for k,v in o.items()} for o in out],matched=len(matched),reason='unique_cross_view_container' if len(matched)==1 else 'unknown_cross_view_container')
+
+ def project_box(self,overhead,rim_height):
+  if overhead is None or self.last_surface is None or not .055<rim_height<.22:return None
+  corners=np.asarray(overhead.get('corners',[]),float);support=np.asarray(overhead.get('border_support',[]),float)
+  if corners.shape!=(4,2) or support.shape!=(4,) or np.count_nonzero(support>=.6)<3 or np.min(support)<.25:return None
+  plane=self.last_surface[-1]
+  rays=np.c_[(corners[:,0]-320)/OVERHEAD_F,-(corners[:,1]-240)/OVERHEAD_F,-np.ones(4)]
+  depth=(1.8-plane[2]-rim_height)/(plane[0]*rays[:,0]+plane[1]*rays[:,1]-rays[:,2])
+  points=np.array([0,0,1.8])+rays*depth[:,None]
+  if not np.isfinite(points).all() or np.any(depth<=.2):return None
+  sides=np.sort(np.linalg.norm(points-np.roll(points,1,axis=0),axis=1))
+  dimensions=np.array([np.mean(sides[2:]),np.mean(sides[:2])])
+  return dict(center=base(points.mean(0)),dimensions_m=dimensions,source='current_overhead_rim_on_current_support',rim_above_support_m=rim_height)

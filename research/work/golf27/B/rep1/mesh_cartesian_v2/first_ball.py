@@ -11,6 +11,7 @@ from vision import orange,box,wrist_ball,multiview
 from stereo_surface import StereoSurface
 from support_source import SupportSource
 from tracking_guard import select as checked_reference
+from mesh_arm_route import fit_local,segment
 class Policy(Hold):
     def __init__(self,layout=None):
         self.robot=Robot(Path(__file__).resolve().parents[6]/'data/dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf')
@@ -24,6 +25,11 @@ class Policy(Hold):
     def reset(self):
         super().reset();self.support_source=SupportSource();self.mode='observe';self.age=0;self.radius=None;self.C=None;self.B=None;self.confirm=0;self.goal=None;self.attempts=0;self.branch=None;self.last_visible=None;self.last_center=None;self.velocity=np.zeros(3);self.initial_center=None;self.lift_origin=None;self.held_local=None;self.start_R=None;self.cart_ref=None;self.cart_step=np.zeros(3);self.carry_local=None;self.loss_count=0;self.recoveries=0;self.box_tracker=BoxTracker();self.box_seen=None;self.capture_R=None;self.box_history=[];self.box_persistence_logged=False;self.reclaim_C=None;self.reclaim_count=0;self.box_anchor=None;self.box_anchor_samples=[];self.box_anchor_tick=None;self.route_target=None;self.route_blocked=0;self.route_attempts=0;self.route_center=None
         self.previous_hand_q=None;self.grip_caps={};self.release_authorized=False
+        self.box_observed_tick=None;self.box_dimensions=None;self.box_source='unknown'
+        self.stereo_box_dimensions=None
+        self.stereo_box_shape=None
+        self.box_structure=None
+        self.box_view_target=None;self.box_reobservations=0
     def event(self,event,**kw):
         record=dict(skill_event=event,tick=self.t-1,seconds=(self.t-1)/20,mode=self.mode,
             before_action=True,attempt=getattr(self,'second_attempts',0),
@@ -65,6 +71,70 @@ class Policy(Hold):
                 if cap!=old:self.event('measured_finger_pressure_relief',finger=finger,measured=measured[distal].tolist(),forecast=forecast.tolist(),proximal_target=cap,reason='distal_limit_reserve',force_measured=False)
         goal.update(self.grip_caps)
         return goal
+    def observe_box(self,obs):
+        """Refresh a container from current stereo, using history only for identity."""
+        tick=self.t-1
+        overhead=self.box_tracker.update(obs.rgb['cam_overhead'],self.C)
+        age=None if self.box_seen is None else tick-self.box_seen
+        due=self.box_observed_tick is None or tick-self.box_observed_tick>=5 or self.box_anchor is None
+        if due:
+            self.box_observed_tick=tick
+            boundary=[] if overhead is None else overhead.get('border_support',[])
+            reference=overhead['center'] if len(boundary)==4 and sum(value>=.6 for value in boundary)>=3 else None
+            historical=self.box_anchor is not None and age is not None and age<=40
+            if historical:reference=self.box_anchor
+            found,report=self.stereo_box.box(obs.rgb['cam_stereo_left'],obs.rgb['cam_stereo_right'],reference=reference,
+                shape=self.stereo_box_shape if historical else None)
+            stereo_found=found
+            projected=None
+            if found is not None and 'rim_above_support_m' in found:
+                projected=self.stereo_box.project_box(overhead,found['rim_above_support_m'])
+                complete=overhead is not None and len(overhead.get('border_support',[]))==4 and min(overhead['border_support'])>=.6
+                dimensions=np.asarray(found.get('dimensions_m',[]))
+                if projected is not None and complete and dimensions.shape==(2,) and np.max(abs(projected['dimensions_m']-dimensions))<=.04 and np.linalg.norm(projected['center']-found['center'])<=.08:
+                    self.box_structure=dict(rim=found['rim_above_support_m'],dimensions=np.asarray(projected['dimensions_m']).copy(),tick=tick)
+            if self.box_structure is not None and found is None:
+                projected=self.stereo_box.project_box(overhead,self.box_structure['rim'])
+                if projected is not None and np.max(abs(projected['dimensions_m']-self.box_structure['dimensions']))<=.04:
+                    if found is None or np.linalg.norm(projected['center']-found['center'])<=.08:
+                        found=projected
+                        historical=False
+                        report=dict(report,projection='current_rim_and_support',structure_tick=self.box_structure['tick'])
+            if found is not None and historical:
+                dimensions=np.asarray(found.get('dimensions_m',[]))
+                previous_dimensions=self.stereo_box_dimensions if self.stereo_box_dimensions is not None else self.box_dimensions
+                same_shape=previous_dimensions is not None and dimensions.shape==(2,) and np.max(abs(dimensions-previous_dimensions))<=.04
+                report=dict(report,identity_shape_consistent=bool(same_shape),identity_shape_source='stereo_history')
+                if np.linalg.norm(np.asarray(found['center'])[:2]-self.box_anchor[:2])>.04 or not same_shape:
+                    found=None
+            if found is not None:
+                center=np.asarray(found['center'],float)
+                if self.box_anchor is not None and np.linalg.norm(center-self.box_anchor)>.035:
+                    self.box_anchor_samples=[]
+                self.box_anchor_samples.append(center);self.box_anchor_samples=self.box_anchor_samples[-3:]
+                consistent=len(self.box_anchor_samples)==3 and np.max(np.linalg.norm(np.array(self.box_anchor_samples)-center,axis=1))<.035
+                self.box_anchor=np.median(self.box_anchor_samples,axis=0) if consistent else center.copy()
+                self.box_anchor_tick=tick;self.B=self.box_anchor.copy();self.box_seen=tick
+                self.box_dimensions=np.asarray(found.get('dimensions_m',[]))
+                if stereo_found is not None and np.linalg.norm(np.asarray(stereo_found['center'])-center)<=.08:
+                    dimensions=np.asarray(stereo_found.get('dimensions_m',[]))
+                    if dimensions.shape==(2,) and self.stereo_box_dimensions is None:self.stereo_box_dimensions=dimensions.copy()
+                    if self.stereo_box_shape is None and stereo_found.get('axes_xy') is not None:
+                        self.stereo_box_shape=dict(dimensions_m=self.stereo_box_dimensions.tolist(),axes_xy=stereo_found['axes_xy'])
+                self.box_source=found.get('source','current_stereo_identity_tracking' if historical else 'current_cross_view_container')
+            else:self.box_anchor_samples=[]
+            self.event('container_observation',accepted=found is not None,source=self.box_source,
+                reference_is_history=historical,report=report,confirmed_tick=self.box_seen)
+        if self.box_seen is None or tick-self.box_seen>10:self.B=None
+        return overhead
+    def wrist_observations(self,obs,q,support_z=None):
+        alternatives=[]
+        for side,link in [('right','wrist_3_link'),('left','L_arm_wrist_3_link')]:
+            cal=self.calibration[side];transform=self.robot.pose(q,link)@np.array(cal['mount'])
+            detection=wrist_ball(obs.rgb['cam_wrist_'+side],transform,np.array(cal['K']),np.array(cal['dist']),self.radius,self.C,support_z=support_z)
+            if detection is not None:
+                detection['geometry_source']=detection['source'];detection['source']='fresh_'+side+'_wrist';alternatives.append(detection)
+        return alternatives
     def act(self,obs):
         if self.t==1 or self.mode=='first_failed':return self.finish_command(obs,self.last_target)
         self.radius=float(self.prior['physical_radius_prior_m'])
@@ -74,17 +144,16 @@ class Policy(Hold):
             self.switch('first_failed')
             return self.finish_command(obs,self.last_target)
         detection=orange(obs.rgb['cam_overhead'],self.C,None if self.mode=='observe' else self.radius)
+        if self.mode in ('clearance','approach','descend','retry_open'):
+            self.support_source.choose(self,obs,None,[])
         if self.radius is not None:
             alternatives=[]
             source=self.support_source
             support_z=float(source.plane[2]-.75) if self.mode in ('clearance','approach','descend','retry_open') and source.plane is not None and source.observed is not None and self.t-1-source.observed<=10 else None
-            for side,link in [('right','wrist_3_link'),('left','L_arm_wrist_3_link')]:
-                cal=self.calibration[side];T=self.robot.pose(q,link)@np.array(cal['mount'])
-                wd=wrist_ball(obs.rgb['cam_wrist_'+side],T,np.array(cal['K']),np.array(cal['dist']),self.radius,self.C,support_z=support_z)
-                if wd is not None:wd['geometry_source']=wd['source'];wd['source']='fresh_'+side+'_wrist';alternatives.append(wd)
+            alternatives=self.wrist_observations(obs,q,support_z)
             if alternatives and self.mode!='observe':detection=max(alternatives,key=lambda x:x['fill'])
         tri=multiview(obs,q,self.robot,self.calibration,self.C)
-        if tri is not None:
+        if tri is not None and not (self.mode in ('clearance','approach','descend','retry_open') and alternatives and any(d.get('geometry_source','').startswith('supported_current') for d in alternatives)):
             detection=tri
             self.event('physical_scale_prior',triangulated_radius_mm=float(tri['radius'])*1000,control_radius_mm=float(self.radius)*1000,source='registered historical legal RGB scale prior',prediction='a constant physical sphere size prevents nominal-calibration scale error from shifting monocular capture height')
         if self.mode in ('clearance','approach','descend','retry_open'):
@@ -125,32 +194,7 @@ class Policy(Hold):
         open_q['right_finger1_joint1']=max(open_q['right_finger1_joint1'],float(self.layout.lower[thumb]+.16))
         closed_q=self.guarded_grip(obs.q,open_q);hand_goal=open_q
         fresh=detection is not None;arrived=False
-        b=self.box_tracker.update(obs.rgb['cam_overhead'],self.C)
-        if self.box_anchor is None and b is not None and (self.mode in ('observe','clearance') or self.t%5==0):
-            stereo_box,box_evidence=self.stereo_box.box(obs.rgb['cam_stereo_left'],obs.rgb['cam_stereo_right'],reference=b['center'])
-            if stereo_box is not None:
-                self.box_anchor_samples.append(stereo_box['center'].copy());self.box_anchor_samples=self.box_anchor_samples[-3:]
-                if len(self.box_anchor_samples)==3 and np.max(np.linalg.norm(np.array(self.box_anchor_samples)-self.box_anchor_samples[-1],axis=1))<.035:
-                    self.box_anchor=np.median(self.box_anchor_samples,axis=0);self.box_anchor_tick=self.t;self.box_seen=self.t
-                    self.event('initial_box_stationarity_hypothesis',center=self.box_anchor.tolist(),source='three_current_stereo_footprints_matched_to_overhead',error_band_mm=40.,prediction='under independently controlled approach and geometrically cleared transport, box remains near observed base-frame pose; online memory is a hypothesis, not fresh observation')
-            else:self.box_anchor_samples=[]
-        if self.box_anchor is not None:
-            if b is not None and np.linalg.norm(b['center']-self.box_anchor)<.04:self.box_seen=self.t
-            if self.box_seen is None or self.t-self.box_seen>40:
-                self.box_anchor=None;self.B=None
-            else:self.B=self.box_anchor.copy()
-            self.event('box_belief_monitor',observation_age_ticks=self.t-self.box_anchor_tick,current_overhead_proposal=None if b is None else b['center'].tolist(),proposal_residual_mm=None if b is None else float(np.linalg.norm(b['center']-self.B)*1000) if self.B is not None else None,memory_is_fresh_observation=False)
-        else:
-            if b is not None:
-                self.B=b['center'];self.box_seen=self.t;self.box_history.append((self.t,self.B.copy()));self.box_history=self.box_history[-10:];self.box_persistence_logged=False
-            elif self.box_seen is not None and self.t-self.box_seen>8:
-                recent=self.box_history
-                stable=len(recent)>=6 and recent[-1][0]-recent[0][0]<=20 and np.max(np.linalg.norm(np.array([x[1] for x in recent])-recent[-1][1],axis=1))<.035
-                low=minimum_hand_z(self.robot,self.hand_bounds,q)
-                preserve=self.B is not None and stable and self.mode in ('raise','transport','await_box') and self.t-self.box_seen<=40 and low>self.B[2]+.06
-                if preserve:
-                    if not self.box_persistence_logged:self.event('stationary_box_under_occlusion',last_seen_age_ticks=self.t-self.box_seen,minimum_hand_z_m=low,box_rim_prior_m=float(self.B[2]),clearance_boundary_m=.06,position_error_m=.04,prediction='recently stationary container with hand clearance remains a usable base-frame target for bounded release');self.box_persistence_logged=True
-                else:self.B=None
+        b=self.observe_box(obs)
         if self.mode in ('raise','transport') and fresh and self.carry_local is not None:
             expected=P[:3,:3]@self.carry_local+P[:3,3];residual=float(np.linalg.norm(self.C-expected));drop=float(expected[2]-self.C[2])
             self.loss_count=self.loss_count+1 if residual>.08 and drop>.05 else 0
@@ -167,9 +211,8 @@ class Policy(Hold):
             goal[2]=max(self.B[2]+down_extent+.06,self.B[2]-(R@local)[2]+float(self.radius or .05)+.04)
             return goal
         if self.mode=='observe':
-            if b is not None and self.box_anchor is None:self.B=b['center']
             self.confirm=self.confirm+1 if fresh else 0
-            if self.confirm>=3:
+            if self.confirm>=3 and self.B is not None:
                 self.start_R=P[:3,:3].copy();self.goal=P[:3,3]+np.array([0,0,.10]);self.capture_branch=dict(tick=self.t-1,x_m=float(self.radius),boundary_m=0.,prediction='independent capture and delivery attempted',preaction=True);self.switch('clearance')
         if self.mode=='clearance':
             R=self.start_R
@@ -235,12 +278,31 @@ class Policy(Hold):
             elif self.age>=35:self.goal=P[:3,3]+np.array([0,0,.05]);self.switch('retry_open')
         elif self.mode=='await_box':
             hand_goal=closed_q
-            if self.B is not None:
+            if self.B is not None and self.box_seen is not None and self.t-1-self.box_seen<=10:
+                self.box_view_target=None
                 self.goal=P[:3,3].copy();self.goal[2]=max(self.goal[2],self.B[2]+.23);self.switch('raise')
             elif self.age>=40:
                 self.event('independent_first_failure',reason='bounded_container_reobservation_exhausted')
                 self.switch('first_failed')
                 return self.finish_command(obs,self.last_target)
+            elif self.age==1 and self.box_reobservations<2 and fresh and self.carry_local is not None and b is not None and self.stereo_box.last_surface is not None:
+                self.box_reobservations+=1
+                table=float(self.stereo_box.last_surface[-1][2]-.75)
+                coarse=np.asarray(b['center'])+np.array([0,0,.04])
+                proposed,report=fit_local(self.robot,self.layout,obs.q,obs.q,P[:3,3]+[0,0,.08],P[:3,:3])
+                valid,path=(False,{}) if proposed is None else segment(self.routes.geometry,self.layout,np.asarray(obs.q),proposed,table,coarse)
+                self.event('container_active_reobservation',accepted=valid,fit=report,path=path,coarse_only=True)
+                if valid:self.box_view_target=proposed;self.goal=None
+            if self.mode=='await_box' and self.box_view_target is not None:
+                self.goal=None
+                local=P[:3,:3].T@(self.C-P[:3,3]) if fresh else None
+                observed_load=local is not None and self.carry_local is not None and np.linalg.norm(local-self.carry_local)<.035
+                if observed_load and b is not None and self.stereo_box.last_surface is not None:
+                    delta=self.box_view_target[ai]-self.last_target[ai]
+                    proposed=target.copy();proposed[ai]+=delta*min(1.,.04/max(1e-9,float(np.max(abs(delta)))))
+                    valid,path=segment(self.routes.geometry,self.layout,np.asarray(obs.q),proposed,float(self.stereo_box.last_surface[-1][2]-.75),np.asarray(b['center'])+[0,0,.04])
+                    if valid:target[ai]=proposed[ai]
+                    else:self.box_view_target=None;self.event('container_reobservation_blocked',path=path)
         elif self.mode=='raise':
             hand_goal=closed_q
             if self.B is None:self.goal=P[:3,3].copy();self.switch('await_box')
@@ -307,7 +369,14 @@ class Policy(Hold):
             i=self.layout.names.index(n);target[i]+=np.clip(hand_goal[n]-target[i],-.08,.08)
         proposal_before_limits=target.copy()
         target=np.minimum(np.maximum(target,self.layout.lower+1e-6),self.layout.upper-1e-6).astype(np.float32)
-        self.event('decision',box_belief_source='initial_stereo_stationarity_hypothesis' if self.box_anchor is not None else 'original_box_observer',box_observation_age_ticks=None if self.box_anchor_tick is None else self.t-self.box_anchor_tick,visible=fresh,recoveries=self.recoveries,loss_count=self.loss_count,vision_source=None if detection is None else detection.get('source','overhead_nominal'),capture_offset_mm=(offset*1000).tolist(),center=None if self.C is None else self.C.tolist(),radius=self.radius,box=None if self.B is None else self.B.tolist(),palm=P[:3,3].tolist(),goal=None if self.goal is None else self.goal.tolist(),tracking_rad=float(max(abs(obs.q-self.last_target))),actual_delta_rad=float(max(abs(target-self.last_target))),retry=self.attempts)
+        if self.mode=='await_box' and self.box_view_target is not None:
+            valid=False
+            if b is not None and self.stereo_box.last_surface is not None:
+                valid,path=segment(self.routes.geometry,self.layout,np.asarray(obs.q),target,float(self.stereo_box.last_surface[-1][2]-.75),np.asarray(b['center'])+[0,0,.04])
+            if not valid:
+                target=np.asarray(obs.q).copy();self.box_view_target=None
+                self.event('container_reobservation_blocked',reason='final_command_or_current_view_unavailable')
+        self.event('decision',box_belief_source=self.box_source,box_observation_age_ticks=None if self.box_seen is None else self.t-1-self.box_seen,visible=fresh,recoveries=self.recoveries,loss_count=self.loss_count,vision_source=None if detection is None else detection.get('source','overhead_nominal'),capture_offset_mm=(offset*1000).tolist(),center=None if self.C is None else self.C.tolist(),radius=self.radius,box=None if self.B is None else self.B.tolist(),palm=P[:3,3].tolist(),goal=None if self.goal is None else self.goal.tolist(),tracking_rad=float(max(abs(obs.q-self.last_target))),actual_delta_rad=float(max(abs(target-self.last_target))),retry=self.attempts)
         action=self.finish_command(obs,target)
         self.control_report['proposal']=proposal_before_limits.tolist()
         self.control_report['guard']['limit_modified_indices']=np.flatnonzero(abs(target-proposal_before_limits)>1e-7).tolist()

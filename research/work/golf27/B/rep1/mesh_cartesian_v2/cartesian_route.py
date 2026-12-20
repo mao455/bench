@@ -12,7 +12,8 @@ def view_plan(robot,geometry,layout,measured,box,table_z,prior,remaining_ticks,s
     from table_domain import BOUNDS
     if box is None:return None,dict(reason='missing_current_box')
     begin=time.monotonic();q=np.asarray(measured,float);named=dict(zip(layout.names,q));palm=robot.pose(named);camera=prior['camera'];mount=np.eye(4);mount[:3,:3]=Rotation.from_euler('xyz',camera['offset_rpy']).as_matrix();mount[:3,3]=camera['offset_xyz'];target=np.r_[BOUNDS.mean(0),table_z+.03] if center is None else np.asarray(center,float);arm=[layout.names.index(n) for n in layout.groups['right_arm']];seed=q[arm];lo=layout.lower[arm]+.08;hi=layout.upper[arm]-.08;records=[]
-    positions=[palm[:3,3]+[0,0,rise] for rise in (0.,.08)] if center is None else [np.r_[target[:2],max(table_z+.24,np.asarray(box)[2]+.12)],np.r_[.5*(target[:2]+palm[:2,3]),max(table_z+.28,palm[2,3])]]
+    view_height=max(table_z+.28,np.asarray(box)[2]+.12,palm[2,3])
+    positions=[palm[:3,3]+[0,0,rise] for rise in (0.,.08)] if center is None else [np.r_[target[:2],view_height],np.r_[.5*(target[:2]+palm[:2,3]),view_height]]
     if lateral:
         if center is None:return None,dict(reason='lateral_view_requires_current_anchor')
         # Move from the measured reachable view toward the target. A far-side
@@ -21,7 +22,7 @@ def view_plan(robot,geometry,layout,measured,box,table_z,prior,remaining_ticks,s
         positions=[]
         for fraction in (.35,.20,.50):
             desired=palm[:3,3]+fraction*(target-palm[:3,3])
-            desired[2]=max(desired[2],table_z+.28)
+            desired[2]=max(desired[2],view_height)
             positions.append(desired)
     for desired in positions:
         def residual(x):

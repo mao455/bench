@@ -88,6 +88,7 @@ def snapshot(root=None):
         reserved_steps=sum(card.get('allocated_steps',1190) for card in cards),max_runs=receipt.get('max_runs'),
         max_policy_steps=receipt.get('max_policy_steps'),deadline=deadline,activity=activity,metrics=metrics,
         latest_decision=reviews[-1].get('next_experiment') if reviews else None,
+        research_stop=next((row for row in reversed(lines(root/'timeline.jsonl')) if row.get('event')=='research_stopped'),None),
         historical_stage_metrics=stages,
         command='python -m b2d.lab.golf27 current'+(' --session '+root.name if root.parent.name=='sessions' else ''),
         execution='stopped; a current explicit receipt and admission are required',
@@ -96,10 +97,16 @@ def snapshot(root=None):
 
 def render(summary):
     page=['# golf27 当前进展',
-        '本轮为离线重构；新增分配、仿真、训练均为零。旧授权不构成新运行权限。',
+        '账本范围：`'+str(summary['authorization_id'] or 'historical')+'`。本页只读汇总，旧命令与状态不构成新运行权限。',
         '审计截止：'+summary['audit_cutoff'],
-        '当前框架：`'+summary['framework_version']+'`；本轮可用新增额度为 0。',
-        f"历史分配 {summary['allocated']}；已结算 {summary['settled']}；完整物理记录 {summary['physical_complete']}；终局未知 {summary['physical_unknown']}。"]
+        '当前框架：`'+summary['framework_version']+'`。',
+        f"范围内分配 {summary['allocated']}；已结算 {summary['settled']}；完整物理记录 {summary['physical_complete']}；终局未知 {summary['physical_unknown']}。"]
+    if summary['max_runs'] is not None:
+        page.append(f"预占 {summary['allocated']}/{summary['max_runs']} 局、{summary['reserved_steps']}/{summary['max_policy_steps']} 策略拍。账面余量不等于可执行余量，还须满足分区、截止与全部保护。")
+    if summary['deadline'] is not None:
+        page.append('原始有效截止：'+datetime.fromtimestamp(summary['deadline'],timezone.utc).isoformat()+'。不因刷新状态延长。')
+    if summary.get('research_stop'):
+        page.append('研究已停止：'+str(summary['research_stop'].get('reason'))+'。没有自动安排下一轮。')
     page.append('终局类别：'+json.dumps(summary['settlement_categories'],ensure_ascii=False)+'。审计文件状态另行保留，不把部署失败、运行中断和任务失败混为一类。')
     table=['|口径|通过|已知失败|未知|有效分母|','|---|---:|---:|---:|---:|']
     for metric in summary['metrics']:
@@ -108,7 +115,7 @@ def render(summary):
     if summary['historical_stage_metrics']:
         page.append('原已完成实验阶段分母（保留原口径，非本轮物理成绩）：\n\n'+'\n'.join(f"- {row['metric']}：{row['passed']}/{row['known']}。" for row in summary['historical_stage_metrics']))
     page.extend(['状态只读命令：`'+summary['command']+'`',
-        '最近封存研究建议：`'+str(summary['latest_decision'])+'`；保留原结算，建议本身不派发任务。当前离线判断见方法树。',
+        '最近封存研究建议：`'+str(summary['latest_decision'])+'`；保留原结算，建议本身不派发任务。当前判断见方法树。',
         '阶段到达、实测闭合与拿稳以 [已完成实验结算](FINAL_REPORT.md) 的分母为准；取景不算抓取接管。',
         '[方法树](METHOD_TREE.md) · [现役入口与历史恢复](../README.md)',
         '原始证据仅本机：`'+summary['source']+'`；正式容差 1e-4 rad，二球确认包含第 3c−1 物理步。'])

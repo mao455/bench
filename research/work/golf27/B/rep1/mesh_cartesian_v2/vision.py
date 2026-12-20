@@ -165,7 +165,7 @@ def wrist_ball(image,T,K,dist,radius,previous,support_z=None):
         if not .02<alpha<1.1:continue
         direction=T[:3,:3]@ray
         C=T[:3,3]+direction*radius/np.sin(alpha)
-        if edge_only and support_z is not None:
+        if support_z is not None:
             if direction[2]>=-.1:continue
             distance=(support_z+radius-T[2,3])/direction[2]
             if distance<=0 or abs(distance*np.sin(alpha)-radius)>.2*radius:continue
@@ -176,4 +176,5 @@ def wrist_ball(image,T,K,dist,radius,previous,support_z=None):
         out.append((fill-2*delta,C,pix,fill))
     if not out:return None
     _,C,pix,fill=max(out,key=lambda x:x[0])
-    return dict(center=C,radius=radius,pixel=pix,uncertainty=.025,fill=fill,source='supported_current_edge_bearing' if edge_only and support_z is not None else 'current_edge_silhouette' if edge_only else 'multi_threshold_wrist_silhouette')
+    source=('supported_current_edge_bearing' if edge_only else 'supported_current_color_bearing') if support_z is not None else ('current_edge_silhouette' if edge_only else 'multi_threshold_wrist_silhouette')
+    return dict(center=C,radius=radius,pixel=pix,uncertainty=.025,fill=fill,source=source)

@@ -1,12 +1,13 @@
-"""Finite tabletop prior, with observed height and conservative XY enlargement.
+"""Public two-table geometry with the original 50mm horizontal enlargement.
 
-Nominal task YAML tabletop world XY is [-1.1,1.1] x [-.55,.55].
-Existing fixed robot-base transform gives base XY [-.12,.98] x [-.6,1.6].
-Height is always observed, never filled from the task's nominal 0.75m.
+build.table_geometry shortens the main table's negative Y edge by 0.25m.
+Its height is observed. The separate robot support stays at the public mount
+height, zero in the nominal robot base frame, independent of main-table height.
 """
 import numpy as np
 
-BOUNDS=np.array([[-.17,-.65],[1.03,1.65]])  # 50mm enlargement in each direction
+BOUNDS=np.array([[.08,-.65],[1.03,1.65]])
+ROBOT_SUPPORT_BOUNDS=np.array([[-.17,-.40],[.13,1.40]])
 
 def clip_polygon(poly,axis,bound,lower):
     if not len(poly):return poly
@@ -18,7 +19,10 @@ def clip_polygon(poly,axis,bound,lower):
             u=(bound-a[axis])/(b[axis]-a[axis]);out.append(a+u*(b-a))
     return np.array(out).reshape(-1,3)
 
-def support_gap(vertices,faces,height,bounds=BOUNDS):
+def support_gap(vertices,faces,height,bounds=None):
+    if bounds is None:
+        return min(support_gap(vertices,faces,height,BOUNDS),
+            support_gap(vertices,faces,0.,ROBOT_SUPPORT_BOUNDS))
     vertices=np.asarray(vertices,float);triangles=vertices[np.asarray(faces,int)];low=triangles[:,:,:2].min(1);high=triangles[:,:,:2].max(1);selected=np.flatnonzero(np.all(high>=bounds[0],axis=1)&np.all(low<=bounds[1],axis=1));minimum=float('inf')
     for i in selected:
         tri=triangles[i]

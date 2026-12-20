@@ -1,7 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: tennis_box_v15
-training_source: none; frozen ACT and measured tennis skill
-mechanism: after verified trial lift allocate reference speed from remaining route and remaining1190 budget, bounded acceleration and actual following; preserve release gate and joint limits
-output: named absolute float32 [1,D]
-P0: false

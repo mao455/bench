@@ -1,32 +1,156 @@
-"""Method-owned final commands and ensuing measured motion, distinct from parent."""
+"""Align proposed, issued and measured actions within the same intervention window."""
+from collections import Counter
 import numpy as np
-from b2d.lab.core import LAB,lines
-from b2d.lab.reach27.geometry import events
+from b2d.lab.core import LAB, lines
+from .geometry import events
 from .state import SP
-from .ownership_review import segment_telemetry
 from .decisions import sustained_first
 
-
-def telemetry(c,r):
-    run=LAB/'runs'/c['run_id'];ev=events(run,c['episodes'][0]);layers=lines(run/'audit/attempt27_layers.jsonl');by={e['tick']:e for e in layers};owned=segment_telemetry(ev,layers);
-    if c.get('authorization_id'):return independent_telemetry(c,r,ev,layers,owned)
-    first=owned['first_command_tick'];fault=r.get('joint60_data',{}).get('first_formal');motion=None;joints=[];series=SP/'series'/f'golf27_{c["id"]}.npz'
-    if first is not None and series.exists():
-        event=next(e for e in ev if e['skill_event']=='mesh27_control' and e['tick']==first and e.get('parent_command') is not None);delta=np.array(event['candidate_command'])-event['parent_command'];idx=np.flatnonzero(abs(delta)>1e-7);joints=[by[first]['names'][i] for i in idx];q=np.load(series)['q60'];start=3*first
-        if len(idx) and start<len(q):
-            response=(q[start:,idx]-np.array(by[first]['q'])[idx])*np.sign(delta[idx]);onset=sustained_first((response>.03).any(1),3);motion=None if onset is None else start+onset
-    return dict(**owned,first_failure=fault,lead_physics_steps=None if first is None or fault is None else fault['physics_step']-3*first,motion_onset_step=motion,motion_before_first_fault=None if fault is None else motion is not None and motion+6<=fault['physics_step'],changed_joints=joints,predictions=owned['domain_status'],domain_events=sum(owned['domain_status'].values()),post_guard_declines=sum(e.get('status')=='aborted' for e in ev if e['skill_event']=='mesh27_control'),changed_commands_kind='verified first counterfactual command lower bound; subsequent ownership recorded separately',motion_scope='within-run directional response, not same-state causal A/B dynamics')
+GRASP_STAGES={'preshape','open_over_target','approach','close','trial_lift','transport_raise','transport','release','withdraw'}
 
 
-def independent_telemetry(c,r,ev,layers,owned):
-    """Actual independent final commands against the prior issued command."""
-    commanded=[x for x in layers if x.get('controller',{}).get('owner')=='independent_golf']
-    changed=[x for x in commanded if x.get('last_command') is not None and np.max(abs(np.array(x['issued'])-x['last_command']))>1e-7]
-    first=changed[0]['tick'] if changed else None;fault=r.get('joint60_data',{}).get('first_formal');motion=None;joints=[]
-    series=SP/'series'/f'golf27_{c["id"]}.npz'
-    if first is not None and series.exists():
-        row=changed[0];delta=np.array(row['issued'])-row['last_command'];idx=np.flatnonzero(abs(delta)>1e-7);joints=[row['names'][i] for i in idx];q=np.load(series)['q60'];start=3*first
-        if len(idx) and start<len(q):
-            response=(q[start:,idx]-np.array(row['q'])[idx])*np.sign(delta[idx]);onset=sustained_first((response>.03).any(1),3);motion=None if onset is None else start+onset
-    owned.update(changed_commands=len(changed),first_command_tick=first,owned_command_ticks=[x['tick'] for x in commanded])
-    return dict(**owned,first_failure=fault,lead_physics_steps=None if first is None or fault is None else fault['physics_step']-3*first,motion_onset_step=motion,motion_before_first_fault=None if fault is None else motion is not None and motion+6<=fault['physics_step'],changed_joints=joints,predictions=owned['domain_status'],domain_events=sum(owned['domain_status'].values()),post_guard_declines=sum(bool(x['controller'].get('guard_modified_indices')) for x in commanded),changed_commands_kind='actual independent command differs from previous issued command; no inherited ACT layer',motion_scope='within-run measured response; no causal counterfactual',handoff_ticks=[e['tick'] for e in ev if e['skill_event']=='independent_handoff'],close_ticks=[e['tick'] for e in ev if e['skill_event']=='mesh27_control' and e.get('stage')=='close'],held_ticks=[e['tick'] for e in ev if e['skill_event']=='mesh27_control' and e.get('held_witness')])
+def command_rows(run,episode):
+    for relative in ('audit/decisions.jsonl','audit/golf27_layers.jsonl','audit/attempt27_layers.jsonl'):
+        rows=[row for row in lines(run/relative) if row.get('episode')==episode and row.get('issued') is not None]
+        if rows:return rows
+    return []
+
+
+def rejection_reasons(value):
+    if isinstance(value,dict):
+        reason=value.get('reason')
+        if isinstance(reason,str):yield reason
+        for key in ('records','rejections','connections','suffix_failure','path','stages','path_attempts'):
+            if key in value:yield from rejection_reasons(value[key])
+    elif isinstance(value,list):
+        for child in value:yield from rejection_reasons(child)
+    elif isinstance(value,str):yield value
+
+
+def segment_telemetry(event_rows,layer_rows,q60=None,physics_steps=None):
+    layers={row.get('tick',row.get('query',1)-1):row for row in layer_rows}
+    domains=[row for row in event_rows if row.get('skill_event')=='mesh27_domain']
+    controls=[row for row in event_rows if row.get('skill_event')=='mesh27_control']
+    controls.sort(key=lambda row:row['tick'])
+    available=[row for row in domains if row.get('status')=='refined_route_available' or
+        (row.get('status')=='nominal_route_available' and any(stage.get('name')=='close' for stage in (row.get('selected_route') or {}).get('waypoints',[])))]
+    interventions=[];unknown=[];blocked=[];arrived=[]
+    for event in controls:
+        tick=event['tick'];stage=event.get('stage')
+        preceding=[row for row in domains if row['tick']<=tick]
+        current_route=max(preceding,key=lambda row:row['tick']) if preceding else None
+        if current_route is None or current_route not in available:continue
+        if stage=='approach' and event.get('phase_complete') is True and event.get('measured_arm_arrived') is True and event.get('current_measured_compliant') is True:
+            report=layers.get(tick,{}).get('controller',{})
+            if report.get('owner')=='independent_golf' and any(row['tick']<=tick for row in available):
+                arrived.append(dict(tick=tick,attempt=report.get('attempt',0)))
+        if stage not in GRASP_STAGES or event.get('status') not in ('executing','finished'):continue
+        row=layers.get(tick,{})
+        proposal=event.get('candidate_command')
+        issued=row.get('issued');previous=row.get('last_command',event.get('parent_command'))
+        if proposal is None or issued is None or previous is None or row.get('q') is None:
+            unknown.append(tick);continue
+        proposal=np.asarray(proposal);issued=np.asarray(issued);previous=np.asarray(previous)
+        if proposal.shape!=issued.shape or issued.shape!=previous.shape:
+            unknown.append(tick);continue
+        intended=abs(proposal-previous)>1e-7
+        accepted=abs(proposal-issued)<=1e-6
+        indices=np.flatnonzero(intended&accepted&(abs(issued-previous)>1e-7))
+        if np.any(intended&~accepted):blocked.append(tick)
+        if not len(indices):continue
+        interventions.append(dict(tick=tick,stage=stage,attempt=row.get('controller',{}).get('attempt',0),
+            indices=indices.tolist(),direction=np.sign(issued-previous).tolist(),
+            names=row.get('names',[]),q=row['q'],proposal=proposal.tolist(),issued=issued.tolist(),
+            protection=row.get('controller',{}).get('guard'),motion_onset_step=None))
+    aligned=q60 is not None and np.asarray(q60).ndim==2
+    if aligned:
+        measured=np.asarray(q60)
+        steps=np.arange(len(measured)) if physics_steps is None else np.asarray(physics_steps)
+        aligned=np.array_equal(steps,np.arange(len(measured)))
+    if aligned:
+        for intervention in interventions:
+            start=3*intervention['tick'];end=min(len(measured),start+15)
+            later=[event['tick'] for event in controls if event['tick']>intervention['tick'] and event.get('stage')!=intervention['stage']]
+            if later:end=min(end,3*min(later))
+            for index in intervention['indices']:
+                stop=end
+                for row in layer_rows:
+                    tick=row.get('tick',row.get('query',1)-1)
+                    if tick<=intervention['tick']:continue
+                    report=row.get('controller',{})
+                    if report.get('attempt',intervention['attempt'])!=intervention['attempt']:
+                        stop=min(stop,3*tick)
+                    issued=row.get('issued');prior=row.get('last_command')
+                    if issued is not None and prior is not None and abs(issued[index]-prior[index])>1e-7:
+                        stop=min(stop,3*tick)
+                if start>=stop:continue
+                response=(measured[start:stop,index]-intervention['q'][index])*intervention['direction'][index]
+                onset=sustained_first(response>.03,3)
+                if onset is not None:
+                    step=start+onset
+                    old=intervention['motion_onset_step']
+                    if old is None or step<old:
+                        intervention.update(motion_onset_step=step,motion_joint=index,response_window=[start,stop])
+    measured=[row for row in interventions if row['motion_onset_step'] is not None]
+    closing=[row for row in measured if row['stage']=='close' and row.get('names') and 'finger' in row['names'][row['motion_joint']]]
+    held=[row['tick'] for row in controls if row.get('held_witness') is True and row.get('holding',{}).get('state','held')=='held']
+    failures=[dict(id=str(row['tick']),kind='load_lost',phase=row.get('stage'),physics_step=3*row['tick']-1,is_failure=True)
+              for row in controls if row.get('status')=='aborted' and row.get('reason')=='load_lost' and row.get('holding',{}).get('state')=='lost']
+    arrival_count=len({row['attempt'] for row in arrived}) if arrived or not available or any('phase_complete' in row for row in controls) else None
+    return dict(arrivals=arrival_count,arrival_events=arrived,
+        refined_route_available=len(available),changed_commands=len(interventions),
+        first_command_tick=interventions[0]['tick'] if interventions else None,
+        owned_command_ticks=[row['tick'] for row in interventions],unverified_control_ticks=unknown,
+        domain_status=dict(Counter(row.get('status') for row in domains)),
+        route_rejections=dict(Counter(reason for row in domains for reason in rejection_reasons(row.get('route_report',{})))),
+        interventions=interventions,measured_motion=len(measured) if aligned else None,motion_onset_step=min((row['motion_onset_step'] for row in measured),default=None),
+        measured_closure_ticks=[row['tick'] for row in closing],
+        close_ticks=[row['tick'] for row in controls if row.get('stage')=='close'],
+        trial_lift_ticks=[row['tick'] for row in controls if row.get('stage')=='trial_lift'],
+        held_ticks=held,protection_blocked_ticks=blocked,physical_events=failures,
+        execution_failures=[dict(tick=row['tick'],stage=row.get('stage'),reason=row.get('reason')) for row in controls if row.get('status')=='aborted'],
+        motion_evidence_available=aligned,scope='same joint/direction/stage, three physical steps >0.03rad; max15steps; new intervention ends attribution')
+
+
+def telemetry(card,record):
+    run=LAB/'runs'/card['run_id'];episode=card['episodes'][0]
+    event_rows=events(run,episode) if (run/'policy.log').exists() else []
+    layers=command_rows(run,episode)
+    path=SP/'series'/f"golf27_{card['id']}.npz"
+    series=dict(np.load(path)) if path.exists() else {}
+    result=segment_telemetry(event_rows,layers,series.get('q60'),series.get('physics_steps'))
+    result['coverage_complete']=record.get('status')=='complete' and bool(layers) and bool(event_rows) and result['motion_evidence_available']
+    if not result['coverage_complete']:
+        if result['arrivals']==0:result['arrivals']=None
+        if result['measured_motion']==0:result['measured_motion']=None
+    result['empty_lift']=None
+    signal_path=SP/'signals'/f"{card['run_id']}_{episode}.npz"
+    if signal_path.exists() and result['trial_lift_ticks']:
+        data=dict(np.load(signal_path));ticks=result['trial_lift_ticks']
+        if max(ticks)<len(data['C']):
+            first,last=min(ticks),max(ticks)
+            palm_rise=float(data['palm'][last,0,2,3]-data['palm'][first,0,2,3])
+            ball_rise=float(np.max(data['C'][first:last+1,1,2]-data['C'][first,1,2]))
+            result.update(palm_rise_m=palm_rise,ball_rise_m=ball_rise)
+            if palm_rise>=.04:
+                result['empty_lift']=ball_rise<.02
+                if result['empty_lift']:
+                    rises=data['palm'][first:last+1,0,2,3]-data['palm'][first,0,2,3]
+                    first_observed=first+int(np.flatnonzero(rises>=.04)[0])
+                    result['physical_events'].append(dict(id=card['id']+':empty_lift',kind='empty_lift',phase='trial_lift',
+                        physics_step=3*first_observed-1,observation_tick=first_observed,is_failure=True,
+                        earliest_decision='contact_support_prediction'))
+    fault=record.get('joint60_data',{}).get('first_formal')
+    if fault:
+        result['physical_events'].append(dict(id=card['id']+':joint',kind='joint_limit:'+fault['joint'],phase='measured_joint_window',physics_step=fault['physics_step'],is_failure=True,earliest_decision='joint_following_and_pressure'))
+    observed_stages={event.get('stage') for event in event_rows if event.get('skill_event')=='mesh27_control'}
+    positive=dict(view=any(event.get('skill_event') in ('independent_view_scan','independent_refinement_view') for event in event_rows),
+        route=result['refined_route_available']>0,arrival=bool(result['arrivals']),
+        command=bool(result['changed_commands']),response=bool(result['measured_motion']),
+        closure=bool(result['measured_closure_ticks']),trial_lift=bool(result['trial_lift_ticks']),
+        held=bool(result['held_ticks']),transport=bool(observed_stages&{'transport','transport_raise'}),
+        delivery=record.get('joint_event_success') is True)
+    result['stage_evidence']={name:'observed' if value else 'not_observed' if result['coverage_complete'] else 'unknown' for name,value in positive.items()}
+    if result['arrivals'] is None:result['stage_evidence']['arrival']='unknown'
+    if result['empty_lift'] is True:result['stage_evidence']['held']='observed_failure'
+    return result

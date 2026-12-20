@@ -1,9 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: supported_capture_v14
-training_source: none; frozen ACT outside independent capture
-mechanism: optional legal-box-directed yaw before independent descent
-output: named absolute float32 [1,D]
-P0: false
-first400_changed: false
-first_prefix_parent: measured_handoff_v22

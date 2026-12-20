@@ -1,42 +1,57 @@
 # golf27 入口与历史恢复
 
-2026-12-20 独立任务使用新的本机收据与六小时时钟。2026-12-19 的 44 项、截止、结算和快照不变。新任务不会续旧授权，也不把旧午夜截止套入新 ID。
+本轮仅离线重构，新增分配、仿真、评测局、训练和采样均为零；旧额度已封存。状态入口：`python -m b2d.lab.golf27 current --session independent-20261220`。这条命令不登记、不派发、不恢复实验。
 
-本轮已结算 G045–G068：24/24 局、28,560/28,560 预占策略拍，剩余可运行额度为零。21 条完整轨迹、3 条终局未知；3 次真实闭合均空抬，合规二球与严格四球均未成功。详见 [结算](published/FINAL_REPORT.md)。
+唯一现役控制目录为 `research/work/golf27/B/rep1/mesh_cartesian_v2/`。`controller.py` 直接继承独立 `first_ball.py`，完全不加载 ACT。两指/三指用同一实现的 `{"grasp_index": 0}` / `{"grasp_index": 1}` 选择，均未晋级。三、四球尚无已验证衔接，不宣称解决 Full。
 
-现行控制入口是 `research/work/golf27/B/rep1/mesh_cartesian_v2/controller.py`，直接调用独立首球控制器；不加载 ACT。首球视觉保留及实测张手通过后进入二球观察、路线、闭合和视觉试抬。双手指令没有父策略整向量回退，参数 `grasp_index` 在同一个包中选择几何方案。三、四球衔接尚未完成，不宣称已解决 Full。
+修改参数：在执行输入里改 `grasp_index`，不复制源码。尝试实质新算法：原目录增加必要的差异函数，复用观测、FK、保护和执行；更新方法树中的父节点与可反驳预测。撤回失败实现：从默认调用链删除，保留其 Git 提交和原执行快照。上述操作均不自动授权物理试验。
 
-本机收尾：`B2D_GOLF27_AUTHORIZATION_ID=independent-20261220 .envs/policy/bin/python -m b2d.lab.golf27.current_v3 --publish`。此命令只刷新状态，不启动实验。全部卡已收割，没有待派发卡；本轮不能再登记或启动仿真。state、auto_state、stop_policy、auto_v3 和 worker 使用同一收据和截止，继承全局布局占用与 worker 租约。训练为零。
+## 退役与恢复
 
-公开进展只从 [AUTO_CURRENT](published/AUTO_CURRENT.md) 阅读；本轮机器权威页位于 `runs/lab/studies/golf27/sessions/independent-20261220/CURRENT.md`。每个能力保留一条活跃实现，变体用参数，失败分支及时退役。
+本轮审计基线为 [`9e7d80f609e15d1b53d089f79141084b42b2e7d8`](https://github.com/mao455/bench/tree/9e7d80f609e15d1b53d089f79141084b42b2e7d8)。以下目录的受跟踪原字节均由该提交恢复；不是把全部独有功能称为重复。支持面配准迁至现役 `support_registration.py`；布局/进程检测、执行计划分别归 state/storage 与公共 runner；严格审计、关节窗口、事件/几何和研究回退归当前 golf27 模块。用户未跟踪探针、配置与 pair_geometry_probe_v1 原样保留，未纳入生产、快照或发布。
 
-第一批移除 27 个未被独立入口引用的 Python 模块及 6 个未读取的资源，共 33 文件、1,337 行，包括旧 ACT 继承链、action_goal_prior、整向量回退和无条件 preload 覆盖。逐文件与 G044 原快照逐字节比对后删除；路径、SHA256、卡号、快照及行数在本机 `runs/lab/studies/golf27/sessions/independent-20261220/retired_sources.json`。源码可从 [1cd16d1 原包](https://github.com/mao455/bench/tree/1cd16d16c7122b6fa2860738ebc2bc989b3a6117/research/work/golf27/B/rep1/mesh_cartesian_v2) 或 G044 原不可变快照恢复到隔离目录。旧 packaging_followup 属于原版本历史生成器，需在对应快照中运行，不能针对当前独立控制包重放。
+|旧范围|当前来源|退役原因与历史|
+|---|---|---|
+|research/work/golf27 除现役目录的18包|现役目录及参数|[原树](https://github.com/mao455/bench/tree/9e7d80f609e15d1b53d089f79141084b42b2e7d8/research/work/golf27)，停止复制候选|
+|research/work/first27、solve27、domain27、skill27、reach27、choice27、attempt27、handoff27|必要函数已迁移；原实验只读|[原树](https://github.com/mao455/bench/tree/9e7d80f609e15d1b53d089f79141084b42b2e7d8/research/work)，历史实现由 Git/原快照负责|
+|b2d/lab 的上述旧研究入口|公共 runner/geometry/evaluation/storage 与 golf27|[原模块](https://github.com/mao455/bench/tree/9e7d80f609e15d1b53d089f79141084b42b2e7d8/b2d/lab)，去除专属 runner、状态、探针与分派|
+|golf27 auto/current/review/runner 版本文件|无版本后缀入口|[原模块](https://github.com/mao455/bench/tree/9e7d80f609e15d1b53d089f79141084b42b2e7d8/b2d/lab/golf27)，合并授权、截止与恢复|
+|旧执行锁与旧研究配置|framework.lock.json + 每次执行快照|[原配置](https://github.com/mao455/bench/tree/9e7d80f609e15d1b53d089f79141084b42b2e7d8/configs/research)，不再递归打开旧锁|
+|旧测试、任务书、批次页、研究说明|当前定向测试、METHOD_TREE、FINAL_REPORT|[原文档](https://github.com/mao455/bench/tree/9e7d80f609e15d1b53d089f79141084b42b2e7d8/docs/research)，独有历史事实保留在固定版本|
 
-独立执行锁以原 execution-auto-v16 的 SHA 为父来源，列出执行、服务、审计的递归导入集合和逐项预期改动；候选与资源另由生产快照完整冻结。旧锁没有改写。完整生产 RPC 加载与动作测试通过后才登记新卡。
+恢复示例（新建仓库外临时目录）：`git archive 9e7d80f609e15d1b53d089f79141084b42b2e7d8 research/work/reach27 b2d/lab/reach27 | tar -x -C /tmp/bench-history`。目录需先创建；仅用于隔离查阅和离线复核。某局精确代码应读取卡绑定的原不可变快照，不能以报告提交替代脏工作树的真实执行版本。G045–G068 使用 independent-v1；independent-v2 只收尾，两者不互换。
 
-G045–G068 均使用 execution-independent-v1。收尾的 execution-independent-v2 以 v1 原文 SHA 为父，只更新 current_v3 的额度耗尽、未知分母与终局汇总；已逐项拒绝其他漂移并验证。旧锁原文另存本机 framework_versions，v2 未用于任何新卡，不增加授权或额度。
+G001/G041/G044 旧快照及 G045–G068 的原卡、日志、轨迹、锁与收据全部留本机。G041 缺清单的部署失败仍是历史事实。旧命令只可在匹配来源下理解，不能据此恢复已经耗尽的授权。
 
-近处接触路线在 mesh_arm_route 中唯一维护：先选合规接触分支，再连接预形、接近、试抬及交付；cartesian_route 只负责相机观察位。route_original 与未被现行入口读取的 golf_vision、support_sphere、wrist_edges 已退役，可从 G050/G053 原不可变快照恢复；逐文件 SHA 与原因在同一本机会话目录的 retired_route_source.json、retired_observers.json。合计退役 37 文件 / 1,597 行；新卡不依赖这些历史文件。更大范围的历史包、旧探针与兼容执行器尚未迁移，不列为当前生产入口。
+## 离线改动的边界
 
-以下为此前完成的历史退役，结论不作本轮新证据。
+迁移函数与去重不声称新增物理能力。行为修复另列：取消 held 锁存、分开闭合命令/实测响应、箱位和支持时效、有界接触前重观测、局部 IK 有限性及进展准入、保护失败明确退出、逐局首故障与反证回退。参数与输入一致的保留路径应逐拍相同；改错路径由短反例说明第一次差异。
 
-|退役路径|原提交|文件数|内容集合 SHA256|当前入口与原因|
-|---|---|---:|---|---|
-|`research/work/choice27/B/rep1/shape_identity_v18`|[b09e3cf](https://github.com/mao455/bench/blob/b09e3cffcdd81e0b7227f20107058079a346922d/research/work/choice27/B/rep1/shape_identity_v18)|56|`b216a7807435bde8bcdfb6fcb6523598ff2b953117a49bbcff33f91d12a78314`|无生产替代；未登记的旧探索包，重复基础代码，无当前受跟踪代码/锁消费者。历史本机探针需先恢复。|
-|`research/work/reach27/B/rep1/capture_servo_v9`|[b09e3cf](https://github.com/mao455/bench/blob/b09e3cffcdd81e0b7227f20107058079a346922d/research/work/reach27/B/rep1/capture_servo_v9)|25|`00b88a6d994dea8de9e74d4789ed493b7e95682c0654272c721a5bdc5e36d33d`|无生产替代；未登记的旧探索包，重复基础代码，无当前受跟踪代码/锁消费者。历史本机探针需先恢复。|
-|`research/work/reach27/B/rep1/orange_families_v23`|[b09e3cf](https://github.com/mao455/bench/blob/b09e3cffcdd81e0b7227f20107058079a346922d/research/work/reach27/B/rep1/orange_families_v23)|29|`6edffd1c1cf1baae3a62b922fb9f3d27c182c6393d80b2eab922eade4042e459`|无生产替代；未登记的旧探索包，重复基础代码，无当前受跟踪代码/锁消费者。历史本机探针需先恢复。|
-|`research/work/reach27/B/rep1/scale_identity_v24`|[b09e3cf](https://github.com/mao455/bench/blob/b09e3cffcdd81e0b7227f20107058079a346922d/research/work/reach27/B/rep1/scale_identity_v24)|29|`281afa2a3f2e517348732e0e9101b8eb273684b16e1fcd8fecc7658dfa83890d`|无生产替代；未登记的旧探索包，重复基础代码，无当前受跟踪代码/锁消费者。历史本机探针需先恢复。|
+[唯一公开状态](published/AUTO_CURRENT.md) · [当前方法树](published/METHOD_TREE.md) · [最近已完成物理实验](published/FINAL_REPORT.md)。原 G045–G068：24分配、21完整、18首球终局保留、19正式关节合规、3实测闭合、0拿稳；18未进入闭合与18终局保留不能视为同一集合。离线重构不改写这些成绩。
 
-上述四包没有关联实验卡或候选快照。删除前逐文件比对 Git 字节、SHA256，在 runs 下隔离恢复，并通过生产相同的 YAML 权限检查、entry 导入和 Policy() 构造；没有加载 ACT 或启动仿真。此项没有覆盖完整动作 I/O 等价验证。逐文件清单只在本机 refactor_20261219/retirement.json。
+## 本轮离线验收与差异
 
-恢复到新建的仓库外临时目录，保留原路径：
+纯迁移：从审计基线在仓库外临时目录恢复早期 support_source_v1、缺清单反例 mesh_cartesian_v1 与当前包，共 147 文件逐字节核对 Git 对象。40 拍 path_progress 输出、5 帧合法 q 的三条 FK 链、52 组手部边界及三个配准筛查反例与迁移前一致，未见首个差异。G055 原快照 `c97e75614ba9554be5984cd9020e92da16e860da452469db49426816528ce77b` 与 G068 原快照 `05b4b8ba542794b64bbb61375fa25a7474aeb2a1b1f3770bebc3f5bebad5e84e` 各 802 文件校验通过；这不是重新执行历史策略。
 
-```bash
-restore_dir=/tmp/bench-history-recovery
-mkdir -p "$restore_dir"
-git archive b09e3cffcdd81e0b7227f20107058079a346922d research/work/choice27/B/rep1/shape_identity_v18 research/work/reach27/B/rep1/capture_servo_v9 research/work/reach27/B/rep1/orange_families_v23 research/work/reach27/B/rep1/scale_identity_v24 | tar -x -C "$restore_dir"
-```
+有意改变行为：首球 IK 拒绝非有限/无进展解，陈旧球心不得授权下降，陈旧箱位不得授权开手；当前跟随、整段与臂手相位保护统一校验最终目标。二球有限恢复要求新观测和不同取景路线；保护无法给出安全目标时明确终止。闭合发令、实测响应与当前承载分列。最短旧版反例在第 5 拍：此前可见共动、随后球脱离；旧 Segment 仍 held=True 并继续 +0.04 rad 运输，新版撤销 held、标 load_lost 并交给统一保护保持。两者首次分歧是资格撤销，非参数变化。
 
-已逐文件验证 G001、G041、G044 原快照，ID 分别为 `efa03b17d32170e85b590150862e18c9355eed126fad32aff3c8d1f8d3f4a6ef`、`066ae60763de114b56ddcf66f983d904318391d2e11a6f9617e96ab9050caa33`、`dc9919e93dc4ba2faea97ffc5ae2cb615cb4ea4db3f1409382128289e56c3584`。G041 原缺 candidate.yaml 的部署失败必须保留；校验通过不等于其部署可成功。
+ACT 在开工基线已退出，现保留并扩展禁止构造/调用、完整预测块扰动不变、实测手指正对照和生产分派验收。合成控制测试不依赖历史布局或模型文件；真实 RGB/q 和几何集成证据单独按项检查。不存在新的物理成功率；三、四球衔接、实际恢复后的安全效果与接触支点仍未在线验证。
 
-[阶段性结算](published/FINAL_REPORT.md) · [方法树](published/METHOD_TREE.md) · [复现](published/METHOD_AND_REPRODUCE.md)。
+部署与记录测试使用临时根：两种 grasp_index 共用同一源码集合，快照 ID/参数可区分；修改开发副本不影响旧快照，替换源码、参数、路径或来源拒绝。临时登记在 reserve 后中断再恢复仍只占一个临时样本。旧授权、过期派发、预算重置、保护伪接管、未知终局吞零及建议覆盖均有生产路径反例。真实账本不参与这些夹具。
+
+唯一新增生产文件 support_registration.py 承担支持面观测/配准，替代三个跨研究依赖；Robot 与手部边界共用 lab.geometry。保留在线 path_geometry 与离线 audit Geometry 的输入隔离：前者不读物体真值/运行记录，后者保留独立审计定义。两者不通过从审计器转口导入互相依赖。
+
+## 交付核验
+
+开工为上述 `9e7d80f`，交付版本为本次源码提交。仅统计受跟踪普通 UTF-8 Python，物理行含空行/注释；完全重复按整文件字节分组、每组扣除第一份。
+
+|范围|开工文件 / 行 / 额外重复行|交付文件 / 行 / 额外重复行|
+|---|---:|---:|
+|全仓 Python|4,412 / 234,337 / 184,593|96 / 7,863 / 0|
+|research/work Python|3,760 / 207,641 / 184,549|26 / 2,148 / 0|
+
+受跟踪工作目录及 candidate.yaml 各剩 1；现行公共框架锁 1 份，加协议锁、原字节官方锁共 3 份。全仓剩一个额外空 Python 文件，重复行数为 0。退役 5,732 个受跟踪历史文件；独有历史功能仅在活消费者迁移后退役，未将它们冒称字节重复。现役包比开工少 1 个 Python 文件、增加 300 行，用于有界恢复、时效/释放/承载撤销、提案与实测证据；无复制候选或新增执行器。
+
+离线验证共 150 项：golf27 103、公共 lab 21、完整性 7、基础设施 16、GAE 3，均通过，0 跳过。另核验两参数快照内的生产构造与合法 K=1 分派、旧版恢复和原证据；不将重复运行同一用例计作新增验证。RL 的更新/采样用例与模拟器环境均未运行。视频编码公共用例有现有 imageio 资源关闭警告，测试通过。
+
+协议 15 组实质字段保持原值，48 项框架依赖和 602 项官方锁依赖校验通过；1,244 项开工保存的账本、收据、锁、JSON/JSONL 及用户未跟踪文件摘要均未变。新增分配、仿真、评测局、训练和采样全部为 0；没有活动 worker 或自动续跑。三处既有未跟踪用户工作保留，不发布；其旧探针若需使用，应按原提交隔离恢复依赖。运行时原始证据留本机，公开状态由现有生成器只读更新。

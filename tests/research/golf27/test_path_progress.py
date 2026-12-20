@@ -1,6 +1,6 @@
 import sys,unittest,numpy as np
 from b2d.lab.core import PROJECT
-sys.path.insert(0,str(PROJECT/'research/work/golf27/B/rep1/mesh_short_route_v1'))
+sys.path.insert(0,str(PROJECT/'research/work/golf27/B/rep1/mesh_cartesian_v2'))
 from path_progress import advance
 
 class CheckedLine(unittest.TestCase):

@@ -7,7 +7,7 @@ import cv2,numpy as np
 from scipy.optimize import least_squares
 from stereo_surface import StereoSurface,F,ORIGIN,ROT
 from vision import BASE_R,BASE_T,base
-from b2d.lab.attempt27.support_consensus import register_consensus
+from support_registration import register_consensus
 
 class Observer:
  def __init__(self):self.surface=StereoSurface();self.tracks=[]

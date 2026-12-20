@@ -1,3 +1,0 @@
-# contact_hold_v12
-
-Selected in S011 before implementation. Same direct nonthumb distal preshape as v8r. Shared transport repair evaluates its existing time rejection before expensive geometry, with no candidate/threshold/physics changes; negative and positive route probes retained. Optional measured right-arm hold enabled=True. The named thumb limit forecast uses only q history, issued target and URDF limits. Holds measured arm joint pose without upward displacement, preserves wrist and finger commands, and exits on current raw ACT upward departure, shape release or 50 ticks. No added ACT call. First400 behavior inherited, later opposite-hand anomalies unresolved.

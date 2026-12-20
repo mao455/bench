@@ -1,16 +1,131 @@
-"""One atomic page derived from the live ledger, not a second hand-written ledger."""
-from datetime import datetime,timezone
-import os,uuid,time
-from b2d.lab.core import LAB,read,write,lines,append
-from .state import SP,budget,live_pids
+"""Read-only ledger summary; publishing never registers, resumes or changes old state."""
+import json, os, time, uuid
+from datetime import datetime, timezone
+from b2d.lab.core import LAB, PROJECT, read, lines, append
+from b2d.lab.storage import live_pids
+from .state import SP
+from .review import intersection
 
-def update(note=None):
-    b=budget();cards=lines(SP/'experiments.jsonl');scores={r['card_id']:r for r in lines(SP/'results.jsonl')};pending=[c for c in cards if c['id'] not in scores];reviews=sorted((SP/'batch_reviews').glob('*.json'),key=lambda p:(p.stem[:4],2 if 'audit-v2' in p.stem else 1));last=read(reviews[-1]) if reviews else {};activity=[]
-    for c in pending:
-        run=LAB/'runs'/c['run_id'];status=read(run/'status.json') if (run/'status.json').exists() else {};activity.append(dict(card=c['id'],run=c['run_id'],pids=live_pids(run),state=status.get('state','reserved')))
-    page=['# golf27 CURRENT','',f'更新：{datetime.now(timezone.utc).isoformat()}','目标：正常Full中首球持续留箱、合规严格高尔夫交接，再推进合规四球。',f'授权：{b["authorization_id"]}；起点：{b["clock_started_at"]}；固定截止：{b["deadline"]}',f'额度：已分配{b["reserved_runs"]}/96局、{b["reserved_steps"]}/114240拍；连续墙钟剩余{b["remaining_wall_s"]:.0f}秒。',f'原评分收割{len(scores)}局；活动/待执行：{activity}',f'最近判决：{last.get("next_experiment","等待首批")}',f'下一动作：{"监测活动进程，然后继续登记顺序" if pending else "收割并根据新证据选择、实现、登记下一实验"}。','关键反例：历史首故障8/14是未被H001直接改令的拇指；A/A第0拍RGB可分叉；未检出抬升代理不等于空手。','证据：batches/、cards/、results.jsonl、records/、batch_reviews/、auto_history/、timeline.jsonl。','恢复：.envs/policy/bin/python -m b2d.lab.golf27.auto resume','普通串行worker只执行已登记任务，不设计新方法；尚无已验证的宿主会话自动恢复能力。']
-    if cards:page.insert(5,'最近候选：'+str([(c['id'],c['arm'],c['candidate'].split('/')[-1]) for c in cards[-6:]]))
-    if note:page.append(note)
-    tmp=SP/('CURRENT.'+uuid.uuid4().hex+'.tmp');tmp.write_text('\n\n'.join(page)+'\n');os.replace(tmp,SP/'CURRENT.md');return dict(budget=b,activity=activity,last_decision=last.get('next_experiment'))
 
-def mark(event,**data):append(SP/'timeline.jsonl',dict(event=event,time=time.time(),**data))
+def mark(event,**data):
+    append(SP/'timeline.jsonl',dict(event=event,time=time.time(),**data))
+
+
+def count_metric(records,name,getter):
+    values=[getter(record) for record in records]
+    return dict(metric=name,passed=sum(value is True for value in values),
+        failed=sum(value is False for value in values),unknown=sum(value is None for value in values),
+        known=sum(value is not None for value in values),allocated=len(values))
+
+
+def second_outcome(record):
+    value=record.get('joint_event_success')
+    if value is True or record.get('status')=='complete':return value
+    if record.get('joint60')=='fail':return False
+    return None
+
+
+def snapshot(root=None):
+    root=SP if root is None else root
+    cards=lines(root/'experiments.jsonl')
+    scores={row['card_id']:row for row in lines(root/'results.jsonl')}
+    records=[];activity=[]
+    for card in cards:
+        path=root/'records'/f"golf27_{card['id']}.json"
+        record=read(path) if path.exists() else dict(status='missing_evidence')
+        records.append(record)
+        if card['id'] not in scores:
+            run=LAB/'runs'/card['run_id']
+            activity.append(dict(card=card['id'],pids=live_pids(run),started=run.exists()))
+    receipt=read(root/'authorization.json') if (root/'authorization.json').exists() else {}
+    clock=read(root/'clock.json') if (root/'clock.json').exists() else {}
+    stop=read(root/'stop_before_midnight.json') if (root/'stop_before_midnight.json').exists() else {}
+    deadlines=[value for value in (receipt.get('deadline'),clock.get('deadline')) if value is not None]
+    if stop.get('authorization_id')==receipt.get('authorization_id') and stop.get('simulation_dispatch_deadline_epoch') is not None:
+        deadlines.append(stop['simulation_dispatch_deadline_epoch'])
+    deadline=min(deadlines) if deadlines else None
+    metrics=[count_metric(records,'compliant_second',second_outcome),
+        count_metric(records,'first_ball_terminal_retained',lambda row:bool(row['terminal_spatial_inside'][0]) if row.get('status')=='complete' and row.get('terminal_spatial_inside') else None),
+        count_metric(records,'formal_60Hz',lambda row:True if row.get('joint60')=='pass' else False if row.get('joint60')=='fail' else None)]
+    terminal_scores=[scores.get(card['id'],{}) if record.get('status')=='complete' else {} for card,record in zip(cards,records)]
+    for name in ('native','strict'):
+        metrics.append(count_metric(terminal_scores,name,lambda score:score.get(name)))
+    joined=[]
+    for card,record in zip(cards,records):
+        score=scores.get(card['id'],{}) if record.get('status')=='complete' else {}
+        joint_full=record.get('joint20_recompute',{}).get('Jfull',score.get('Jfull'))
+        values=[score.get('native'),score.get('strict'),None if joint_full not in ('pass','fail') else joint_full=='pass',None if record.get('joint60') not in ('pass','fail') else record['joint60']=='pass']
+        joined.append(dict(Jfull=values[2],native_strict=intersection(*values[:2]),native_strict_Jfull=intersection(*values[:3]),all=intersection(*values)))
+    for name,key in (('Jfull','Jfull'),('native_strict','native_strict'),('native_strict_Jfull','native_strict_Jfull'),('native_strict_Jfull_J60','all')):
+        metrics.append(count_metric(joined,name,lambda row:row[key]))
+    reviews=[read(path) for path in sorted((root/'batch_reviews').glob('*.json'))]
+    known=sum(row.get('status')=='complete' for row in records)
+    stages=[]
+    source=root/'stage_summary_final.json'
+    if source.exists():
+        historical=[row for row in read(source)['rows'] if row.get('complete')]
+        for name,key in (('原口径抓取实动','capture_motion_step'),('原口径实测闭合','close_motion_step'),('可见拿稳','held_witness_ticks')):
+            passed=sum(bool(row.get(key)) if key=='held_witness_ticks' else row.get(key) is not None for row in historical)
+            stages.append(dict(metric=name,passed=passed,known=len(historical)))
+    outcomes=[]
+    for card,record in zip(cards,records):
+        run=LAB/'runs'/card['run_id']
+        status=read(run/'status.json') if (run/'status.json').exists() else {}
+        if record.get('status')=='complete':
+            native=scores.get(card['id'],{}).get('native')
+            outcome='task_success' if native is True else 'task_failure' if native is False else 'native_score_unknown'
+        elif status.get('state') in ('executed','completed'):outcome='audit_error'
+        elif record.get('status')=='truncated' or status.get('simulator_pid') or (run/'audit/action_trace.jsonl').exists():outcome='interrupted_without_terminal'
+        elif status:outcome='deployment_failure'
+        elif record.get('status')=='audit_error':outcome='audit_error'
+        else:outcome='unstarted_or_missing_evidence'
+        outcomes.append(outcome)
+    return dict(audit_cutoff=datetime.now(timezone.utc).isoformat(),authorization_id=receipt.get('authorization_id'),
+        allocated=len(cards),settled=len(scores),physical_complete=known,physical_unknown=len(cards)-known,
+        evidence_statuses={status:sum(row.get('status')==status for row in records) for status in sorted({row.get('status','unknown') for row in records})},
+        settlement_categories={category:outcomes.count(category) for category in sorted(set(outcomes))},
+        framework_version=read(PROJECT/'configs/research/framework.lock.json')['version'] if (PROJECT/'configs/research/framework.lock.json').exists() else 'unavailable',
+        reserved_steps=sum(card.get('allocated_steps',1190) for card in cards),max_runs=receipt.get('max_runs'),
+        max_policy_steps=receipt.get('max_policy_steps'),deadline=deadline,activity=activity,metrics=metrics,
+        latest_decision=reviews[-1].get('next_experiment') if reviews else None,
+        historical_stage_metrics=stages,
+        command='python -m b2d.lab.golf27 current'+(' --session '+root.name if root.parent.name=='sessions' else ''),
+        execution='stopped; a current explicit receipt and admission are required',
+        source=str(root.relative_to(PROJECT)))
+
+
+def render(summary):
+    page=['# golf27 当前进展',
+        '本轮为离线重构；新增分配、仿真、训练均为零。旧授权不构成新运行权限。',
+        '审计截止：'+summary['audit_cutoff'],
+        '当前框架：`'+summary['framework_version']+'`；本轮可用新增额度为 0。',
+        f"历史分配 {summary['allocated']}；已结算 {summary['settled']}；完整物理记录 {summary['physical_complete']}；终局未知 {summary['physical_unknown']}。"]
+    page.append('终局类别：'+json.dumps(summary['settlement_categories'],ensure_ascii=False)+'。审计文件状态另行保留，不把部署失败、运行中断和任务失败混为一类。')
+    table=['|口径|通过|已知失败|未知|有效分母|','|---|---:|---:|---:|---:|']
+    for metric in summary['metrics']:
+        table.append(f"|{metric['metric']}|{metric['passed']}|{metric['failed']}|{metric['unknown']}|{metric['known']}|")
+    page.append('\n'.join(table))
+    if summary['historical_stage_metrics']:
+        page.append('原已完成实验阶段分母（保留原口径，非本轮物理成绩）：\n\n'+'\n'.join(f"- {row['metric']}：{row['passed']}/{row['known']}。" for row in summary['historical_stage_metrics']))
+    page.extend(['状态只读命令：`'+summary['command']+'`',
+        '最近封存研究建议：`'+str(summary['latest_decision'])+'`；保留原结算，建议本身不派发任务。当前离线判断见方法树。',
+        '阶段到达、实测闭合与拿稳以 [已完成实验结算](FINAL_REPORT.md) 的分母为准；取景不算抓取接管。',
+        '[方法树](METHOD_TREE.md) · [现役入口与历史恢复](../README.md)',
+        '原始证据仅本机：`'+summary['source']+'`；正式容差 1e-4 rad，二球确认包含第 3c−1 物理步。'])
+    return '\n\n'.join(page)+'\n'
+
+
+def update(note=None,publish=False,root=None):
+    result=snapshot(root)
+    if publish:
+        path=PROJECT/'docs/research/golf27/published/AUTO_CURRENT.md'
+        temporary=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp')
+        temporary.write_text(render(result))
+        os.replace(temporary,path)
+    return result
+
+
+if __name__=='__main__':
+    import sys
+    from .auto import main
+    main(['current',*sys.argv[1:]])

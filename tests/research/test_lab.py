@@ -14,7 +14,7 @@ SPEC={'active_joint_names':['la','lh','ra','rh'],'groups':{'left_arm':['la'],'le
 def packet(v):return {'command':'get_action_chunk','observation':{'joint_action':{'qpos':np.full(4,v,dtype=np.float32)},'observation':{'cam_wrist_left':{'rgb':np.ones((8,8,3),np.uint8)}},'language':'allowed','seed':123,'success':True,'object_poses':{'sentinel':'FORBIDDEN'}}}
 class Contracts(unittest.TestCase):
  def test_path_escape_and_symlink(self):
-  with tempfile.TemporaryDirectory(dir=core.LAB/'tmp') as d:
+  with tempfile.TemporaryDirectory() as d:
    p=Path(d);(p/'link').symlink_to('/tmp')
    for bad in [p/'../x',p/'link/x',p]:
     with self.assertRaises(core.LabError):core.within(bad,p)
@@ -26,7 +26,7 @@ class Contracts(unittest.TestCase):
  def test_source_camera_alias_detected(self):
   report=camera_audit([{'episode':1,'physics_step':0,'source_frames':{'cam_overhead':{'present':True,'black':False,'shape':[480,640,3],'dtype':'uint8'}}}]);self.assertEqual(report['issue_count'],4)
  def test_session_recorder_transparent_resets(self):
-  with tempfile.TemporaryDirectory(dir=core.LAB/'tmp') as d:
+  with tempfile.TemporaryDirectory() as d:
    p=Path(d);core.write(p/'layout.json',SPEC)
    a=Session(Policy(),p/'layout.json','r','s',trace=p/'old.jsonl');b=LabSession(Policy(),p/'layout.json','r','s',trace=p/'new.jsonl',run=p,strict=False)
    for _ in range(2):
@@ -48,16 +48,16 @@ class Contracts(unittest.TestCase):
  def test_first_stable_window(self):
   self.assertIsNone(first_stable([True]*9));self.assertEqual(first_stable([False]+[True]*10),1)
  def test_conditions_fixture_resume(self):
-  with tempfile.TemporaryDirectory(dir=core.LAB/'tmp') as d:
+  with tempfile.TemporaryDirectory() as d:
    for c in ('F','H','B'):self.assertEqual(len(workflow.stage_fixture(c,d)['history']),5)
  def test_prediction_lock(self):
-  with tempfile.TemporaryDirectory(dir=core.LAB/'tmp') as d,patch.object(workflow,'study_path',return_value=Path(d)):
+  with tempfile.TemporaryDirectory() as d,patch.object(workflow,'study_path',return_value=Path(d)):
    c={k:'test' for k in ['id','function','expression','purpose','assumption','competing_explanations','preconditions','postconditions','handoff','feature','units','threshold_basis','uncertainty','window','falsifier','variable','control']}
    workflow.preregister('test',c)
    with self.assertRaises(core.LabError):workflow.preregister('test',c)
  def test_disabled_paid_sessions(self):self.assertFalse(workflow.session_plan('predict','.',{})['enabled'])
  def test_pairing_missing_and_drift(self):
-  with tempfile.TemporaryDirectory(dir=core.LAB/'tmp') as d:
+  with tempfile.TemporaryDirectory() as d:
    a=Path(d)/'a';b=Path(d)/'b';x={'seed':1,'layout_fingerprint':'x','full_budget':True,'native_success':False}
    core.write(a/'audit/summary.json',{'episodes':[x]});core.write(b/'audit/summary.json',{'episodes':[]})
    with self.assertRaises(core.LabError):compare_runs(a,b)
@@ -68,16 +68,17 @@ class Contracts(unittest.TestCase):
   t=time_parameterize([0,1],[1,2],1);np.testing.assert_allclose(t['targets'][0],[0,1]);np.testing.assert_allclose(t['targets'][-1],[1,2]);self.assertFalse(t['collision_checked'])
  def test_protocol_and_upstream_locked(self):self.assertEqual(core.protocol()['tasks']['27'],1190);core.verify_official(core.PROJECT/'data')
  def test_snapshot_mutation_detected(self):
-  with tempfile.TemporaryDirectory(dir=core.LAB/'tmp') as d:
+  with tempfile.TemporaryDirectory() as d:
    p=Path(d);(p/'a.py').write_text('x=1');files={'a.py':core.sha(p/'a.py')};core.write(p/'snapshot.json',{'id':core.digest(files),'files':files});core.verify_snapshot(p);(p/'a.py').write_text('x=2')
    with self.assertRaises(core.LabError):core.verify_snapshot(p)
  def test_gc_active_file_and_apply(self):
   from b2d.lab import storage
-  p=core.LAB/'tmp'/('gc_fixture_'+str(os.getpid())+'.txt');p.write_text('temporary fixture');storage.disposable(p,'fixture')
-  with p.open() as handle:self.assertFalse(next(r for r in storage.gc()['files'] if r['path']==str(p))['eligible'])
-  self.assertTrue(next(r for r in storage.gc()['files'] if r['path']==str(p))['eligible']);storage.gc(apply=True);self.assertFalse(p.exists())
+  with tempfile.TemporaryDirectory() as directory,patch.object(core,'LAB',Path(directory)),patch.object(storage,'LAB',Path(directory)):
+   p=Path(directory)/'tmp/fixture.txt';p.parent.mkdir();p.write_text('temporary fixture');storage.disposable(p,'fixture')
+   with p.open():self.assertFalse(next(row for row in storage.gc()['files'] if row['path']==str(p))['eligible'])
+   self.assertTrue(next(row for row in storage.gc()['files'] if row['path']==str(p))['eligible']);storage.gc(apply=True);self.assertFalse(p.exists())
  def test_split_prevents_official_and_duplicate(self):
-  with tempfile.TemporaryDirectory(dir=core.LAB/'tmp') as d,patch.object(core,'LAB',Path(d)):
+  with tempfile.TemporaryDirectory() as d,patch.object(core,'LAB',Path(d)):
    with self.assertRaises(core.LabError):core.reserve('test','27','official',[1],'B','x','r')
    core.reserve('test','27','preflight',[1001],'B','x','r')
    with self.assertRaises(core.LabError):core.reserve('test','27','preflight',[1001],'B','x','r2')

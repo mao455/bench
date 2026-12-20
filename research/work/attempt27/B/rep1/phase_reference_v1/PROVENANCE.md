@@ -1,3 +1,0 @@
-# Registered support clearance candidate
-
-Derived from the frozen attempt27 surface_domain_v1, itself based on choice27 distal_preshape_v8r. First-ball, ACT weights, proposal frequency, physics, slew, measured tracking, and original path checks are retained. Only the final support representation and its empirical clearance band change: current stereo is registered independently against both rigid arms; disagreeing or poor fits abstain. Accepted support uses 8 mm empirical uncertainty plus 2 mm clearance. The earlier pooled-only screen failed and is not used. Historical calibration validation is not dynamic compliance certification. S006 retains that negative evidence and tests the whole calibrated method.

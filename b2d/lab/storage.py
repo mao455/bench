@@ -39,3 +39,19 @@ def gc(apply=False):
         result.append(record)
     report={'dry_run':not apply,'files':result,'released_bytes':sum(r['bytes'] for r in result if r['deleted'])}
     append(LAB/'gc.jsonl',{'time':time.time(),**report});return report
+
+
+def live_pids(run):
+    import psutil
+    p=Path(run)/'status.json'
+    if not p.exists():return []
+    s=read(p);out=[]
+    for key in ('owner_pid','server_pid','simulator_pid'):
+        pid=s.get(key)
+        if not pid:continue
+        try:
+            proc=psutil.Process(pid)
+            expected=s.get(key.replace('_pid','_created_at'));created=proc.create_time();bound=abs(created-expected)<.001 if expected is not None else created>=s.get('started',0)-5
+            if bound and proc.is_running() and proc.status()!=psutil.STATUS_ZOMBIE:out.append(pid)
+        except psutil.NoSuchProcess:pass
+    return out

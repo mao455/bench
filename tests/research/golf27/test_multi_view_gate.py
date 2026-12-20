@@ -1,7 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
-p=Path(__file__).resolve().parents[3]/'research/work/golf27/B/rep1/mesh_capture_v1/multi_view_gate.py';s=importlib.util.spec_from_file_location('multi_view_gate_test',p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+p=Path(__file__).resolve().parents[3]/'research/work/golf27/B/rep1/mesh_cartesian_v2/multi_view_gate.py';s=importlib.util.spec_from_file_location('multi_view_gate_test',p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 class CurrentViews(unittest.TestCase):
     def test_consistent_geometry_does_not_erase_staleness(self):
         d={'center':[.7,.4,0.]};v,r=m.select([d],[d],20,20,19);self.assertIsNone(v);self.assertEqual(r['reason'],'mismatched_input_versions')

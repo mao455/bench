@@ -4,7 +4,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 from b2d.lab.core import PROJECT
 
-spec=importlib.util.spec_from_file_location('sphere_registration',PROJECT/'research/work/golf27/B/rep1/calibrated_golf_observer_v1/registration_transform.py')
+spec=importlib.util.spec_from_file_location('sphere_registration',PROJECT/'research/work/golf27/B/rep1/mesh_cartesian_v2/registration_transform.py')
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 
 class RegistrationTransform(unittest.TestCase):

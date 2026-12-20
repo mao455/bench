@@ -1,3 +1,0 @@
-# distal_preshape_v8u
-
-S012 selected before implementation. Recurring right nonthumb distal shaping enabled=False; original first preshape, both arms, thumb and left hand retained. Rearm uses legal proximal closing intent or measured palm descent; neither certifies a held/empty hand. Release follows genuine current ACT distal values and completes only after path validation. Opening minimum persists through release, avoiding an unreachable closure threshold after rearm. One ACT proposal per original eligible call, all raw proposals recorded after400. Common transport time-check repair inherited. Old failures, wrong associations, left-hand anomalies and zero-trigger thumb-hold evidence retained.

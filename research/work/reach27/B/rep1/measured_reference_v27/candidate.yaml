@@ -1,9 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: prospective_capture_v25
-training_source: none; identical frozen ACT weights and aggregation
-mechanism: after400 anchor arm command reference within0.08rad of measured q, preserve0.04rad slew and grasp commands, check full nominal segment, prefer checked bounded arm brake over unverified last target hold
-output: named absolute float32 [1,D]
-P0: false
-first400_changed: false
-first_prefix_parent: measured_handoff_v22

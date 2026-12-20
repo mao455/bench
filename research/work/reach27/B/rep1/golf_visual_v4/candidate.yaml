@@ -1,9 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: bridge_handoff_v3; route_v1 first400 source unchanged
-weights_id: none
-training_source: none; legal historical q and command priors, zero updates
-mechanism: preserve admitted first400; measured empty-hand bridge; independent small-white-sphere visual route controller with historical nominal tip-cavity prior; measured trial lift before transport; release and withdrawal from current state
-prior: nominal robot and cameras; small-white-sphere size estimated from legal multi-view history; no current object truth or episode lookup
-output: named absolute float32 [1,D]; arm .04rad/decision, fingers .08rad/decision
-P0: false

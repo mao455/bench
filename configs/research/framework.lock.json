@@ -1,66 +1,291 @@
 {
-  "version": "lab-v1.4-independent-control",
+  "version": "lab-v2-maintained-source",
   "files": {
-    "b2d/lab/act_adapter.py": "d4953bc259cba58604f83047a58040fb3962812419bcbaa338ee98699bf27ad1",
-    "b2d/lab/__main__.py": "8ff997fd7b490463b74e255555d972f9e7abda6db3d47f845aff894a99cca220",
-    "b2d/lab/core.py": "7d1620f7428b6bcbfdbfac6efe364635058fbb2dd0c64a0bd9529affa36698f8",
-    "b2d/lab/service.py": "e1c19898edf0580429763a3aa33a74d3845a78d5a57fd8a497b1375738723aec",
-    "b2d/lab/stress.py": "723548e2bf3d89a659c30a072d33410b7d7529e78f08f4bd803fb4eede8c23f8",
-    "b2d/lab/skills.py": "4f5980f9c7fc52d9137ce9f5c7f1703a4ee9b19bbc49d93ca94e37d54d847cf2",
-    "b2d/lab/data.py": "2c0ac7186ec053a4f50bc74b5598dfbc01e40beb26ac5d5ab010152e9cccfc01",
-    "b2d/lab/rl.py": "fadf60ae33e8a07c74cff33000a73dd56587012ebc9ff8f4099588a05e69a9df",
+    "b2d/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "b2d/control.py": "de8a2bd3b0ab5472454d14c3bb1d85b667ce557f9313d1557051c59b2b081148",
+    "b2d/launch.py": "1c555dce72e70686cd62b83eaa692ab97da9b972fa695f32e53811c304d2a80d",
+    "b2d/remote.py": "3e5a07e1a8c93ca49dab13d8caaf2dc55bf3ed2034301e4c666ba7e6c9117ae3",
+    "b2d/runtime_audit.py": "5589c3ce832dde8e34d07f5e73b54c62003b846713b498c160c62a2449d8450e",
+    "b2d/fetch.py": "6098e5efa5e1d90df7a0044c4c6a64b7fca0aeb6b29f5d0248508f866a42fed3",
+    "b2d/video.py": "8e5e957e371a7ee7deefc2063b5cde18187a26dab635ceb7c854d79c28ef6239",
+    "b2d/doctor.py": "889fc4425d16b0abca8571e337936a33d86fda13cfad179dbb6d8e2c80e051a1",
+    "b2d/policies/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "b2d/policies/custom.py": "ffe558f65092184100eed3fce67ca8ff6cc2bfa949ce163289fc4f37a853558d",
     "b2d/lab/__init__.py": "0534fbb701b31b7e5b639fbda773effdf7a73fed2dffedd29e8fd0e882d63eb0",
-    "b2d/lab/evaluation.py": "6683730520ecf9f04b8ffd1ff36dd73c04e23348261c6baee7624014bfe0523f",
-    "b2d/lab/sessions.py": "4edc93f241d906cb759f8218b55e49d67e805b1e7a600f00b11f2a6aef333f9f",
+    "b2d/lab/__main__.py": "8ff997fd7b490463b74e255555d972f9e7abda6db3d47f845aff894a99cca220",
+    "b2d/lab/act_adapter.py": "d4953bc259cba58604f83047a58040fb3962812419bcbaa338ee98699bf27ad1",
+    "b2d/lab/core.py": "bc36bf52c1f94670c0033252c34abcc57b4a7775c7ef4b4942be02ab282eab36",
+    "b2d/lab/data.py": "2c0ac7186ec053a4f50bc74b5598dfbc01e40beb26ac5d5ab010152e9cccfc01",
+    "b2d/lab/evaluation.py": "86e0ee06d98c2cf0323667383c0e1472cc4c323a3e213530ec34a474545065ae",
+    "b2d/lab/geometry.py": "89b50d371c0e7dbd3f92b422448289addabb61af59a2a8ee810e85b6bd2865af",
+    "b2d/lab/rl.py": "fadf60ae33e8a07c74cff33000a73dd56587012ebc9ff8f4099588a05e69a9df",
     "b2d/lab/report.py": "463255adeb37e0dbf94ee27f41a9060459bb8f243d8e2ce29376922aa54cfa94",
+    "b2d/lab/runner.py": "bb6fd4adf905edfc915e944fe6923d9ea7d9abe966b5c77ab7b063defeb3459a",
+    "b2d/lab/service.py": "788cc94c410d104ce4e16396869fa14f6815dc507301479861a5ec720fbdcc21",
+    "b2d/lab/sessions.py": "94e2d4ed52214e48a94bee267e18ec4323808b6633892e392ae292043523c323",
+    "b2d/lab/skills.py": "4f5980f9c7fc52d9137ce9f5c7f1703a4ee9b19bbc49d93ca94e37d54d847cf2",
+    "b2d/lab/storage.py": "03280ace9bdee15f93faf326a9c547ea0a496d2a38c91fc748a9ba5dab753bda",
+    "b2d/lab/stress.py": "723548e2bf3d89a659c30a072d33410b7d7529e78f08f4bd803fb4eede8c23f8",
     "b2d/lab/workflow.py": "ee888d14e3723cc0693b1c49779f6fd84f56d073bb5654d96a55db1020ff6420",
-    "b2d/lab/storage.py": "32dfdfe91081bc8968f8baba8979b08db5e28a8f4fda6a19b33d2e0dbddf3f68",
-    "b2d/lab/runner.py": "a85389578d39f115c01266cdd808db09045b420b85e559688524f9613ffa4882",
-    "b2d/lab/geometry.py": "2f5703342b17539bceb5b6b769e1e358587556ed1d4ecdf5ee6149b60fb1f622",
+    "b2d/lab/golf27/__init__.py": "193edf51594eb995a83b63a11f513073ca350145c1133e8921052aa6cb541a4b",
+    "b2d/lab/golf27/__main__.py": "5d654f9ef71d25e34993e8e0255e3d0a03bb240af72de1f1f769359d1a0f73c7",
+    "b2d/lab/golf27/auto.py": "8611c03fe2e3f58a2bcf774d11f456254bfc6703639e7d1463bff9c30112d4c4",
+    "b2d/lab/golf27/state.py": "6af9bc6a97318477f82299cc2601fec7db4641b47dc49809689c3184f096ee52",
+    "b2d/lab/golf27/stop_policy.py": "b2e5973bd5ed74cbc03f502ac1fb71d38c7060af95655783951683691b6e5dea",
+    "b2d/lab/golf27/runner.py": "e891f0723d1f07a9f805e98dd30749731d26b26b54d31d06fcd6aaede5b94d9a",
+    "b2d/lab/golf27/service.py": "5ce30fdd3e178e18df6a7f8536c052c7fe75102bc6861d7549382197171a9f57",
+    "b2d/lab/golf27/current.py": "33097082157608a3fa93caea58817e684b7d229c66ebc90e08cc038609bddc05",
+    "b2d/lab/golf27/review.py": "c0ed5854674035b6aebadb049ccb63b395ce6103d6a67e2f3f991ca6dee3d50a",
+    "b2d/lab/golf27/decisions.py": "ee1f7d7165ebe376ac717b7b6559f9af5a5bac5b4ce26524304ef4776c61b6c0",
+    "b2d/lab/golf27/audit.py": "58f4edcc28a146db765227be82a84b4c0d497828dec31139db9865a72886cad3",
+    "b2d/lab/golf27/joints.py": "d805398e44414d60f4a514438e49496870c271d1a4eab044ee111dd3b5db3e64",
+    "b2d/lab/golf27/signals.py": "bf752482e9e8afdae293347086181de6e0b856f22524abcec4b951e51be2aa7a",
+    "b2d/lab/golf27/geometry.py": "848d20309001f6e343b5c34aedcf069e095c395031b4396491ec3b56b5863d2b",
+    "b2d/lab/golf27/segment_analysis.py": "213b102cd1872067a0e1648d1e1206ae51ef1c86b1eb5e4712c64bb251dd2a1d",
+    "configs/research/protocol.yaml": "edbb37b2c71889b23e60a247d894a7f6e7994893af9db0e33491b7906d22f1f1",
+    "configs/research/protocol.lock.json": "f06fe73d81047e6abf7a6fe2e8ac3a937436247327e75975a38dfd9a588c2227",
     "configs/research/official.lock.json": "4b7354a1190deb8f2c9fe465f56111cc7fe87e128703a054abe5b23b187defd0",
-    "configs/research/protocol.lock.json": "d8c0aa624f3cf291db8ffcc5c5c9ba0cc52ad6d42f7a795986f7a9e80431ef8c",
-    "configs/research/protocol.yaml": "f1cde3f8969555b105024c4509000d1aaed1ac52109e92357566ebb572f63b3b",
-    "configs/research/prompts/explore.md": "1edde7d9c27b14a58841e91a93b435cc336eb159609f4b001975f0d0d6fd7eb2",
-    "configs/research/prompts/predict.md": "21c9922068517765d21db1f2c1abc11ca4215fa9db575294bd522e61d5694773",
-    "configs/research/prompts/implement.md": "d392793f935eff3ffbc909e7149ea3144f450864b67c119549ac591350363916",
-    "configs/research/prompts/baseline.md": "d526d6c1713fe1933bdebdae00b7a2cad24406bbecc0c4ffc946e298606ec6f2",
-    "configs/research/prompts/F.md": "bba6b7db7888f813474b32c443962943187867a8f1f6776fa0d6780d00486693",
-    "configs/research/prompts/H.md": "fa20d50ee1998ee77c511737dfcb401d2628121a99170f57377e737d678e5f95",
-    "configs/research/prompts/common.md": "c9d8c4165646487cbb2b9e3b14f43b2fe24feedd5b5c350d3d0d63b3f29d669b",
-    "configs/research/prompts/B.md": "06c7fbd9bb0be01c278be1f373df11f27b4cd469d0259aa57e23ac7669d05577",
-    "configs/research/prompts/review.md": "5ab96ad77e34c6005776d11022176d4e442157cbbd0c67c7acad3052b3627679",
-    "docs/research/DESIGN.md": "1bc6fd2feb0b1772bd6d3bfc26b8e4e9b1c50e9530e4bdb9d689cddc78c9dac1",
-    "docs/research/TOOLS.json": "184e1b4d7acb8c778f5fe7f5573e99d33558b5366f8d762ebed101f322b08dc0",
-    "docs/research/README.md": "71403f891c7177b45ddf91de8d904139325c4aed7d20b97d85ffc9d17f14644b",
-    "docs/research/INTERFACES.md": "cff3f9576f62720a10cc60476e79e4f9a4d4ab875b7ba2684c6e6d71403504f2",
-    "docs/research/SOURCES.md": "6f3368b25ce973909dc25150e763993229a35eb1a621332385e234c7c5040aeb",
-    "tests/research/test_lab.py": "ae0b34c79bef7b416273d40a904d04d847f9e29c965c673ebbab56a36dedaddc",
-    "tests/research/test_integrity.py": "72b582ef28e55d8330834aaa8a81d647b698298ee7a78611bae6e1eeb1923b40",
-    "tests/research/test_rl.py": "9e123d87eb7f3d06eb8d472a4f8f728245d63d98ac8b62c259c9d43f33da4752",
-    "AGENTS.md": "c7ca627acca464bdc0b5e3fc023f5efa62116fe889c30adebc30e4f634d1e5c9",
-    "README.md": "7cb228768383d66f363fd46d55dc69f826d9ef381ceb47fac1c645e7f70b3f37",
-    "docs/research/GITHUB_SYNC.md": "a02b4a48f7b531351bcd90b8c1b3c74a2906d45404379bb39f53c4764f09e53d"
+    "configs/research/prompts/common.md": "8284aaa9cea95ce1a759fa4a421ec01230765c652a4b3d3cde2b8ef1f6ea83fd",
+    "configs/tasks/27.json": "3f87d65ce57fc37a362e3cbc671992678a231c908f3847746a140798f3d4a190",
+    "configs/tasks/12.json": "6493ede57878bb7196643fc4ab512a9c0c73f976707ef06ce8f7738748cdc50a",
+    "configs/tasks/34.json": "d8ee84067b4aa00b11bc1713d2ab194a4057e8c6a7a7e15b9e30d2229fac4a76"
   },
-  "tests": {
-    "research": 33,
-    "legacy": 16,
-    "official_rpc": "passed"
-  },
-  "scope": "research framework only; candidate workspaces remain editable",
-  "parent_lock_sha256": "802d442fdade46961bdc79fbfae2d838151336750cc5dd202b362b4c6bebbd12",
-  "change": {
-    "kind": "explicit_candidate_parameters_and_mode_rejection",
+  "parent_commit": "9e7d80f609e15d1b53d089f79141084b42b2e7d8",
+  "parent_lock_sha256": "dcd5869eb62ea88f28ff16433676a88b664a9a840f1d975a5cc792d0ea2b7504",
+  "scope": "explicit public runtime, protocol, authorization, isolation, evaluation, audit and safety dependencies",
+  "revision": {
+    "reason": "consolidate historical implementations; bind immutable execution inputs; correct control and research evidence",
     "files": {
-      "b2d/lab/service.py": {
-        "before": "4fd582b2a07b03a79abb262d3b2658a464d74c0d7b2d2afaf65edd393e7c4d7f",
-        "after": "e1c19898edf0580429763a3aa33a74d3845a78d5a57fd8a497b1375738723aec"
-      },
       "AGENTS.md": {
-        "before": "4aba2d4bf4572157f60b498e4447da2e1ff092b5995344b68247c5f33aa72094",
-        "after": "c7ca627acca464bdc0b5e3fc023f5efa62116fe889c30adebc30e4f634d1e5c9"
+        "before": "c7ca627acca464bdc0b5e3fc023f5efa62116fe889c30adebc30e4f634d1e5c9",
+        "after": null
+      },
+      "README.md": {
+        "before": "7cb228768383d66f363fd46d55dc69f826d9ef381ceb47fac1c645e7f70b3f37",
+        "after": null
+      },
+      "b2d/__init__.py": {
+        "before": null,
+        "after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "b2d/control.py": {
+        "before": null,
+        "after": "de8a2bd3b0ab5472454d14c3bb1d85b667ce557f9313d1557051c59b2b081148"
+      },
+      "b2d/doctor.py": {
+        "before": null,
+        "after": "889fc4425d16b0abca8571e337936a33d86fda13cfad179dbb6d8e2c80e051a1"
+      },
+      "b2d/fetch.py": {
+        "before": null,
+        "after": "6098e5efa5e1d90df7a0044c4c6a64b7fca0aeb6b29f5d0248508f866a42fed3"
+      },
+      "b2d/lab/core.py": {
+        "before": "7d1620f7428b6bcbfdbfac6efe364635058fbb2dd0c64a0bd9529affa36698f8",
+        "after": "bc36bf52c1f94670c0033252c34abcc57b4a7775c7ef4b4942be02ab282eab36"
+      },
+      "b2d/lab/evaluation.py": {
+        "before": "6683730520ecf9f04b8ffd1ff36dd73c04e23348261c6baee7624014bfe0523f",
+        "after": "86e0ee06d98c2cf0323667383c0e1472cc4c323a3e213530ec34a474545065ae"
+      },
+      "b2d/lab/geometry.py": {
+        "before": "2f5703342b17539bceb5b6b769e1e358587556ed1d4ecdf5ee6149b60fb1f622",
+        "after": "89b50d371c0e7dbd3f92b422448289addabb61af59a2a8ee810e85b6bd2865af"
+      },
+      "b2d/lab/golf27/__init__.py": {
+        "before": null,
+        "after": "193edf51594eb995a83b63a11f513073ca350145c1133e8921052aa6cb541a4b"
+      },
+      "b2d/lab/golf27/__main__.py": {
+        "before": null,
+        "after": "5d654f9ef71d25e34993e8e0255e3d0a03bb240af72de1f1f769359d1a0f73c7"
+      },
+      "b2d/lab/golf27/audit.py": {
+        "before": null,
+        "after": "58f4edcc28a146db765227be82a84b4c0d497828dec31139db9865a72886cad3"
+      },
+      "b2d/lab/golf27/auto.py": {
+        "before": null,
+        "after": "8611c03fe2e3f58a2bcf774d11f456254bfc6703639e7d1463bff9c30112d4c4"
+      },
+      "b2d/lab/golf27/current.py": {
+        "before": null,
+        "after": "33097082157608a3fa93caea58817e684b7d229c66ebc90e08cc038609bddc05"
+      },
+      "b2d/lab/golf27/decisions.py": {
+        "before": null,
+        "after": "ee1f7d7165ebe376ac717b7b6559f9af5a5bac5b4ce26524304ef4776c61b6c0"
+      },
+      "b2d/lab/golf27/geometry.py": {
+        "before": null,
+        "after": "848d20309001f6e343b5c34aedcf069e095c395031b4396491ec3b56b5863d2b"
+      },
+      "b2d/lab/golf27/joints.py": {
+        "before": null,
+        "after": "d805398e44414d60f4a514438e49496870c271d1a4eab044ee111dd3b5db3e64"
+      },
+      "b2d/lab/golf27/review.py": {
+        "before": null,
+        "after": "c0ed5854674035b6aebadb049ccb63b395ce6103d6a67e2f3f991ca6dee3d50a"
+      },
+      "b2d/lab/golf27/runner.py": {
+        "before": null,
+        "after": "e891f0723d1f07a9f805e98dd30749731d26b26b54d31d06fcd6aaede5b94d9a"
+      },
+      "b2d/lab/golf27/segment_analysis.py": {
+        "before": null,
+        "after": "213b102cd1872067a0e1648d1e1206ae51ef1c86b1eb5e4712c64bb251dd2a1d"
+      },
+      "b2d/lab/golf27/service.py": {
+        "before": null,
+        "after": "5ce30fdd3e178e18df6a7f8536c052c7fe75102bc6861d7549382197171a9f57"
+      },
+      "b2d/lab/golf27/signals.py": {
+        "before": null,
+        "after": "bf752482e9e8afdae293347086181de6e0b856f22524abcec4b951e51be2aa7a"
+      },
+      "b2d/lab/golf27/state.py": {
+        "before": null,
+        "after": "6af9bc6a97318477f82299cc2601fec7db4641b47dc49809689c3184f096ee52"
+      },
+      "b2d/lab/golf27/stop_policy.py": {
+        "before": null,
+        "after": "b2e5973bd5ed74cbc03f502ac1fb71d38c7060af95655783951683691b6e5dea"
+      },
+      "b2d/lab/runner.py": {
+        "before": "a85389578d39f115c01266cdd808db09045b420b85e559688524f9613ffa4882",
+        "after": "bb6fd4adf905edfc915e944fe6923d9ea7d9abe966b5c77ab7b063defeb3459a"
+      },
+      "b2d/lab/service.py": {
+        "before": "e1c19898edf0580429763a3aa33a74d3845a78d5a57fd8a497b1375738723aec",
+        "after": "788cc94c410d104ce4e16396869fa14f6815dc507301479861a5ec720fbdcc21"
+      },
+      "b2d/lab/sessions.py": {
+        "before": "4edc93f241d906cb759f8218b55e49d67e805b1e7a600f00b11f2a6aef333f9f",
+        "after": "94e2d4ed52214e48a94bee267e18ec4323808b6633892e392ae292043523c323"
+      },
+      "b2d/lab/storage.py": {
+        "before": "32dfdfe91081bc8968f8baba8979b08db5e28a8f4fda6a19b33d2e0dbddf3f68",
+        "after": "03280ace9bdee15f93faf326a9c547ea0a496d2a38c91fc748a9ba5dab753bda"
+      },
+      "b2d/launch.py": {
+        "before": null,
+        "after": "1c555dce72e70686cd62b83eaa692ab97da9b972fa695f32e53811c304d2a80d"
+      },
+      "b2d/policies/__init__.py": {
+        "before": null,
+        "after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "b2d/policies/custom.py": {
+        "before": null,
+        "after": "ffe558f65092184100eed3fce67ca8ff6cc2bfa949ce163289fc4f37a853558d"
+      },
+      "b2d/remote.py": {
+        "before": null,
+        "after": "3e5a07e1a8c93ca49dab13d8caaf2dc55bf3ed2034301e4c666ba7e6c9117ae3"
+      },
+      "b2d/runtime_audit.py": {
+        "before": null,
+        "after": "5589c3ce832dde8e34d07f5e73b54c62003b846713b498c160c62a2449d8450e"
+      },
+      "b2d/video.py": {
+        "before": null,
+        "after": "8e5e957e371a7ee7deefc2063b5cde18187a26dab635ceb7c854d79c28ef6239"
+      },
+      "configs/research/prompts/B.md": {
+        "before": "06c7fbd9bb0be01c278be1f373df11f27b4cd469d0259aa57e23ac7669d05577",
+        "after": null
+      },
+      "configs/research/prompts/F.md": {
+        "before": "bba6b7db7888f813474b32c443962943187867a8f1f6776fa0d6780d00486693",
+        "after": null
+      },
+      "configs/research/prompts/H.md": {
+        "before": "fa20d50ee1998ee77c511737dfcb401d2628121a99170f57377e737d678e5f95",
+        "after": null
+      },
+      "configs/research/prompts/baseline.md": {
+        "before": "d526d6c1713fe1933bdebdae00b7a2cad24406bbecc0c4ffc946e298606ec6f2",
+        "after": null
+      },
+      "configs/research/prompts/common.md": {
+        "before": "c9d8c4165646487cbb2b9e3b14f43b2fe24feedd5b5c350d3d0d63b3f29d669b",
+        "after": "8284aaa9cea95ce1a759fa4a421ec01230765c652a4b3d3cde2b8ef1f6ea83fd"
+      },
+      "configs/research/prompts/explore.md": {
+        "before": "1edde7d9c27b14a58841e91a93b435cc336eb159609f4b001975f0d0d6fd7eb2",
+        "after": null
+      },
+      "configs/research/prompts/implement.md": {
+        "before": "d392793f935eff3ffbc909e7149ea3144f450864b67c119549ac591350363916",
+        "after": null
+      },
+      "configs/research/prompts/predict.md": {
+        "before": "21c9922068517765d21db1f2c1abc11ca4215fa9db575294bd522e61d5694773",
+        "after": null
+      },
+      "configs/research/prompts/review.md": {
+        "before": "5ab96ad77e34c6005776d11022176d4e442157cbbd0c67c7acad3052b3627679",
+        "after": null
+      },
+      "configs/research/protocol.lock.json": {
+        "before": "d8c0aa624f3cf291db8ffcc5c5c9ba0cc52ad6d42f7a795986f7a9e80431ef8c",
+        "after": "f06fe73d81047e6abf7a6fe2e8ac3a937436247327e75975a38dfd9a588c2227"
+      },
+      "configs/research/protocol.yaml": {
+        "before": "f1cde3f8969555b105024c4509000d1aaed1ac52109e92357566ebb572f63b3b",
+        "after": "edbb37b2c71889b23e60a247d894a7f6e7994893af9db0e33491b7906d22f1f1"
+      },
+      "configs/tasks/12.json": {
+        "before": null,
+        "after": "6493ede57878bb7196643fc4ab512a9c0c73f976707ef06ce8f7738748cdc50a"
+      },
+      "configs/tasks/27.json": {
+        "before": null,
+        "after": "3f87d65ce57fc37a362e3cbc671992678a231c908f3847746a140798f3d4a190"
+      },
+      "configs/tasks/34.json": {
+        "before": null,
+        "after": "d8ee84067b4aa00b11bc1713d2ab194a4057e8c6a7a7e15b9e30d2229fac4a76"
+      },
+      "docs/research/DESIGN.md": {
+        "before": "1bc6fd2feb0b1772bd6d3bfc26b8e4e9b1c50e9530e4bdb9d689cddc78c9dac1",
+        "after": null
+      },
+      "docs/research/GITHUB_SYNC.md": {
+        "before": "a02b4a48f7b531351bcd90b8c1b3c74a2906d45404379bb39f53c4764f09e53d",
+        "after": null
+      },
+      "docs/research/INTERFACES.md": {
+        "before": "cff3f9576f62720a10cc60476e79e4f9a4d4ab875b7ba2684c6e6d71403504f2",
+        "after": null
+      },
+      "docs/research/README.md": {
+        "before": "71403f891c7177b45ddf91de8d904139325c4aed7d20b97d85ffc9d17f14644b",
+        "after": null
+      },
+      "docs/research/SOURCES.md": {
+        "before": "6f3368b25ce973909dc25150e763993229a35eb1a621332385e234c7c5040aeb",
+        "after": null
+      },
+      "docs/research/TOOLS.json": {
+        "before": "184e1b4d7acb8c778f5fe7f5573e99d33558b5366f8d762ebed101f322b08dc0",
+        "after": null
+      },
+      "tests/research/test_integrity.py": {
+        "before": "72b582ef28e55d8330834aaa8a81d647b698298ee7a78611bae6e1eeb1923b40",
+        "after": null
+      },
+      "tests/research/test_lab.py": {
+        "before": "ae0b34c79bef7b416273d40a904d04d847f9e29c965c673ebbab56a36dedaddc",
+        "after": null
+      },
+      "tests/research/test_rl.py": {
+        "before": "9e123d87eb7f3d06eb8d472a4f8f728245d63d98ac8b62c259c9d43f33da4752",
+        "after": null
       }
-    },
-    "previous_lock_archive": "runs/lab/framework_versions/lab-v1.3-802d442fdade46961bdc79fbfae2d838151336750cc5dd202b362b4c6bebbd12.json",
-    "protocol_unchanged": true
-  }
+    }
+  },
+  "historical_source": "Git baseline and original immutable run snapshots; no historical lock re-signed",
+  "execution_authorization": "not_granted_by_this_lock"
 }

@@ -1,5 +1,0 @@
-# ACT entry tracking candidate
-
-Parent support_source_v1. Optional nonthumb preshape is retained. The sole final command intervention is right thumb joint2 after an actual ACT call, including calls before policy tick400. The bounded reference reserve is40mrad plus two policy intervals of outward measured velocity and current outward following error, capped80mrad. Existing bounds, slew, arm control and collision checks remain; the modified whole command is checked again. No force, episode, future failure, truth or score is available to the controller.
-
-This is a finite engineering screen, not a certified dynamical safe set. It inherits S008's failed interior-setpoint hypothesis: a reserve may reduce grasp ability and cannot repair externally forced distal bending. A different entry and measured feedback are tested, not declared effective. One ineffective closed-loop local correction returns to grasp/approach or execution-load hypotheses, rather than tuning the reserve repeatedly. First-ball violations are outside this candidate's domain and remain failures.

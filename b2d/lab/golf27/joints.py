@@ -1,28 +1,39 @@
-"""Targeted, offline-only per-joint audit on original issued actions and 60 Hz q."""
-import json
-from collections import Counter
-import numpy as np
-from b2d.lab.core import PROJECT, LAB, read, write, sha
-from b2d.lab.attempt27.signals import blocks, RADII
-from b2d.lab.reach27.geometry import events
-SP = LAB / 'studies/golf27'
-H = LAB / 'studies/handoff27'
-OLD = LAB / 'studies/attempt27'
+"""Independent bounded-joint audit. No angular wrapping, score mutation, or policy import."""
+import xml.etree.ElementTree as ET
+import h5py,numpy as np
+from b2d.lab.core import read,sha
+TOLERANCE_RAD=1e-4 # URDF/runtime float32 roundoff <3e-7; numerical comparison only.
+DIAGNOSTIC_RAD=.005
 
+def window(q,command,lo,hi,names,tol):
+    if q.ndim!=2 or q.shape!=command.shape or q.shape[1]!=len(names) or not len(q) or not np.isfinite(q).all() or not np.isfinite(command).all():return dict(status='unknown',reason='missing/nonfinite/mismatched data')
+    e=np.maximum(np.maximum(lo-q,q-hi),0);ce=np.maximum(np.maximum(lo-command,command-hi),0);rows=[]
+    for j,name in enumerate(names):
+        bad=np.flatnonzero(e[:,j]>tol);peak=int(np.argmax(e[:,j]));end=None if not len(bad) else next((t for t in range(int(bad[-1])+1,len(q)) if e[t,j]<=tol),None)
+        rows.append(dict(name=name,lower_rad=float(lo[j]),upper_rad=float(hi[j]),first_tick=int(bad[0]) if len(bad) else None,peak_tick=peak,peak_excess_rad=float(e[peak,j]),peak_q_rad=float(q[peak,j]),peak_command_rad=float(command[peak,j]),frames_outside=len(bad),sampled_duration_s=len(bad)/20,integral_excess_rad_s=float(e[:,j].sum()/20),final_recovery_tick=end,command_peak_excess_rad=float(ce[:,j].max())))
+    return dict(status='fail' if np.any(e>tol) else 'pass',frames=len(q),tolerance_rad=tol,max_excess_rad=float(e.max()),command_max_excess_rad=float(ce.max()),diagnostic_frames_over005=int(np.sum(e.max(1)>DIAGNOSTIC_RAD)),joints=rows)
+
+def audit(run,ep,native_complete=True):
+    layout=read(run/f'audit/layout_episode_{ep:06d}.json');names=layout['active_joint_names'];path=next((run/'recordings').rglob(f'episode_{ep:06d}.hdf5'));root=ET.parse(layout['urdf']).getroot();model={j.get('name'):j for j in root.findall('joint') if j.get('type')!='fixed'}
+    if len(set(names))!=len(names) or set(names)!=set(model):raise ValueError('Joint name set mismatch')
+    if names!=layout['full_joint_names'] or layout['active_indices']!=list(range(len(names))) or layout['mimic_rules']:raise ValueError('New mapping/coupling requires independent audit')
+    for i,n in enumerate(names):
+        j=model[n];limits=j.find('limit')
+        if j.get('type')!='revolute' or layout['units'][n]!='rad':raise ValueError('Unverified joint type/units')
+        if abs(float(limits.get('lower'))-layout['lower'][i])>1e-6 or abs(float(limits.get('upper'))-layout['upper'][i])>1e-6:raise ValueError('Runtime versus model bound mismatch')
+    with h5py.File(path) as f:q=f['robot/qpos'][:];a=f['action/commanded'][:];n=int(f['meta/frame_count'][()])
+    if len(q)!=n:raise ValueError('Frame count mismatch')
+    lo=np.asarray(layout['lower']);hi=np.asarray(layout['upper']);prefix=window(q[:400],a[:400],lo,hi,names,TOLERANCE_RAD);full=window(q,a,lo,hi,names,TOLERANCE_RAD)
+    if n<400 and prefix['status']=='pass':prefix['status']='unknown'
+    if not native_complete and full['status']=='pass':full['status']='unknown'
+    return dict(audit_version='choice27-joints-v2',J400=prefix,Jfull=full,source_sha256=sha(path),layout_sha256=sha(run/f'audit/layout_episode_{ep:06d}.json'),model_sha256=sha(layout['urdf']),mapping_verified=True,bounded_joints_wrapped=False,diagnostic_threshold_rad=DIAGNOSTIC_RAD,scope='20Hz recorded preaction q; physical between-sample excursions unknown; J is numerical joint-limit conformance, not safety certification')
+
+
+from .signals import blocks
 
 def first(mask):
     v = np.flatnonzero(mask)
     return int(v[0]) if len(v) else None
-
-
-def load(cid):
-    r = read(H / 'records' / f'attempt27_{cid}.json')
-    run = LAB / 'runs' / r['run']
-    layout = read(run / f'audit/layout_episode_{r["layout"]:06d}.json')
-    path = OLD / 'signals' / f'{r["run"]}_{r["layout"]}.npz'
-    x = dict(np.load(path)); m = read(path.with_suffix('.json'))
-    x['gap'] = x['gap'] - (RADII - np.array(m['radii_m']))[None, :, None]
-    return r, run, layout, x, m
 
 
 def measure_window(q, a, ex, lo, hi, steps, start, end):
@@ -44,63 +55,12 @@ def measure_window(q, a, ex, lo, hi, steps, start, end):
     return out
 
 
-def audit(cid):
-    r, run, layout, x, m = load(cid)
-    raw = run / 'audit/action_trace.jsonl'
-    with raw.open() as f:
-        traces = [v for line in f if (v := json.loads(line))['episode'] == r['layout']]
-    q = np.array([v['qpos_post_step'] for v in traces]); a = np.array([v['full_target'] for v in traces])
-    steps = np.array([v['physics_step'] for v in traces]); ticks = np.array([v['policy_queries']-1 for v in traces])
-    lo, hi = np.array(layout['lower']), np.array(layout['upper']); names = layout['active_joint_names']
-    ex = np.maximum(np.maximum(lo-q, q-hi), 0)
-    assert np.array_equal(steps, np.arange(len(steps)))
-    assert np.max(abs(a-x['a'][ticks])) < 1e-7
-    assert np.max(abs(q[2:3*(len(x['q'])-1):3]-x['q'][1:])) < 1e-7
-    vel = np.vstack([(q[0]-x['q'][0])*60, np.diff(q, axis=0)*60])
-    ev = events(run, r['layout'])
-    layers_path = run / 'audit/attempt27_layers.jsonl'
-    layers = {v['tick']:v for line in layers_path.open() if (v:=json.loads(line))['episode']==r['layout']} if layers_path.exists() else {}
-    confirm = r['confirmations'][1]; cutoff = None if confirm is None else 3*confirm-1
-    end = len(q) if cutoff is None else cutoff+1
-    before = measure_window(q,a,ex,lo,hi,steps,0,end)
-    after = measure_window(q,a,ex,lo,hi,steps,end,len(q))
-    table_offset = m['sample']['spatial']['table_height']['height_offset_m']
+def joint_details(series,layout,confirmation):
+    q,a,ex=series['q60'],series['a60'],series['ex60'];steps=series['physics_steps'];lo=np.array(layout['lower']);hi=np.array(layout['upper']);initial_velocity=np.full(q.shape[1],np.nan)
+    velocity=np.vstack([initial_velocity,np.diff(q,axis=0)*60]);end=None if confirmation is None else min(len(q),3*confirmation)
+    before=None if end is None else measure_window(q,a,ex,lo,hi,steps,0,end)
+    after=None if end is None else measure_window(q,a,ex,lo,hi,steps,end,len(q))
     def context(k,j):
         if k is None:return None
-        t = int(ticks[k]); layer = layers.get(t)
-        history = [e for e in ev if e.get('tick',t+1)<=t and e['skill_event'] in ['native_ACT_loaded','bridge_measured_arrival','choice27_preshape_trigger','choice27_preshape_release','choice27_preshape_finished','ACT_tracking_brake','ACT_choice_revoked','transition']]
-        ages = [e for e in ev if e.get('tick')==t and any('age' in key or 'source' in key for key in e)]
-        same_tick = dict(physics_step=int(steps[k]),issued_policy_tick=t,next_observed_tick=int(steps[k]//3+1),q_rad=float(q[k,j]),issued_rad=float(a[k,j]),following_error_rad=float(q[k,j]-a[k,j]),velocity_rad_s=float(vel[k,j]),command_margin_rad=float(min(a[k,j]-lo[j],hi[j]-a[k,j])),measured_excess_rad=float(ex[k,j]),names=names,all_q_rad=q[k].tolist(),all_issued_rad=a[k].tolist(),nominal_finger_table_clearance_m=x['finger_min'][t,:,2].tolist(),offline_sample_table_clearance_m=(x['finger_min'][t,:,2]-table_offset).tolist(),nominal_object_gaps_m=x['gap'][t].tolist(),object_centers_m=x['C'][t].tolist(),both_palms_m=x['palm'][t,:,:3,3].tolist(),ownership_events=history[-8:],observation_events=ages,ACT_calls=None if layer is None else layer['ACT_calls'],action_layers=None if layer is None else layer['layers'],ACT_proposal=None if layer is None else layer['ACT_output_named'],geometry_tick=t,geometry_poststep=3*t-1,contact_force=None)
-        return same_tick
-    joints=[]
-    for j,name in enumerate(names):
-        f=first(ex[:,j]>1e-4);d=first(ex[:,j]>.005)
-        joints.append(dict(joint=name,first_formal=context(f,j),first_diagnostic=context(d,j),before_confirmation=before[j] if confirm is not None else None,after_confirmation=after[j] if confirm is not None else None,whole=measure_window(q[:,j:j+1],a[:,j:j+1],ex[:,j:j+1],lo[j:j+1],hi[j:j+1],steps,0,len(q))[0]))
-    f=first(ex.max(1)>1e-4);j=None if f is None else int(ex[f].argmax())
-    result=dict(card=cid,run=r['run'],layout=r['layout'],version=r['version'],confirmation_tick=confirm,confirmation_end_physics_step=cutoff,first_formal=None if j is None else dict(joint=names[j],**context(f,j)),first_global_diagnostic_step=first(ex.max(1)>.005),joints=joints,phases=r.get('physical_stages'),ownership=r.get('ownership_transitions'),J20=r['joint20_recompute'],raw_trace_sha256=sha(raw),record_sha256=sha(H/'records'/f'attempt27_{cid}.json'),alignment=dict(command_max_rad=0.,measured_max_rad=0.),geometry='20 Hz pre-action nominal AABB gaps, not native contact; force and exposure timestamp unavailable')
-    write(SP/'joint_records'/f'{cid}.json',result)
-    np.savez_compressed(SP/'joint_records'/f'{cid}.npz',q60=q,a60=a,ex60=ex,velocity60=vel,physics_steps=steps,policy_ticks=ticks)
-    return result
-
-
-def main():
-    coverage=read(H/'shape_replay_coverage.json')['records']
-    source={r['card']:r for r in read(H/'records.json') if r['study']=='attempt27'}
-    early=[r for r in coverage if source[r['card']]['selection']=='S009' and r.get('verified_same_input_fork') and r.get('lead_physics_steps',0)>0]
-    # Focused contemporary controls, selected descriptively, never fed into a controller.
-    focus=['A013','A014','A019']; controls=['A008','A017','A018','A023','A027']
-    rows={cid:audit(cid) for cid in sorted({r['card'] for r in early}|set(focus+controls))}
-    dist=Counter(rows[r['card']]['first_formal']['joint'] for r in early)
-    distribution=[dict(card=r['card'],first_changed_tick=r['first_command']['tick'],first_formal_step=rows[r['card']]['first_formal']['physics_step'],first_joint=rows[r['card']]['first_formal']['joint'],lead_physics_steps=r['lead_physics_steps']) for r in early]
-    # A/A fluctuations only on the still matching legal-input prefix. The full pair is NOT a noise calibration.
-    ra,_,la,xa,ma=load('A003'); rb,_,lb,xb,mb=load('A004')
-    names=la['active_joint_names']; direct=[i for i,n in enumerate(names) if n in {f'right_finger{k}_joint{j}' for k in range(2,6) for j in (3,4)}]
-    qa=xa['q'];qb=xb['q'];thumb=[i for i,n in enumerate(names) if n.startswith('right_finger1_')]
-    aa=dict(prefix_ticks=[0,9],direct_max_rad=float(abs(qa[:9,direct]-qb[:9,direct]).max()),thumb_max_rad=float(abs(qa[:9,thumb]-qb[:9,thumb]).max()),rgb_matched=False,limits='RGB differs at tick0; descriptive initial motion only, no matched closed-loop noise estimate')
-    out=dict(early_S009=len(early),first_joints=dict(dist),distribution=distribution,focus=focus,controls=controls,controls_rule='contemporary A008/A017 larger-thumb failures; A018 same-version nearest prior to A019 (not larger); A023/A027 support_source failures. No causal matching claim.',AA_fluctuation=aa,simulation_runs=0)
-    write(SP/'targeted_summary.json',out)
-    print(json.dumps(out,ensure_ascii=False,indent=2))
-    for cid in focus+controls:
-        r=rows[cid];print(cid,'confirm',r['confirmation_tick'],'prefix',[(j['joint'],j['before_confirmation']) for j in r['joints'] if j['before_confirmation'] and j['before_confirmation']['outside_seconds']>0])
-
-if __name__=='__main__':main()
+        return dict(physics_step=int(steps[k]),issued_tick=int(series['policy_queries'][k]-1),q_rad=float(q[k,j]),issued_rad=float(a[k,j]),following_error_rad=float(q[k,j]-a[k,j]),velocity_rad_s=None if k==0 else float(velocity[k,j]),excess_rad=float(ex[k,j]),command_margin_rad=float(min(a[k,j]-lo[j],hi[j]-a[k,j])),direction='lower' if q[k,j]<lo[j] else 'upper')
+    return [dict(joint=name,first_formal=context(first(ex[:,j]>1e-4),j),first_diagnostic=context(first(ex[:,j]>.005),j),before_confirmation=None if before is None else before[j],after_confirmation=None if after is None else after[j]) for j,name in enumerate(layout['active_joint_names'])]

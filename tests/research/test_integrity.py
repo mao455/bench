@@ -7,7 +7,7 @@ from b2d.lab.stress import Stress
 from b2d.lab.service import CAMERAS
 class Integrity(unittest.TestCase):
  def test_duplicate_anchor(self):
-  with tempfile.TemporaryDirectory(dir=LAB/'tmp') as d:
+  with tempfile.TemporaryDirectory() as d:
    a=Path(d)/'a';b=Path(d)/'b';a.write_bytes(b'anchor');b.write_bytes(b'anchor')
    with self.assertRaises(LabError):anchor_inventory([a,b])
  def test_future_prediction_and_duplicate_rejected(self):
@@ -28,7 +28,7 @@ class Integrity(unittest.TestCase):
 class ImportIsolation(unittest.TestCase):
  def test_candidate_policy_filename_does_not_shadow_upstream_package(self):
   import sys,subprocess
-  with tempfile.TemporaryDirectory(dir=LAB/'tmp') as d:
+  with tempfile.TemporaryDirectory() as d:
    root=Path(d);up=root/'upstream';candidate=root/'candidate';(up/'policy').mkdir(parents=True);candidate.mkdir();(up/'policy/__init__.py').write_text('SOURCE="official"');(candidate/'policy.py').write_text('SOURCE="candidate"')
    code='import sys;sys.path.insert(0,'+repr(str(up))+');sys.path.append('+repr(str(candidate))+');import policy;assert policy.SOURCE=="official"'
    subprocess.run([sys.executable,'-c',code],check=True)
@@ -37,7 +37,7 @@ class GlobalPartition(unittest.TestCase):
  def test_other_study_cannot_reuse_unpaired_sample(self):
   from unittest.mock import patch
   from b2d.lab import core
-  with tempfile.TemporaryDirectory(dir=LAB/'tmp') as d,patch.object(core,'LAB',Path(d)):
+  with tempfile.TemporaryDirectory() as d,patch.object(core,'LAB',Path(d)):
    core.reserve('one','27','preflight',[1001],'B','v1','r1')
    with self.assertRaises(LabError):core.reserve('two','27','preflight',[1001],'B','v1','r2')
    core.reserve('one','27','preflight',[1001],'H','v1','paired')

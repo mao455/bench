@@ -1,7 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: tennis_preopen_v12
-training_source: none; frozen ACT, zero updates
-mechanism: first low right-hand capture uses sustained measured thumb tracking deficit to hold arm and thumb, enclose with other fingers, then return smoothly to current ACT proposal; tennis preopen retained
-output: named absolute float32 [1,D]
-P0: false

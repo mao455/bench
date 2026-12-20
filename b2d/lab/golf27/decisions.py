@@ -1,12 +1,7 @@
-"""Prospective observations -> H001 judgment -> handoff -> next experiment.
-Privileged records are consumed only after a run ends, never by the service.
-"""
-from collections import Counter
+"""Evidence, comparable gains and falsifiable mechanisms; never dispatches work."""
+import re
 import numpy as np
-from b2d.lab.core import LAB,PROJECT,read,write,lines,sha,digest
-from b2d.lab.handoff27.research_loop import discrimination,assess_handoff,decide,first_physical_failure
-from .state import SP,mutex
-
+from b2d.lab.core import digest, read
 
 def sustained_first(mask,n=3):
     if len(mask)<n:return None
@@ -21,9 +16,10 @@ def prefix(a,b,cutoff,threshold=.03):
     for t in range(cutoff+1):
         if t not in aa or t not in bb:return dict(comparable=None,reason='missing prefix tick',tick=t)
         x,y=aa[t],bb[t]
-        if x.get('rgb_sha256') is None or y.get('rgb_sha256') is None:return dict(comparable=None,reason='missing five RGB hashes',tick=t)
-        if len(x['rgb_sha256'])!=5 or len(y['rgb_sha256'])!=5:return dict(comparable=None,reason='incomplete five RGB',tick=t)
-        if x['rgb_sha256']!=y['rgb_sha256']:return dict(comparable=False,reason='RGB mismatch',tick=t)
+        left_rgb=x.get('rgb_sha256') or {name:camera.get('sha256') for name,camera in x.get('cameras',{}).items()}
+        right_rgb=y.get('rgb_sha256') or {name:camera.get('sha256') for name,camera in y.get('cameras',{}).items()}
+        if len(left_rgb)!=5 or len(right_rgb)!=5 or None in left_rgb.values() or None in right_rgb.values():return dict(comparable=None,reason='incomplete five RGB hashes',tick=t)
+        if left_rgb!=right_rgb:return dict(comparable=False,reason='RGB mismatch',tick=t)
         if x.get('names')!=y.get('names'):return dict(comparable=False,reason='joint names mismatch',tick=t)
         if np.max(abs(np.asarray(x['q'])-y['q']))>threshold:return dict(comparable=False,reason='measured q mismatch',tick=t)
         if x.get('legal_controller_state_before_observe')!=y.get('legal_controller_state_before_observe'):return dict(comparable=False,reason='controller history mismatch',tick=t)
@@ -32,97 +28,114 @@ def prefix(a,b,cutoff,threshold=.03):
     return dict(comparable=True,through_tick=cutoff,timing_tolerance_ticks=2,reason='same indexed input prefix; no temporal shifting used to conceal input differences')
 
 
-def classify(obs):
-    """H001 outcome and mechanism interpretation are deliberately distinct."""
-    if obs.get('comparable') is not True:return None,'input prefix mismatch or unknown; layout-level effects only'
-    if not obs.get('changed_commands'):return None,'no verified final command change'
-    if obs.get('sufficient_motion_lead') is not True:return None,'actual motion too late, absent or unmeasured'
-    if obs.get('candidate_joint_event') is True:return 'no_early_failure_and_golf_delivered','feasibility evidence; interaction remains a hypothesis'
-    if obs.get('reference_delivered') is True and obs.get('candidate_delivered') is False and obs.get('candidate_complete') is True:return 'golf_delivery_lost','reject this ablation; optional-shape coupling is NOT disproved'
-    if obs.get('same_first_failure') is True:return 'early_joint_failure_persists_after_verified_early_change','optional-shape removal insufficient; thumb/approach/execution explanation remains'
-    return None,'failure substitution, missing delivery or insufficiently distinct observation'
-
-
-def decision_chain(spec,obs,reference_handoff,candidate_handoff,history=()):
-    outcome,mechanism=classify(obs)
-    d=discrimination(spec['discrimination'],{'paired_observed_mechanism_outcome':outcome})
-    h=assess_handoff(reference_handoff,candidate_handoff,obs.get('comparable'))
-    entry=dict(batch=obs['batch'],complete_batch=obs.get('complete_batch',False),arrivals=obs.get('arrivals'),changed_commands=obs.get('changed_commands'),first_failure=first_physical_failure(obs.get('physical_events',[])),joint_failure=obs.get('candidate_joint_failure'),discrimination=d,handoff=h)
-    decision=decide([*history,entry])
-    if obs.get('comparable') is False:
-        decision=dict(decision,research_action='redesign_comparison',next_method='randomized_layout_effect_with_within_run_motion_audit',reason='unmatched initial inputs cannot be repaired by repeated counterfactual replay; require separately powered layout-level strategy comparison')
-    elif not obs.get('changed_commands') or obs.get('sufficient_motion_lead') is False:
-        decision=dict(decision,research_action='audit_upstream_coverage',next_method='replan_golf_approach_and_capture_pose',reason='no timely physical intervention; do not infer mechanism falsification')
-    return dict(observation=obs,H001_outcome=outcome,H001_discrimination=d,mechanism_interpretation=mechanism,handoff=h,entry=entry,next_experiment=decision)
-
-
 def handoff(r):
     stages=r.get('physical_stages',[]);conf=r.get('confirmations',[None]*4)
     if len(stages)<3:return None
     golf=stages[1];delivered=conf[1] is not None
-    return dict(object_identity=delivered,possession=True if golf.get('measured_carry_lift_spans') else None,successor_entered=stages[2].get('entry') is not None,retained_previous=r.get('first_ball_retained_through_second'),completed_before_deadline=delivered and conf[1]<1190)
+    complete=r.get('status')=='complete'
+    return dict(object_identity=True if delivered else False if complete else None,
+        possession=True if golf.get('measured_carry_lift_spans') or delivered else False if complete and golf.get('never_lifted20mm') is True else None,
+        successor_entered=True if stages[2].get('entry') is not None else False if complete else None,
+        retained_previous=r.get('first_ball_retained_through_second'),
+        completed_before_deadline=conf[1]<1190 if delivered else False if complete else None)
 
 
-def compare_pair(a,b,rules):
-    ra=read(SP/'records'/f'golf27_{a["id"]}.json');rb=read(SP/'records'/f'golf27_{b["id"]}.json')
-    runa=LAB/'runs'/a['run_id'];runb=LAB/'runs'/b['run_id']
-    loga=lines(runa/'audit/attempt27_layers.jsonl');logb=lines(runb/'audit/attempt27_layers.jsonl');g=lines(runb/'audit/golf27_layers.jsonl')
-    changes=[v for v in g if v.get('changed_final_indices')];f=None if not changes else changes[0]['tick']
-    pre=prefix(loga,logb,f,rules['prefix_q_rad']);obs=dict(batch='G001',complete_batch=True,pair_layout=a['episodes'][0],comparable=pre['comparable'],prefix=pre,first_final_command_tick=f,arrivals=sum(v.get('arrived',False) for v in g),changed_commands=len(changes),admission_counts=dict(Counter((v.get('report') or {}).get('decision','not_reached') for v in g)),candidate_joint_event=rb.get('joint_event_success'),candidate_complete=rb.get('status')=='complete',reference_delivered=ra.get('confirmations',[None,None])[1] is not None,candidate_delivered=rb.get('confirmations',[None,None])[1] is not None,candidate_joint_failure=rb.get('joint60')=='fail',sufficient_motion_lead=None,same_first_failure=None,physical_events=[])
-    ja=ra.get('joint60_data',{}).get('first_formal');jb=rb.get('joint60_data',{}).get('first_formal')
-    if jb:obs['physical_events']=[dict(id=b['id']+':first_formal',kind='joint_limit:'+jb['joint'],phase='measured_task_window',physics_step=jb['physics_step'],is_failure=True)]
-    if ja and jb:obs['same_first_failure']=ja['joint']==jb['joint'] and abs(ja['physics_step']-jb['physics_step'])<=rules['failure_timing_physics_steps']
-    pa=SP/'series'/f'golf27_{a["id"]}.npz';pb=SP/'series'/f'golf27_{b["id"]}.npz'
-    if pa.exists() and pb.exists() and f is not None and logb:
-        xa,xb=dict(np.load(pa)),dict(np.load(pb));n=min(len(xa['q60']),len(xb['q60']));names=logb[0]['names'];diff=abs(xa['q60'][:n]-xb['q60'][:n]);start=3*f
-        groups={'direct_distal':[i for i,name in enumerate(names) if name in {f'right_finger{k}_joint{j}' for k in range(2,6) for j in (3,4)}],'untouched_thumb':[i for i,name in enumerate(names) if name.startswith('right_finger1_')],'wrist':[i for i,name in enumerate(names) if 'wrist_' in name and not name.startswith('L_')]}
-        motion={}
-        for key,idx in groups.items():
-            historical=float(diff[:start,idx].max()) if start else 0.;threshold=max(rules['motion_rad'],historical+rules['noise_margin_rad']);onset=sustained_first(diff[start:,idx].max(1)>threshold,rules['motion_persistence_physics_steps'])
-            motion[key]=dict(first_physics_step=None if onset is None else start+onset,threshold_rad=threshold,pre_intervention_max_rad=historical)
-        faults=[v['physics_step'] for v in (ja,jb) if v];end=min(faults) if faults else (3*rb['confirmations'][1]-1 if rb.get('confirmations',[None,None])[1] is not None else None)
-        onset=motion['direct_distal']['first_physics_step'];obs.update(motion=motion,sufficient_motion_lead=None if end is None else onset is not None and onset+rules['minimum_motion_lead_physics_steps']<=end)
-        obs['direct_and_thumb_peaks_rad']={}
-        for key,idx in groups.items():
-            values={}
-            for label,xx,rr in [('reference',xa,ra),('candidate',xb,rb)]:
-                confirmation=rr.get('confirmations',[None,None])[1]
-                cut=len(xx['ex60']) if confirmation is None else min(len(xx['ex60']),3*confirmation)
-                values[label]=dict(through_confirmation_rad=float(xx['ex60'][:cut,idx].max()),end_step=cut-1,delivered=confirmation is not None,full_rad=float(xx['ex60'][:,idx].max()))
-            obs['direct_and_thumb_peaks_rad'][key]=values
-        obs['first_fault_joint_replaced']=bool(ja and jb and ja['joint']!=jb['joint'])
-    obs['first_ball_response_difference_tick']=None
-    signal_paths=[SP/'signals'/f'{c["run_id"]}_{c["episodes"][0]}.npz' for c in (a,b)]
-    if f is not None and all(path.exists() for path in signal_paths):
-        ca=np.load(signal_paths[0])['C'][:,1];cb=np.load(signal_paths[1])['C'][:,1];length=min(len(ca),len(cb));delta=np.linalg.norm(ca[:length]-cb[:length],axis=1)
-        threshold=max(rules['ball_motion_m'],float(delta[:f].max())+rules['ball_motion_m'] if f else 0.)
-        onset=sustained_first(delta[f:]>threshold,rules['ball_motion_persistence_ticks'])
-        obs['first_ball_response_difference_tick']=None if onset is None else f+onset
-        obs['ball_response_threshold_m']=threshold
-        obs['ball_response_scope']='paired physical response only if prefix comparable; otherwise descriptive layout-level difference'
-    return obs,ra,rb
+def mechanism_key(method):
+    def norm(v):
+        if isinstance(v,str):
+            value=re.sub(r'(?<![a-z])v\d+','v<number>',v.lower())
+            return re.sub(r'(?<![A-Za-z])[-+]?\d+(?:\.\d+)?','<number>',value)
+        if isinstance(v,list):return [norm(x) for x in v]
+        if isinstance(v,dict):return {k:norm(x) for k,x in v.items()}
+        return v
+    if method.get('mechanism_key') is not None:
+        return norm(method['mechanism_key'])
+    return digest({k:norm(method.get(k)) for k in ['goal','decision','inputs','freedoms','ownership','assumptions']})
 
 
-def update_batch(batch_id):
-    batch=read(SP/'batches'/f'{batch_id}.json');cards=batch['cards'];scores={r['card_id']:r for r in lines(SP/'results.jsonl')}
-    if any(c['id'] not in scores or not (SP/'records'/f'golf27_{c["id"]}.json').exists() for c in cards):return dict(state='awaiting_complete_batch')
-    pairs=[]
-    for layout in batch['layouts']:
-        a=next(c for c in cards if c['episodes']==[layout] and c['arm']=='A');b=next(c for c in cards if c['episodes']==[layout] and c['arm']=='B')
-        obs,ra,rb=compare_pair(a,b,batch['plan']['preregistration']);pairs.append(decision_chain(batch['plan']['H001'],obs,handoff(ra),handoff(rb)))
-    outcomes={p['H001_outcome'] for p in pairs};common=next(iter(outcomes)) if len(outcomes)==1 else None
-    # A pair is not a batch. Pass exactly one aggregate entry for the four-run batch.
-    d=discrimination(batch['plan']['H001']['discrimination'],{'paired_observed_mechanism_outcome':common})
-    hvalues=[p['handoff']['value'] for p in pairs];h=dict(value=None if None in hvalues else any(hvalues))
-    entry=dict(batch=batch_id,complete_batch=True,arrivals=sum(p['observation']['arrivals'] for p in pairs),changed_commands=sum(p['observation']['changed_commands'] for p in pairs),first_failure=next((p['entry']['first_failure'] for p in pairs if p['entry']['first_failure']),None),joint_failure=any(p['entry']['joint_failure'] is True for p in pairs),discrimination=d,handoff=h)
-    decision=decide([entry]);mismatch=any(p['observation']['comparable'] is False for p in pairs)
-    if mismatch:decision=dict(decision,research_action='redesign_comparison',next_method='randomized_layout_effect_with_within_run_motion_audit',reason='prefix mismatch; no mechanistic counterfactual claimed')
-    records=[read(SP/'records'/f'golf27_{c["id"]}.json') for c in cards]
-    legal=[r for r in records if len(r.get('stage_exposure',[]))>1 and r['stage_exposure'][1].get('entered_compliant') is True]
-    result=dict(batch=batch_id,pairs=pairs,entry=entry,next_experiment=decision,denominators=dict(allocated=len(cards),joint_success=sum(r.get('joint_event_success') is True for r in records),joint_unknown=sum(r.get('joint_event_success') is None for r in records),compliant_golf_arrivals=len(legal),joint_success_after_legal_arrival=sum(r.get('joint_event_success') is True for r in legal)),four_run_table=[dict(card=c['id'],arm=c['arm'],layout=c['episodes'][0],**scores[c['id']],joint_event=records[i].get('joint_event_success')) for i,c in enumerate(cards)],input_hashes={str(SP/'records'/f'golf27_{c["id"]}.json'):sha(SP/'records'/f'golf27_{c["id"]}.json') for c in cards})
-    with mutex():
-        dest=SP/'batch_reviews'/f'{batch_id}.json'
-        if dest.exists():
-            if read(dest)!=result:raise ValueError('Immutable batch review changed; explicit new revision required')
-        else:write(dest,result)
+def first_physical_failure(events):
+    observed=[e for e in events if e.get('is_failure') is True and e.get('proxy_only') is not True and isinstance(e.get('physics_step'),int)]
+    if not observed:return None
+    first=min(observed,key=lambda e:e['physics_step'])
+    return dict(signature=[first['kind'],first.get('phase')],physics_step=first['physics_step'],event_id=first['id'],causal_decision=first.get('earliest_decision','unknown'),cause='unknown unless independently tested')
+
+
+def discrimination(predictions,observation):
+    """Only prospective, different predictions with an applicable observation count."""
+    if not predictions or observation is None:return dict(value=None,reason='missing executable prospective alternatives or observation')
+    if predictions.get('registered_before_observation') is not True:return dict(value=None,reason='retrospective hypothesis cannot become a prospective discrimination')
+    key=predictions.get('observable');a=predictions.get('preferred_values');b=predictions.get('alternative_values')
+    if a is None or b is None or set(a)==set(b):return dict(value=False,reason='competing explanations make no different recorded prediction')
+    if key not in observation or observation[key] is None:return dict(value=None,reason='required observation unavailable')
+    value=observation[key];pa=value in a;pb=value in b
+    if pa==pb:return dict(value=False,verdict='both_supported' if pa else 'both_rejected',observation=value)
+    return dict(value=True,verdict='reject_preferred' if pb else 'reject_alternative',observation=value,next_method=predictions.get('alternative_method') if pb else predictions.get('preferred_method'),nonarrival_counterexample=key=='arrived' and value is False)
+
+
+def assess_handoff(reference,candidate,comparable):
+    if comparable is not True or reference is None or candidate is None:return dict(value=None,reason='unmatched prefix or missing successor evidence')
+    needed=['object_identity','possession','successor_entered','retained_previous','completed_before_deadline']
+    if any(reference.get(k) is None or candidate.get(k) is None for k in needed):return dict(value=None,reason='handoff conditions missing')
+    r=all(reference[k] for k in needed);c=all(candidate[k] for k in needed)
+    return dict(value=c and not r,reference_accepted=r,candidate_accepted=c)
+
+
+def decide(history):
+    groups={row['batch']:row for row in history}
+    tail=list(groups.values())[-2:]
+    result=dict(qualification_eligible=not any(row.get('joint_failure') is True for row in history),
+        history_batches=[row['batch'] for row in tail],research_action='collect_or_audit_evidence',
+        reason='missing completed, observable attempts',missing_evidence=[])
+    refuted=[row for row in tail if row.get('single_refutation') is True]
+    if refuted:
+        return dict(result,research_action='retract_mechanism',reason='executed observable attempt contradicts a necessary prediction',
+                    return_to=refuted[-1].get('return_to','contact_or_entry'),domain=refuted[-1].get('domain'),
+                    invalidated_dependents=refuted[-1].get('dependents',[]))
+    known=[row for row in tail if row.get('complete_batch') and row.get('coverage_complete') is True]
+    if len(known)==2 and all(row.get('arrivals')==0 for row in known):
+        return dict(result,research_action='backtrack_entry',return_to='entry_perception_upstream',reason='two fully observed batches never reached the intended branch')
+    for row in reversed(tail):
+        if row.get('handoff',{}).get('value') is True:
+            return dict(result,research_action='validate_successor_gain',reason='comparable measured handoff gain; independent validation required')
+        evidence=row.get('discrimination',{})
+        if evidence.get('value') is True:
+            return dict(result,research_action='follow_discriminating_evidence',reason=evidence.get('verdict'),next_method=evidence.get('next_method'))
+    if len(known)==2:
+        signatures=[set(row.get('failure_distribution',{})) for row in known]
+        repeated=signatures[0]&signatures[1]
+        executed=all((row.get('measured_motion') or 0)>0 for row in known)
+        homogeneous=all(len(signature)==1 for signature in signatures)
+        no_new=all(row.get('new_explanation') is False for row in known)
+        if repeated and homogeneous and executed and no_new:
+            return dict(result,research_action='backtrack_mechanism',return_to=known[-1].get('return_to','contact_or_execution'),reason='two executed observable batches repeat one failure without new explanatory evidence')
+    if tail:
+        missing=[]
+        if any(row.get('coverage_complete') is not True for row in tail):missing.append('complete stage/command/response coverage')
+        if any(row.get('handoff',{}).get('value') is None for row in tail):missing.append('comparable prefix and successor evidence')
+        if any(not row.get('failure_distribution') for row in tail):missing.append('observable per-run failure or verified gain')
+        if missing:return dict(result,research_action='resolve_unknown_offline',missing_evidence=missing,reason='unknown cannot support zero-arrival or mechanism rejection')
     return result
+
+
+def next_action(history_decision,discrimination=None):
+    action=history_decision.get('research_action','collect_or_audit_evidence')
+    if action=='follow_discriminating_evidence':
+        return history_decision.get('next_method') or action
+    return action
+
+
+def qualification(records):
+    independent=[row for row in records if row.get('split')=='validation' and row.get('frozen') is True and not row.get('used_for_selection')]
+    groups={}
+    for row in independent:groups.setdefault(row.get('source_hash'),{})[row['layout']]=row
+    return any(version and len(rows)>=6 and sum(row.get('native') is True and row.get('strict') is True for row in rows.values())>=4 for version,rows in groups.items())
+
+
+def validate_abandonment(spec):
+    rule=spec.get('abandon_if',{})
+    if not rule.get('observable') or not rule.get('possible_values') or not rule.get('alternative_method'):raise ValueError('State a possible observation that abandons the preferred explanation for another method')
+    if rule['alternative_method']==spec.get('method'):raise ValueError('All outcomes retain the same method')
+    current=spec.get('mechanism_key');alternative=rule.get('alternative_mechanism_key')
+    if current is None or alternative is None or mechanism_key(dict(mechanism_key=current))==mechanism_key(dict(mechanism_key=alternative)):
+        raise ValueError('Renaming or tuning the same mechanism is not an alternative')
+    return rule

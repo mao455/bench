@@ -1,7 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: timed_transport_v17
-training_source: none; frozen ACT and measured tennis skill
-mechanism: before capture select fresh multi-view/left-wrist sphere evidence near the proposed left-hand capture region; discard irrelevant early color lock, preserve held-object temporal tracking after takeover
-output: named absolute float32 [1,D]
-P0: false

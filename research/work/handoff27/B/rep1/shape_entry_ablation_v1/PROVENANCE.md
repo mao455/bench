@@ -1,5 +1,0 @@
-# handoff27 offline prototype: shape_entry_ablation_v1
-
-Parent: frozen attempt27/support_source_v1 at f16638f. Only preshape.py gains a call to b2d.lab.handoff27.shape_admission.boundary after the original optional shaping calculation. The observer, ACT call, original limits, slew, measured tracking and path checks remain. Candidate nominal is rechecked; only the optional right nonthumb distal modification may be removed. This is not a support-plane arm correction and not the old100-tick no-progress cancellation. Prior unsuccessful preshape/qualification evidence is inherited; no simulation registration or performance qualification exists.
-
-Question: does removing the optional distal shape at its first admission alter early measured joint failure while preserving golf delivery? A geometry-independent failure under a genuinely changed command would reject this explanation and require approach/grasp or execution-system investigation. Offline parent trajectories cannot answer that dynamic question.

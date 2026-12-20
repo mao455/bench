@@ -1,5 +1,0 @@
-# Measured reentry preshape
-
-Parent act_entry_tracking_v1, retaining its thumb reference. H002 G007 revealed the first formal failure at the second approach, after the original one-shot distal shape had finished. An ACT proximal opening is not an observed handoff. This candidate restores the same original checked distal preshape after measured renewed descent40mm from a post-finish retreat peak, hand XY more than200mm from the remembered box, and the other hand more than250mm away. These finite engineering domain conditions are not object identity or contact observations. At most two reentries are admitted.
-
-The change is re-entry ownership, not a different distal angle or limit. Original goals, release logic, slew, IK/path checks and ACT calls remain. Unknown box state blocks re-entry. A missing second approach is an uncovered domain, not a negative test of grasp efficacy. Any persistent anomaly or delivery loss returns to capture pose/possession planning rather than incrementing retry thresholds. No test layout, seed or future label is read online.

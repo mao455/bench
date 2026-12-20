@@ -13,6 +13,8 @@ from vision import world,F as OVERHEAD_F
 from cartesian_route import plan,view_plan
 from cartesian_skill import Segment
 from tracking_guard import select as checked_reference
+from mesh_arm_route import segment as checked_segment
+from vision import orange
 
 
 class Policy(FirstBall):
@@ -40,7 +42,10 @@ class Policy(FirstBall):
         self.coarse_route=False;self.refinement_started=None;self.refinement_history=[]
         self.refinement_view_attempted=False
         self.view=None;self.view_attempted=False;self.view_done=False
-        self.control_report={'owner':'independent_first_ball','ACT_calls':0}
+        self.control_report={'owner':'independent_first_ball'}
+        self.recovery_count=0;self.recovery_after=None;self.failure_reason=None
+        self.recovery_routes=[]
+        self.terminal_ticks=0;self.first_retention_tick=None;self.environment_unknown_since=None
 
     def entry_observation(self,obs,anchor=None):
         tick=self.t-1;cal=self.mesh_memory.calibration
@@ -71,19 +76,59 @@ class Policy(FirstBall):
     def issue(self,obs,proposal,owner,reason=None):
         last=np.asarray(self.last_target,float);proposal=np.asarray(proposal,float)
         target,guard=checked_reference(self.layout,self.routes.geometry,np.asarray(obs.q),last,proposal)
+        if target is not None and self.mesh is not None and not self.coarse_route:
+            valid,path=checked_segment(self.routes.geometry,self.layout,np.asarray(obs.q),target,
+                self.mesh.route['table_z_m'],np.asarray(self.mesh.route['box']))
+            if not valid:target=None;guard['issued_path_rejection']=path
         if target is None:
-            self.second_failed=True;target=last.copy()
-            reason='no_checked_motion_available_terminal_failure'
+            self.second_failed=True;self.failure_reason='no_checked_motion_available'
+            self.event('independent_control_stopped',reason=self.failure_reason,guard=guard)
+            raise RuntimeError('Independent control stopped: no verified safe command')
         self.control_report=dict(owner=owner,stage=self.mode,reason=reason,guard=guard,
-            proposal=proposal.tolist(),issued=target.tolist(),ACT_calls=0,
+            proposal=proposal.tolist(),issued=target.tolist(),attempt=self.second_attempts,object='golf' if self.second_started is not None else 'table_tennis',
             changed_indices=np.flatnonzero(abs(target-last)>1e-7).tolist(),
             guard_modified_indices=np.flatnonzero(abs(target-proposal)>1e-7).tolist())
-        self.event('independent_control',**self.control_report)
         return self.layout.pack(self.layout.unpack(target.astype(np.float32)))[None,:]
+
+    def recover(self,obs,reason,stage=None):
+        tick=self.t-1
+        self.failure_reason=reason
+        before_contact=stage in (None,'preshape','open_over_target','approach','second_observe','view')
+        sufficient=1190-tick>=120 and self.recovery_count<2
+        self.event('independent_recovery',reason=reason,stage=stage,
+            eligible=bool(before_contact and sufficient),attempt=self.second_attempts,
+            next_step='fresh_checked_view' if before_contact and sufficient else 'terminal')
+        if not before_contact or not sufficient:
+            self.second_failed=True
+            return
+        self.recovery_count+=1
+        self.recovery_after=tick
+        self.mesh=None;self.view=None;self.coarse_route=False
+        self.refinement_history=[];self.refinement_started=None
+        self.mesh_last_plan_tick=None;self.refinement_view_attempted=False
+        self.view_attempted=False;self.view_done=False
+        self.mode='second_reobserve'
+
+    def environment_current(self,obs):
+        tick=self.t-1
+        box=self.box_tracker.update(obs.rgb['cam_overhead'],self.C)
+        if box is not None:
+            matched,report=self.stereo_box.box(obs.rgb['cam_stereo_left'],obs.rgb['cam_stereo_right'],reference=box['center'])
+            if matched is not None:
+                self.B=np.asarray(matched['center']);self.box_seen=tick
+        visible=orange(obs.rgb['cam_overhead'],self.C,self.radius)
+        if visible is not None and self.B is not None:
+            center=np.asarray(visible['center'])
+            if np.linalg.norm(center[:2]-self.B[:2])<.16 and self.B[2]-.30<center[2]<self.B[2]+.06:
+                self.first_retention_tick=tick
+        box_fresh=self.box_seen is not None and 0<=tick-self.box_seen<=10
+        retention=self.first_retention_tick is not None and 0<=tick-self.first_retention_tick<=10
+        support=self.mesh_memory.calibration is not None
+        return box_fresh and retention and support
 
     def act(self,obs):
         source=self.support_source
-        if self.second_started is not None and not self.second_failed and not self.second_finished and self.mesh_memory.calibration is None:
+        if self.second_started is not None and not self.second_failed and not self.second_finished and (self.mesh_memory.acquired_tick is None or self.t-1-self.mesh_memory.acquired_tick>=10):
             source.choose(self,obs,None,[])
         self.mesh_memory.update(dict(observed=source.observed,calibration=source.calibration),self.t-1)
         if self.second_started is None:
@@ -94,25 +139,52 @@ class Policy(FirstBall):
             inside=fresh and self.C is not None and self.B is not None and np.linalg.norm(self.C[:2]-self.B[:2])<.16 and self.B[2]-.30<self.C[2]<self.B[2]+.06
             ready=self.mode=='retain' and opened and inside
             self.first_retained_count=self.first_retained_count+1 if ready else 0
-            self.control_report=dict(owner='independent_first_ball',stage=self.mode,ACT_calls=0,issued=action[0].tolist())
             if self.first_retained_count>=3:
-                self.second_started=self.t-1;self.mode='second_observe'
+                self.second_started=self.t-1;self.mode='second_observe';self.first_retention_tick=self.t-1
                 self.event('independent_handoff',to='independent_golf',visual_first_retention=True,measured_open=True)
             return action
         if self.second_failed or self.second_finished:
+            self.terminal_ticks+=1
+            if self.terminal_ticks>3:raise RuntimeError('Independent attempt terminated: '+str(self.failure_reason or 'delivered'))
             self.mode='second_failed' if self.second_failed else 'second_delivered'
             return self.issue(obs,self.last_target,'independent_terminal',reason='bounded_attempt_finished_no_ACT_fallback')
+        if not self.environment_current(obs):
+            if self.environment_unknown_since is None:self.environment_unknown_since=self.t-1
+            if self.t-1-self.environment_unknown_since>=30:
+                self.second_failed=True;self.failure_reason='box_support_or_first_retention_unknown'
+            return self.issue(obs,self.last_target,'independent_reobserve',reason='fresh_box_support_and_first_retention_required')
+        self.environment_unknown_since=None
+        if self.recovery_after is not None:
+            detection,observation=self.entry_observation(obs)
+            if detection is None or self.mesh_memory.calibration is None or self.t-1<=self.recovery_after:
+                if self.t-1-self.recovery_after>=30:self.second_failed=True
+                return self.issue(obs,self.last_target,'independent_reobserve',reason='recovery_requires_new_visual_evidence')
+            route,report=view_plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),self.B,
+                self.mesh_memory.calibration['plane_corrected'][2]-.75,self.mesh_wrist_prior,
+                1190-(self.t-1),center=detection['center'],lateral=True)
+            if route is not None:
+                endpoints=np.asarray([waypoint['q'] for waypoint in route['waypoints']])
+                repeated=any(previous.shape==endpoints.shape and np.allclose(previous,endpoints,atol=1e-4,rtol=0) for previous in self.recovery_routes)
+                if repeated:route=None;report=dict(reason='no_untried_recovery_view')
+                else:self.recovery_routes.append(endpoints.copy())
+            self.event('independent_recovery_route',accepted=route is not None,report=report)
+            self.recovery_after=None
+            if route is None:self.second_failed=True;self.failure_reason=report.get('reason','no_safe_alternative_view')
+            else:self.view=Segment(route,self.t-1,self.mesh_grasp)
+            return self.issue(obs,self.last_target,'independent_reobserve',reason='recovery_view_checked')
         if self.view is not None:
             self.mode='second_view_scan'
             if not self.view.active:
-                self.second_failed=self.view.failed;self.view_done=self.view.finished;self.view=None
+                failed=self.view.failed;self.view_done=self.view.finished;self.view=None
+                if failed:self.recover(obs,'view_path_failed','view')
                 return self.issue(obs,self.last_target,'independent_reobserve',reason='view_scan_completed')
             target,report=self.view.step(self,obs)
             self.event('independent_view_scan',**report,candidate_command=target.tolist())
             return self.issue(obs,target,'independent_view',reason=report['status'])
         if self.mesh is not None:
             if not self.mesh.active:
-                self.second_failed=self.mesh.failed;self.second_finished=self.mesh.finished
+                failed=self.mesh.failed;self.second_finished=self.mesh.finished
+                if failed:self.recover(obs,self.mesh.failure_reason,self.mesh.route['waypoints'][self.mesh.index]['name'])
                 return self.issue(obs,self.last_target,'independent_terminal',reason='segment_complete_or_failed')
             if self.coarse_route and self.mesh.route['waypoints'][self.mesh.index]['name']=='approach':
                 if self.refinement_started is None:self.refinement_started=self.t-1
@@ -131,14 +203,14 @@ class Policy(FirstBall):
                     route,report=plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),center,self.B,self.mesh_grasp,1190-(self.t-1))
                     self.event('mesh27_domain',status='refined_route_available' if route else 'refined_route_unavailable',route_report=report,selected_center=center.tolist(),selected_route=route)
                     if route is not None:self.mesh=Segment(route,self.t-1,self.mesh_grasp);self.coarse_route=False
-                    else:self.second_failed=True
+                    else:self.recover(obs,report,'approach')
                 elif self.t-1-self.refinement_started>=10 and not self.refinement_view_attempted:
                     self.refinement_view_attempted=True
                     route,report=view_plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),self.B,table_z,self.mesh_wrist_prior,1190-(self.t-1),center=anchor,lateral=True)
                     self.event('independent_refinement_view',accepted=route is not None,report=report,route=route)
                     if route is not None:
                         self.mesh=Segment(route,self.t-1,self.mesh_grasp);self.refinement_started=None;self.refinement_history=[]
-                elif self.t-1-self.refinement_started>=30:self.second_failed=True
+                elif self.t-1-self.refinement_started>=30:self.recover(obs,'refinement_observation_expired','approach')
                 return self.issue(obs,self.last_target,'independent_reobserve',reason='mandatory_current_wrist_refinement_before_descent')
             self.mode='second_'+self.mesh.route['waypoints'][self.mesh.index]['name']
             P=self.robot.pose(dict(zip(self.layout.names,map(float,obs.q))))
@@ -152,7 +224,7 @@ class Policy(FirstBall):
                 released=release is not None and np.linalg.norm(np.asarray(release['center'])[:2]-np.asarray(self.mesh.route['box'])[:2])<.07
             target,report=self.mesh.step(self,obs,d,released)
             self.event('mesh27_control',**report,vision=vision,candidate_command=target.tolist(),observation_tick=self.t-1)
-            return self.issue(obs,target,'independent_golf',reason=report['status'])
+            return self.issue(obs,target,'independent_view' if self.coarse_route else 'independent_golf',reason=report['status'])
         if self.t-1-self.second_started>160 or self.second_attempts>=3:
             self.second_failed=True
             return self.issue(obs,self.last_target,'independent_terminal',reason='bounded_observation_or_route_search_exhausted')
@@ -172,9 +244,11 @@ class Policy(FirstBall):
             route,report=view_plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),self.B,self.mesh_memory.calibration['plane_corrected'][2]-.75,self.mesh_wrist_prior,1190-(self.t-1),center=detection['center'])
         else:
             route,report=plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),detection['center'],self.B,self.mesh_grasp,1190-(self.t-1))
-        self.event('mesh27_domain',status='nominal_route_available' if route else 'finite_route_search_failed',route_report=report,selected_center=detection['center'],selected_observation_tick=self.t-1,selected_route=route,remaining_ticks=1190-(self.t-1))
-        if route is None:return self.issue(obs,self.last_target,'independent_reobserve',reason='finite_IK_or_path_search_failed')
+        self.event('mesh27_domain',status=('coarse_view_available' if detection.get('coarse_only') else 'refined_route_available') if route else 'finite_route_search_failed',route_report=report,selected_center=detection['center'],selected_observation_tick=self.t-1,selected_route=route,remaining_ticks=1190-(self.t-1))
+        if route is None:
+            self.recover(obs,report,'second_observe')
+            return self.issue(obs,self.last_target,'independent_reobserve',reason='finite_IK_or_path_search_failed')
         self.coarse_route=bool(detection.get('coarse_only'));self.mesh=Segment(route,self.t-1,self.mesh_grasp)
         target,report=self.mesh.step(self,obs)
         self.event('mesh27_control',**report,candidate_command=target.tolist())
-        return self.issue(obs,target,'independent_golf',reason='accepted_complete_route')
+        return self.issue(obs,target,'independent_view' if self.coarse_route else 'independent_golf',reason='coarse_view_only' if self.coarse_route else 'refined_route_available')

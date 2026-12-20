@@ -1,7 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: tennis_preopen_v12
-training_source: none; frozen ACT before takeover, zero updates
-mechanism: retain v12 capture; transport progress is measured toward one fresh stable final goal, resetting after goal construction/change; rate-limited intermediate reference is not endpoint unreachability
-output: named absolute float32 [1,D]
-P0: false

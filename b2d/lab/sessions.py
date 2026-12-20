@@ -7,7 +7,19 @@ def prepare(role,context,workdir,output,model='gpt-6-astra',limits=None):
     output=within(output,LAB);output.mkdir(parents=True,exist_ok=True)
     workdir=within(workdir,PROJECT/'research/work',True)
     limits=limits or {};write(output/'schema.json',SCHEMA)
-    prompt=(PROJECT/f'configs/research/prompts/{role}.md').read_text()+'\n\n'+json.dumps(context,ensure_ascii=False)
+    roles=dict(F='Fixed workflow without prospective hypothesis selection.',
+        H='Freeze a falsifiable prediction before new outcomes; use preregistered development layouts.',
+        B='As H, with boundary selection using unrevealed legal features.',
+        baseline='Implement the registered control.',explore='Compare mechanisms and competing explanations.',
+        implement='Modify the active implementation within the authorized scope.',
+        predict='Read-only prediction before outcomes; do not modify policy or backfill.',
+        review='Read-only independent evidence, pairing, permission and cost review.')
+    if role not in roles:raise LabError('Unknown session role')
+    condition=context.get('condition')
+    if role in ('F','H','B') and condition not in (None,role):raise LabError('Cross-condition context')
+    for evidence in context.get('evidence',[]):
+        if isinstance(evidence,dict) and evidence.get('condition') not in (None,condition):raise LabError('Foreign condition evidence')
+    prompt=(PROJECT/'configs/research/prompts/common.md').read_text()+'\n\n'+roles[role]+'\n\n'+json.dumps(context,ensure_ascii=False)
     (output/'context.md').write_text(prompt)
     command=['codex','exec','--json','--sandbox','read-only' if role in ('predict','review') else 'workspace-write','--model',model,'--cd',str(workdir),'--output-schema',str(output/'schema.json'),'-o',str(output/'answer.json'),'-']
     manifest={'role':role,'context_sha256':sha(output/'context.md'),'model_requested':model,'model_actual':None,'reasoning_effort':limits.get('reasoning_effort'),'command':command,'limits':limits,'cli_version':subprocess.check_output(['codex','--version'],text=True).strip(),'mode':'independent_cli','paid_execution_enabled':False}

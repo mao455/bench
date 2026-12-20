@@ -1,6 +1,6 @@
 # bench：独立双臂灵巧操作实验基础设施
 
-本轮建设环境、选择性资源管理、官方模型推理入口、具名动作桥接、真实空载动作验证和录像验收。完整研究要求保留在 [Codex_Bench2Dex.md](Codex_Bench2Dex.md)，实际交付状态记录在本地 `docs/acceptance_report.zh-CN.txt`（不随公开源码上传）。本轮不训练、不开展 20 回合正式复现。
+本工程提供资源管理、官方模型推理、具名动作桥接、仿真与离线审计。当前研究阶段仅离线重构，新增实验额度为零。下列基础设施操作是接口说明，执行仿真、下载或训练仍须相应授权。
 
 公开仓库包含 Python 代码、脚本、测试、Markdown 文档、静态任务配置及上游审计补丁。数据集、模型权重、上游 checkout、隔离环境、日志、视频、运行时布局、本机环境快照和生成的验收报告均留在本地。克隆仓库后，需按 [环境说明](docs/ENVIRONMENT.md) 准备环境与所需资源。
 
@@ -14,7 +14,7 @@ python tests/check_official_rpc.py "$B2D_ROOT/Bench2Dex"
 python -m b2d.doctor --output runs/doctor.json
 ```
 
-用户优先修改 **[b2d/policies/custom.py](b2d/policies/custom.py) 的 `Policy.act(obs)`**。`obs.q` 是实测主动关节位置，`obs.rgb` 是 RGB，`obs.instruction` 是指令。动作必须按本轮运行时名字打包为绝对关节目标 `float32[1,D]`；四组均显式给目标。默认延续原生回位控制器已下发且经过限位验证的初始目标，仅用于测试接口。首帧实测姿态仍保存在 initial_q；测量可能在硬限位附近出现微小越界，不能直接当成新指令。打包器仍严格拒绝非法策略输出，不静默裁剪。
+通用自定义策略接口是 [Policy.act](b2d/policies/custom.py)；27 号研究优先修改其现役控制器。`obs.q` 是实测主动关节位置，`obs.rgb` 是 RGB，`obs.instruction` 是指令。动作必须按本轮运行时名字打包为绝对关节目标 `float32[1,D]`；四组均显式给目标。默认延续原生回位控制器已下发且经过限位验证的初始目标，仅用于测试接口。首帧实测姿态仍保存在 initial_q；测量可能在硬限位附近出现微小越界，不能直接当成新指令。打包器仍严格拒绝非法策略输出，不静默裁剪。
 
 ```python
 def act(self, obs):
@@ -81,16 +81,8 @@ python -m b2d.fetch --root data --tasks 27 34 --only weights --probe
 
 [ENVIRONMENT.md](docs/ENVIRONMENT.md) 记录版本、隔离方式、真实遇到的问题和恢复命令；`configs/*-pip-freeze.txt` 与 `configs/sim-conda-explicit.txt` 保存本机安装快照（仅在本地，不纳入公开仓库）。正式完整闭环、五回合统计、ACT 自定义封装等价性与 34 号真实双次交接，属于后续阶段，不能以本轮短检查替代。
 
-<!-- research-v1 boundary -->
-## 本轮研究框架
+## 当前研究入口
 
-上文保留基础设施阶段的历史交付。本轮已授权受限 RL 和可复现实验框架；使用 [研究入口](docs/research/README.md)，统一命令 `python -m b2d.lab`。正式协议、输入权限、分区和预算锁定在 `configs/research/protocol.yaml`。本轮研究目录的结果不推送。按用户 2026-12-16 的长期要求，每轮最终回复前同步当前可公开源码、Markdown 和必要静态配置到 [mao455/bench](https://github.com/mao455/bench)，并核对远端提交；详见 [GitHub 同步规范](docs/research/GITHUB_SYNC.md)。
+[研究说明](docs/research/README.md) · [27 控制与恢复](docs/research/golf27/README.md) · [只读进展](docs/research/golf27/published/AUTO_CURRENT.md)。
 
-```bash
-source scripts/activate.sh
-python -m b2d.lab study init --name first27 --task 27 --profile pilot
-python -m b2d.lab study plan --name first27
-python -m b2d.lab study run --name first27
-python -m b2d.lab report --name first27
-```
-<!-- end research-v1 boundary -->
+`python -m b2d.lab.golf27 current --session independent-20261220` 只读已封存账本，不登记、不续跑。当前没有新的仿真或 RL 授权。可公开源码与报告按 [同步规范](docs/research/GITHUB_SYNC.md) 同步；原始证据只留本机。

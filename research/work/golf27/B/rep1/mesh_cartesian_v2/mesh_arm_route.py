@@ -24,7 +24,7 @@ def solutions(robot,layout,q,xyz,R):
     found=[];reports=[]
     for index,initial in enumerate(seeds):
         fit=least_squares(residual,np.clip(initial,lo+1e-7,hi-1e-7),bounds=(lo,hi),max_nfev=80);error=residual(fit.x);report=dict(seed=index,nfev=int(fit.nfev),position_error_m=float(np.linalg.norm(error[:3])),orientation_error_rad=float(np.linalg.norm(error[3:6])/.12),solver_status=int(fit.status));reports.append(report)
-        if report['position_error_m']>.004 or report['orientation_error_rad']>.05:continue
+        if not np.isfinite(fit.x).all() or not np.isfinite(error).all() or report['position_error_m']>.004 or report['orientation_error_rad']>.05:continue
         target=q.copy();target[indices]=fit.x
         for variant,offsets in equivalent_targets(target,q,layout):
             if not any(np.max(abs(variant-v[0]))<.001 for v in found):found.append((variant,dict(report,equivalent_offsets_rad=offsets)))
@@ -86,7 +86,7 @@ def fit_local(robot,layout,seed,template,position,orientation):
         return np.r_[P[:3,3]-position,.12*Rotation.from_matrix(orientation.T@P[:3,:3]).as_rotvec(),.0001*(x-initial)]
     result=least_squares(residual,np.clip(initial,lo+1e-7,hi-1e-7),bounds=(lo,hi),max_nfev=50)
     error=residual(result.x);q[arm]=result.x
-    if np.linalg.norm(error[:3])>.0015 or np.linalg.norm(error[3:6])/.12>.015:return None,dict(reason='finite_local_IK_missed',position_error_m=float(np.linalg.norm(error[:3])),orientation_error_rad=float(np.linalg.norm(error[3:6])/.12))
+    if not np.isfinite(result.x).all() or not np.isfinite(error).all() or np.linalg.norm(error[:3])>.0015 or np.linalg.norm(error[3:6])/.12>.015:return None,dict(reason='finite_local_IK_missed',position_error_m=float(np.linalg.norm(error[:3])),orientation_error_rad=float(np.linalg.norm(error[3:6])/.12))
     return q.copy(),dict(position_error_m=float(np.linalg.norm(error[:3])),orientation_error_rad=float(np.linalg.norm(error[3:6])/.12),nfev=int(result.nfev))
 
 
@@ -190,7 +190,13 @@ def plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds
                         total+=8
                     else:total+=minimum_ticks(previous,q,layout)+8;previous=q
                 if total>remaining_ticks:row['reason']='insufficient_remaining_ticks';continue
-                route=dict(entry_q=start.tolist(),waypoints=[dict(name=name,q=q.tolist()) for name,q in commands],orientation=R.tolist(),center=C.tolist(),box=B.tolist(),table_z_m=table,estimated_policy_ticks=total)
+                quality=dict(status='unknown',hypothesis='multi_side_surfaces_can_support_and_limit_escape',
+                    prediction='current_visual_lift_then_low_relative_slip_during_short_transport',
+                    falsifier='executed_closure_followed_by_observable_empty_lift_or_slip',
+                    force_certificate=False,required_observation='current_template_alignment_and_measured_following_then_load_witness')
+                route=dict(travel_cost_policy_ticks=int(cost),grasp_quality=quality,entry_q=start.tolist(),
+                    waypoints=[dict(name=name,q=q.tolist()) for name,q in commands],orientation=R.tolist(),
+                    center=C.tolist(),box=B.tolist(),table_z_m=table,estimated_policy_ticks=total)
                 if entry_nodes:route['waypoints'][1]['cartesian_nodes']=entry_nodes
-                return route,dict(reason='nominal_complete_segment',records=records,elapsed_s=time.monotonic()-begin,ranking='collision/time feasibility then measured joint travel; no holding claim',endpoint_candidates=len(endpoints),drop=witness,transport_checks=[r for _,r in checks])
+                return route,dict(reason='nominal_complete_segment',records=records,elapsed_s=time.monotonic()-begin,ranking='minimum_ticks travel cost among hard-feasible endpoints; grasp quality unknown',travel_cost_policy_ticks=int(cost),grasp_quality=route['grasp_quality'],endpoint_candidates=len(endpoints),drop=witness,transport_checks=[r for _,r in checks])
     return None,dict(reason='finite_contact_first_search_no_admitted_route',records=records,endpoint_candidates=len(endpoints),elapsed_s=time.monotonic()-begin,search_timed_out=bool(time.monotonic()-begin>seconds))

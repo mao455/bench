@@ -1,7 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: tennis_box_v15
-training_source: none; frozen ACT and observed tennis skill, zero updates
-mechanism: full sampled actual-to-command nominal geometry; on rejected ACT synchronization search unequal arm progress while holding both finger commands; no relaxed pairs
-output: named absolute float32 [1,D]
-P0: false

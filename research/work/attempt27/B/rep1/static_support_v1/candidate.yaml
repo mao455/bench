@@ -1,8 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: consensus_surface_v1
-training_source: none
-mechanism: preserve fixed support model when fresh calibration is unavailable
-output: named absolute float32 [1,D]
-P0: false
-first400_changed: false

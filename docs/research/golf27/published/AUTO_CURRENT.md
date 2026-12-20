@@ -1,23 +1,39 @@
 # golf27 当前进展
 
-审计截止：2026-12-20T06:51:56.031415+08:00
+本轮为离线重构；新增分配、仿真、训练均为零。旧授权不构成新运行权限。
 
-仿真有效截止：2026-12-20T08:11:00+08:00；剩余 4744 秒；单局上限 900 秒。
+审计截止：2026-12-20T06:20:00.112987+00:00
 
-分配 24/24 局，28560/28560 拍；已评分 24；完整物理审计 21；未知 3。
+当前框架：`lab-v2-maintained-source`；本轮可用新增额度为 0。
 
-合规二球 0/21；原生且严格四球 0/24；其中 Jfull 交集 0。未完成物理审计不计作失败轨迹或成功。
+历史分配 24；已结算 24；完整物理记录 21；终局未知 3。
 
-当前历史方法：independent_enclosure_final_development_check；设计：single_new_layout_fixed_code_for_untriggered_three_finger_contact。
+终局类别：{"interrupted_without_terminal": 3, "task_failure": 21}。审计文件状态另行保留，不把部署失败、运行中断和任务失败混为一类。
 
-下一动作：本次分配额度已耗尽；仅收割、离线审计与收尾，时钟剩余不形成新额度。
+|口径|通过|已知失败|未知|有效分母|
+|---|---:|---:|---:|---:|
+|compliant_second|0|21|3|21|
+|first_ball_terminal_retained|18|3|3|21|
+|formal_60Hz|19|2|3|21|
+|native|0|21|3|21|
+|strict|0|21|3|21|
+|Jfull|19|2|3|21|
+|native_strict|0|21|3|21|
+|native_strict_Jfull|0|21|3|21|
+|native_strict_Jfull_J60|0|21|3|21|
 
-当前可执行命令：`B2D_GOLF27_AUTHORIZATION_ID=independent-20261220 .envs/policy/bin/python -m b2d.lab.golf27.current_v3 --publish`
+原已完成实验阶段分母（保留原口径，非本轮物理成绩）：
 
-完整轨迹终局首球保留 18/21；正式 60 Hz 限位通过 19/21；原生严格四球、Jfull 与全程 60 Hz 合规交集 0。抓取段最终发令、实动、闭合及拿稳的逐阶段分母见阶段性结算；取景运动不计有效闭合。
+- 原口径抓取实动：3/21。
+- 原口径实测闭合：3/21。
+- 可见拿稳：0/21。
 
-ACT 手指隔离与 RPC 验收见当前方法树；本轮未训练。离线测试不构成抓取成绩。
+状态只读命令：`python -m b2d.lab.golf27 current --session independent-20261220`
 
-[阶段性结算](FINAL_REPORT.md) · [方法树](METHOD_TREE.md) · [复现与恢复](METHOD_AND_REPRODUCE.md) · [目录及退役索引](../README.md)
+最近封存研究建议：`{'action': 'replace_nominal_contact_objective_with_measured_support_feedback', 'local_discrimination_action': 'replace_nominal_contact_objective_with_measured_support_feedback', 'mechanistic_comparability': 'layout-level outcome; causal same-state contrast unavailable'}`；保留原结算，建议本身不派发任务。当前离线判断见方法树。
 
-本机权威页：runs/lab/studies/golf27/sessions/independent-20261220/CURRENT.md；原始轨迹、日志和授权只留本机。
+阶段到达、实测闭合与拿稳以 [已完成实验结算](FINAL_REPORT.md) 的分母为准；取景不算抓取接管。
+
+[方法树](METHOD_TREE.md) · [现役入口与历史恢复](../README.md)
+
+原始证据仅本机：`runs/lab/studies/golf27/sessions/independent-20261220`；正式容差 1e-4 rad，二球确认包含第 3c−1 物理步。

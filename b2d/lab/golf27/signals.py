@@ -1,6 +1,24 @@
-"""Original geometry extraction into golf27 only; privileged offline audit."""
-from b2d.lab.attempt27.signals import (np,sys,json,h5py,Rotation,PROJECT,LAB,read,write,sha,Geometry,BR,BT,ORDER,RADII,object_offsets)
+"""Privileged offline signals; never imported by an online controller."""
+from pathlib import Path
+import sys, json
+import h5py, numpy as np, yaml
+from scipy.spatial.transform import Rotation
+from b2d.lab.core import PROJECT, LAB, read, write, sha
+from .geometry import Geometry, events
 from .state import SP
+BR=np.array([[0.,-1,0],[1,0,0],[0,0,1]])
+BT=np.array([.5,-.43,.75])
+ORDER=['obj_144_table_tennis_5','obj_058_golf_ball_4','obj_053_mini_soccer_ball_2','obj_056_tennis_ball_3']
+RADII=np.array([.047105,.02136,.076834,.033515])
+
+def object_offsets():
+ cfg=yaml.safe_load((PROJECT/'data/Bench2Dex/scenes/27_ball_box_loading.yaml').read_text())
+ return {z['object']:z['object_center_offset'] for st in cfg['metrics']['stages'] for z in st['success_condition']['conditions'] if z['type']=='object_in_container_zone'}
+
+
+def blocks(mask,min_length=1):
+ a=np.r_[False,np.asarray(mask,bool),False];edges=np.flatnonzero(a[1:]!=a[:-1]);return [(int(x),int(y)) for x,y in zip(edges[::2],edges[1::2]) if y-x>=min_length]
+
 
 def extract(run,ep,G=None):
  run=Path(run);dest=SP/'signals'/f'{run.name}_{ep}.npz';meta=dest.with_suffix('.json')
@@ -36,3 +54,23 @@ def extract(run,ep,G=None):
  np.savez_compressed(dest,q=q,a=a,C=C,box=box,boxrot=boxrot,boxpose=bp,palm=palm,tips=tips,finger_min=finger_min,gap=gap,ex=ex)
  m=dict(run=run.name,episode=ep,n=n,names=names,groups=layout['groups'],source=str(p.relative_to(PROJECT)),source_sha256=sha(p),sample=sample,object_order=ORDER,radii_m=RADII.tolist(),offsets=offsets,limitations=['20Hz pre-action signals; object truth offline only','AABB proximity is a lower bound; not native contact','camera exposure timestamps missing','radii are approximate; soccer collision mesh anisotropy unresolved'])
  write(meta,m);return np.load(dest),m
+
+
+
+import io
+from PIL import Image
+from b2d.control import Obs
+CAMS=["cam_overhead","cam_stereo_left","cam_stereo_right","cam_wrist_left","cam_wrist_right"]
+
+def load_current(run,episode,tick,recording,expected_q=None):
+    path=run/'audit/observations'/f'{episode}_{tick+1}.npz'
+    if path.exists():
+        raw=np.load(path);q=raw['q'];rgb={k:raw[k] for k in CAMS};kind='exact_saved_policy_packet'
+    else:
+        q=recording['robot/qpos'][tick]
+        rgb={k:np.asarray(Image.open(io.BytesIO(np.asarray(recording[f'cameras/{k}/rgb'][tick],np.uint8).tobytes())).convert('RGB')) for k in CAMS}
+        kind='same_tick_recorded_JPEG_not_bit_exact_RGB'
+    reference=recording['robot/qpos'][tick] if expected_q is None else np.asarray(expected_q)
+    error=float(np.max(abs(np.asarray(q)-reference)))
+    if error>1e-6:raise ValueError(f'Input/recorded q mismatch at {tick}: {error}')
+    return Obs(q=np.asarray(q).copy(),rgb=rgb,instruction=''),dict(input_tick=tick,recorded_frame=tick,q_reconstruction_error_rad=error,input_kind=kind,truth_label_frame=tick)

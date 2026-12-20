@@ -1,4 +1,6 @@
 {
-  "sha256": "f1cde3f8969555b105024c4509000d1aaed1ac52109e92357566ebb572f63b3b",
-  "version": "research-v1"
+  "version": "research-v2-maintained-source",
+  "sha256": "edbb37b2c71889b23e60a247d894a7f6e7994893af9db0e33491b7906d22f1f1",
+  "parent_commit": "9e7d80f609e15d1b53d089f79141084b42b2e7d8",
+  "parent_sha256": "f1cde3f8969555b105024c4509000d1aaed1ac52109e92357566ebb572f63b3b"
 }

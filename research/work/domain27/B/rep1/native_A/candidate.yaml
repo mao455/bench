@@ -1,6 +1,0 @@
-entry: policy.py
-input_fields: [q, rgb, instruction]
-parent: official ACT; discard historical geometric correction
-weights_id: official_27_ACT_policy_best
-training_source: official pretrained ACT; zero new training
-output: absolute bounded named complete targets; initial hold; no geometric intervention

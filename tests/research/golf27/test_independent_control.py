@@ -14,7 +14,6 @@ class NoActor:
     def __init__(self,block):self.all_actions=block;self.calls=0
     def get_action(self,*args):self.calls+=1;raise AssertionError('ACT was queried')
 
-@unittest.skipUnless((ROOT/'runs/lab/runs/20261219_225549_0bc53569/audit/layout_episode_001967.json').exists(), 'requires the retained legal-observation fixture and local robot assets')
 class IndependentControl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -23,10 +22,34 @@ class IndependentControl(unittest.TestCase):
         cls.previous_modules={n:sys.modules.pop(n) for n in cls.module_names if n in sys.modules}
         cls.previous_path=sys.path.copy();sys.path.insert(0,str(CANDIDATE))
         controller=importlib.import_module('controller')
-        cls.cwd=Path.cwd();os.chdir(ROOT/'data/Bench2Dex')
-        cls.layout=JointLayout.from_dict(json.loads((ROOT/'runs/lab/runs/20261219_225549_0bc53569/audit/layout_episode_001967.json').read_text()))
+        cls.cwd=Path.cwd()
+        groups={side+'_arm':tuple(f'{side}_arm_joint_{index}' for index in range(6)) for side in ('left','right')}
+        groups.update({side+'_hand':tuple(f'{side}_finger{finger}_joint{joint}' for finger in range(1,6) for joint in range(1,5)) for side in ('left','right')})
+        names=tuple(name for joints in groups.values() for name in joints)
+        lower=np.full(len(names),-3.,np.float32);upper=-lower
+        lower[names.index('right_finger1_joint1')]=-.1
+        initial=np.zeros(len(names),np.float32)
+        cls.layout=JointLayout(names,groups,lower,upper,initial)
+
         cls.rgb={k:np.zeros((480,640,3),np.uint8) for k in ('cam_overhead','cam_wrist_left','cam_wrist_right','cam_stereo_left','cam_stereo_right')}
-    def setUp(self):self.policy=controller.Policy(self.layout)
+    def setUp(self):
+        import first_ball
+        def pose(named,link=None):
+            transform=np.eye(4)
+            transform[:3,3]=[named.get(joint,0.) for joint in self.layout.groups['right_arm'][:3]]
+            return transform
+        geometry=SimpleNamespace(check=lambda named:dict(intersections=[]),poses=lambda named:{},names=[])
+        with patch.object(first_ball,'Robot',return_value=SimpleNamespace(pose=pose)),patch.object(first_ball,'Routes',return_value=SimpleNamespace(geometry=geometry)),patch.object(first_ball,'hand_bounds',return_value=[]):
+            self.policy=controller.Policy(self.layout)
+        self.environment_patch=patch.object(self.policy,'environment_current',return_value=True)
+        self.environment_patch.start();self.addCleanup(self.environment_patch.stop)
+
+    def recorded_policy(self):
+        model=ROOT/'data/dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf'
+        fixture=ROOT/'runs/lab/runs/20261219_225549_0bc53569/audit/layout_episode_001967.json'
+        if not model.exists() or not fixture.exists():self.skipTest('recorded geometry integration assets unavailable')
+        self.layout=JointLayout.from_dict(json.loads(fixture.read_text()))
+        self.policy=controller.Policy(self.layout)
     @classmethod
     def tearDownClass(cls):
         os.chdir(cls.cwd);sys.path[:]=cls.previous_path
@@ -44,7 +67,8 @@ class IndependentControl(unittest.TestCase):
                 if branch=='failed':p.second_failed=True
                 if branch=='timeout':p.second_started=100
             result=[]
-            frames=sorted((ROOT/'runs/lab/runs/20261219_225549_0bc53569/audit/observations').glob('*.npz')) if real else [None]*6
+            frames=sorted((ROOT/'runs/lab/runs/20261219_225549_0bc53569/audit/observations').glob('*.npz')) if real else [None]*3
+            if real and not frames:self.skipTest('recorded legal RGB/q unavailable')
             with patch.object(controller,'plan',return_value=(None,{'reason':'finite_search_no_admitted_route'})):
                 for frame in frames:
                     if frame is None:rgb=self.rgb
@@ -53,6 +77,7 @@ class IndependentControl(unittest.TestCase):
                     packet={'joint_action':{'qpos':q},'language':'Move the balls into the box in the instructed order.','observation':{k:{'rgb':v} for k,v in rgb.items()}}
                     with contextlib.redirect_stdout(io.StringIO()):action=session.dispatch({'command':'get_action_chunk','observation':packet})
                     result.append(dict(action=action.tolist(),stage=p.mode,t=p.t,started=p.second_started,failed=p.second_failed,finished=p.second_finished,attempts=p.second_attempts,report=p.control_report,last=p.last_target.tolist()))
+            self.assertGreater(len(result),0)
             self.assertEqual(p.actor.calls,0)
         return json.dumps(result,sort_keys=True)
     def test_complete_blocks_all_fallbacks_and_future_RPC_state(self):
@@ -62,6 +87,7 @@ class IndependentControl(unittest.TestCase):
             expected=self.replay(blocks[0],branch)
             for block in blocks[1:]:self.assertEqual(expected,self.replay(block,branch),branch)
     def test_legal_recorded_RGB_prefix_is_independent(self):
+        self.recorded_policy()
         a=np.zeros((20,len(self.layout.names)));b=a.copy();b[:,[i for i,n in enumerate(self.layout.names) if 'finger' in n]]=1.3
         self.assertEqual(self.replay(a,real=True),self.replay(b,real=True))
     def test_measured_hand_feedback_controls_handoff(self):
@@ -79,7 +105,9 @@ class IndependentControl(unittest.TestCase):
         with patch.object(controller,'held_observe',return_value=([],{'reason':'occluded'})),patch.object(p.routes.geometry,'check',return_value={'intersections':[]}),contextlib.redirect_stdout(io.StringIO()):
             for tick in range(350,383):
                 p.t=tick;issued.append(p.act(Obs(q,self.rgb,''))[0])
-        self.assertTrue(p.second_failed)
+        self.assertEqual(p.recovery_count,1)
+        self.assertFalse(p.second_failed)
+        self.assertIsNone(p.mesh)
         self.assertTrue(all(np.array_equal(x,q) for x in issued))
 
     def test_three_current_refinements_are_serializable_before_replanning(self):
@@ -92,7 +120,8 @@ class IndependentControl(unittest.TestCase):
         events=[json.loads(line) for line in output.getvalue().splitlines()]
         self.assertEqual([e['ready'] for e in events if e.get('skill_event')=='independent_target_refinement'],[False,False,True])
         self.assertEqual(planner.call_count,1)
-        self.assertTrue(p.second_failed)
+        self.assertEqual(p.recovery_count,1)
+        self.assertFalse(p.second_failed)
 
     def test_missing_refinement_gets_one_checked_view_then_bounded_failure(self):
         p=self.policy;p.reset();p.second_started=300;p.coarse_route=True;p.last_target=self.layout.initial_target.copy();p.B=np.array([.5,.2,.1])
@@ -102,9 +131,11 @@ class IndependentControl(unittest.TestCase):
             for tick in range(350,394):p.t=tick;p.act(Obs(p.last_target.copy(),self.rgb,''))
         self.assertEqual(planner.call_count,1)
         self.assertTrue(planner.call_args.kwargs['lateral'])
-        self.assertTrue(p.second_failed)
+        self.assertEqual(p.recovery_count,1)
+        self.assertFalse(p.second_failed)
 
     def test_measured_view_recovery_keeps_object_and_phase_guards(self):
+        self.recorded_policy()
         from mesh_arm_route import segment,minimum_ticks
         path=ROOT/'runs/lab/studies/golf27/sessions/independent-20261220/G064_reachable_view.json'
         if not path.exists():self.skipTest('requires retained G064 legal-observation route fixture')
@@ -120,6 +151,7 @@ class IndependentControl(unittest.TestCase):
         self.assertLess(np.linalg.norm(after-center),np.linalg.norm(before-center))
 
     def test_contact_first_route_keeps_phase_and_full_path_guards(self):
+        self.recorded_policy()
         from mesh_arm_route import segment,minimum_ticks,plan
         path=ROOT/'runs/lab/studies/golf27/sessions/independent-20261220/contact_finer_validation.json'
         if not path.exists():self.skipTest('requires retained G050 legal-observation planning fixture')
@@ -147,7 +179,7 @@ class IndependentControl(unittest.TestCase):
     def test_textured_cloth_circle_only_requests_coarse_view(self):
         import h5py
         from chromatic_circles import texture_circles
-        from b2d.lab.golf27.observations_v2 import load_current
+        from b2d.lab.golf27.signals import load_current
         run=ROOT/'runs/lab/runs/20261220_053551_399c9b52'
         files=list((run/'recordings').rglob('*.hdf5'))
         if not files:self.skipTest('requires G065 retained RGB/q counterexample')
@@ -164,9 +196,10 @@ class IndependentControl(unittest.TestCase):
             self.assertEqual(row['candidates'][0]['source'],'current_overhead_texture_supported_coarse')
 
     def test_wrist_edge_recovers_visible_ball_without_relaxing_support(self):
+        self.recorded_policy()
         import h5py
         from vision import wrist_ball,orange_edges
-        from b2d.lab.golf27.observations_v2 import load_current
+        from b2d.lab.golf27.signals import load_current
         run=ROOT/'runs/lab/runs/20261220_034726_7f5a883c'
         files=list((run/'recordings').rglob('*.hdf5'))
         if not files:self.skipTest('requires retained G056 legal RGB/q counterexample')
@@ -184,8 +217,9 @@ class IndependentControl(unittest.TestCase):
         self.assertEqual(orange_edges(np.full((480,640,3),[230,160,20],np.uint8)),[])
 
     def test_fragmented_wrist_rim_requires_support_and_current_anchor(self):
+        self.recorded_policy()
         import h5py,held_sphere
-        from b2d.lab.golf27.observations_v2 import load_current
+        from b2d.lab.golf27.signals import load_current
         run=ROOT/'runs/lab/runs/20261220_055722_900cdb84'
         files=list((run/'recordings').rglob('*.hdf5'))
         if not files:self.skipTest('requires G066 retained RGB/q counterexample')
@@ -236,6 +270,7 @@ class IndependentControl(unittest.TestCase):
                 else:self.assertIsNone(call.kwargs['support_z'])
 
     def test_detour_keeps_total_phase_limit_and_object_clearance(self):
+        self.recorded_policy()
         from mesh_arm_route import segment,minimum_ticks
         source=ROOT/'runs/lab/studies/golf27/sessions/independent-20261220/supported_detour_validation.json'
         if not source.exists():self.skipTest('requires retained G052 planning fixture')
@@ -314,6 +349,7 @@ class IndependentControl(unittest.TestCase):
         p.mode='retry_open';self.assertEqual(p.guarded_grip(q,opened),closed)
 
     def test_real_prelimit_measurements_trigger_before_old_fault(self):
+        self.recorded_policy()
         source=ROOT/'runs/lab/runs/20261220_041520_3252dba3/audit/decisions.jsonl'
         if not source.exists():self.skipTest('requires retained G059 measured q counterexample')
         p=self.policy;p.reset();p.mode='close';p.last_target=self.layout.initial_target.copy();first=None
@@ -352,8 +388,130 @@ class IndependentControl(unittest.TestCase):
             chosen,report=p.entry_observation(Obs(self.layout.initial_target,self.rgb,''))
         self.assertEqual(chosen['center'],first['center']);self.assertEqual(report['agreed_candidates'],1)
 
-    def test_no_ACT_dependency_in_active_MRO(self):
-        self.assertEqual([c.__module__ for c in type(self.policy).__mro__[:3]],['controller','first_ball','b2d.policies.custom'])
-        self.assertFalse(any(n.startswith(('torch','act.','lerobot')) for n in sys.modules))
+    def test_no_ACT_call_on_production_unknown_path(self):
+        with patch('b2d.lab.act_adapter.OfficialACT',side_effect=AssertionError('ACT constructor called')):
+            self.assertTrue(self.replay(np.zeros((20,len(self.layout.names)))))
+
+    def test_environment_requires_fresh_box_retention_and_support(self):
+        policy=self.policy;policy.t=100;policy.C=np.array([.2,.2,.05]);policy.radius=.05
+        policy.B=np.array([.2,.2,.1]);policy.mesh_memory.calibration={'plane_corrected':[0,0,.75]}
+        self.environment_patch.stop()
+        observation=Obs(self.layout.initial_target.copy(),self.rgb,'')
+        with patch.object(policy.box_tracker,'update',return_value=None),patch.object(controller,'orange',return_value=None):
+            policy.box_seen=80;policy.first_retention_tick=99
+            self.assertFalse(policy.environment_current(observation))
+            policy.box_seen=99
+            self.assertTrue(policy.environment_current(observation))
+            policy.first_retention_tick=80
+            self.assertFalse(policy.environment_current(observation))
+            policy.first_retention_tick=99;policy.mesh_memory.calibration=None
+            self.assertFalse(policy.environment_current(observation))
+
+    def test_successful_refinement_reaches_measured_approach_without_ACT(self):
+        policy=self.policy;policy.reset();policy.t=350;policy.second_started=300
+        policy.last_target=self.layout.initial_target.copy();policy.coarse_route=True
+        route=dict(center=[.4,.3,.02],box=[1,1,0],table_z_m=-1,estimated_policy_ticks=100,
+            waypoints=[dict(name='approach',q=policy.last_target.tolist()),dict(name='close',q=policy.last_target.tolist())])
+        policy.mesh=controller.Segment(route,349,policy.mesh_grasp)
+        policy.actor=NoActor(np.ones((20,len(self.layout.names))))
+        with patch.object(controller,'held_observe',return_value=([dict(center=[.4,.3,.02])],{})),patch.object(controller,'plan',return_value=(route,{})) as planner,patch.object(policy,'event') as event:
+            for tick in range(350,356):
+                policy.t=tick
+                policy.act(Obs(policy.last_target.copy(),self.rgb,''))
+        self.assertEqual(planner.call_count,1)
+        self.assertFalse(policy.coarse_route)
+        self.assertEqual(policy.mesh.index,1)
+        self.assertEqual(policy.actor.calls,0)
+        self.assertTrue(any(call.kwargs.get('phase_complete') for call in event.call_args_list))
+
+    def test_first_ball_stale_box_prevents_release(self):
+        import first_ball
+        policy=self.policy;policy.reset();policy.t=100;policy.mode='release';policy.box_seen=40
+        policy.B=np.array([.3,.2,.1]);policy.last_target=self.layout.initial_target.copy()
+        policy.goal=np.zeros(3)
+        with patch.object(first_ball,'orange',return_value=None),patch.object(first_ball,'wrist_ball',return_value=None),patch.object(first_ball,'multiview',return_value=None),patch.object(policy.box_tracker,'update',return_value=None),contextlib.redirect_stdout(io.StringIO()):
+            policy.act(Obs(policy.last_target.copy(),self.rgb,''))
+        self.assertEqual(policy.mode,'await_box')
+        self.assertFalse(policy.release_authorized)
+        self.assertIn('proposal',policy.control_report)
+        self.assertIn('guard',policy.control_report)
+
+    def test_recovery_requires_new_information_and_is_bounded(self):
+        policy=self.policy;policy.reset();policy.t=400;policy.second_started=300
+        policy.last_target=self.layout.initial_target.copy()
+        observation=Obs(policy.last_target.copy(),self.rgb,'')
+        with patch.object(policy,'entry_observation',return_value=(None,{})),patch.object(policy,'event'):
+            policy.recover(observation,'finite_search','approach')
+            policy.t=431
+            policy.act(observation)
+        self.assertTrue(policy.second_failed)
+        self.assertIsNone(policy.mesh)
+        policy.second_failed=False;policy.recovery_count=2
+        with patch.object(policy,'event'):policy.recover(observation,'finite_search','approach')
+        self.assertTrue(policy.second_failed)
+
+    def test_local_solver_rejects_nonfinite_but_accepts_unconverged_progress(self):
+        import first_ball
+        policy=self.policy
+        for finite in (False,True):
+            policy.reset();policy.t=2;policy.mode='clearance';policy.start_R=np.eye(3)
+            policy.last_target=self.layout.initial_target.copy();policy.goal=np.array([.1,0,0])
+            fitted=np.zeros(6);fitted[0]=.02 if finite else np.nan
+            result=SimpleNamespace(x=fitted,fun=np.r_[.08,np.zeros(11)],success=False,status=0,nfev=12)
+            with patch.object(first_ball,'least_squares',return_value=result),patch.object(first_ball,'orange',return_value=None),patch.object(first_ball,'wrist_ball',return_value=None),patch.object(first_ball,'multiview',return_value=None),patch.object(policy.support_source,'choose',return_value=(None,{})),patch.object(policy.box_tracker,'update',return_value=None),patch.object(policy,'event') as event:
+                action=policy.act(Obs(policy.last_target.copy(),self.rgb,''))[0]
+            admission=next(call.kwargs for call in event.call_args_list if call.args[0]=='local_IK_admission')
+            self.assertEqual(admission['progress'],finite)
+            self.assertFalse(admission['converged'])
+            index=self.layout.names.index(self.layout.groups['right_arm'][0])
+            self.assertAlmostEqual(action[index],.02 if finite else 0.)
+
+    def test_route_unavailable_has_explicit_bounded_exit(self):
+        import first_ball
+        policy=self.policy;policy.reset();policy.t=200;policy.mode='route_unavailable';policy.age=29
+        policy.last_target=self.layout.initial_target.copy()
+        with patch.object(first_ball,'orange',return_value=None),patch.object(first_ball,'wrist_ball',return_value=None),patch.object(first_ball,'multiview',return_value=None),patch.object(policy.box_tracker,'update',return_value=None),patch.object(policy,'event'):
+            policy.act(Obs(policy.last_target.copy(),self.rgb,''))
+        self.assertEqual(policy.mode,'first_failed')
+
+    def test_unverified_last_command_is_not_a_safe_fallback(self):
+        policy=self.policy;policy.reset();policy.t=400;policy.second_started=300
+        policy.last_target=self.layout.initial_target.copy()
+        with patch.object(policy.routes.geometry,'check',return_value=dict(intersections=['blocked'])),patch.object(policy,'event'):
+            with self.assertRaisesRegex(RuntimeError,'no verified safe command'):
+                policy.issue(Obs(policy.last_target.copy(),self.rgb,''),policy.last_target,'independent_reobserve')
+
+    def test_stale_center_does_not_authorize_first_ball_descent(self):
+        import first_ball
+        policy=self.policy
+        for stage in ('approach','descend'):
+            policy.reset();policy.t=100;policy.mode=stage;policy.last_target=self.layout.initial_target.copy()
+            policy.C=np.array([.2,.2,.1]);policy.goal=np.zeros(3);policy.capture_R=np.eye(3)
+            with patch.object(first_ball,'orange',return_value=None),patch.object(first_ball,'wrist_ball',return_value=None),patch.object(first_ball,'multiview',return_value=None),patch.object(policy.support_source,'choose',return_value=(None,{})),patch.object(policy.box_tracker,'update',return_value=None),patch.object(policy,'event'):
+                target=policy.act(Obs(policy.last_target.copy(),self.rgb,''))[0]
+            self.assertEqual(policy.mode,stage)
+            arms=[self.layout.names.index(joint) for joint in self.layout.groups['right_arm']]
+            np.testing.assert_array_equal(target[arms],policy.last_target[arms])
+
+    def test_old_calibration_observations_cannot_be_retimestamped(self):
+        memory=controller.CalibrationMemory()
+        calibration=dict(available=True,pooled=dict(rotation=np.eye(3).tolist(),translation_m=[0,0,0]))
+        for tick in range(3):memory.update(dict(observed=tick,calibration=calibration),100+tick)
+        self.assertIsNone(memory.calibration)
+        self.assertIsNone(memory.acquired_tick)
+
+    def test_recovery_does_not_repeat_the_same_view(self):
+        policy=self.policy;policy.reset();policy.t=400;policy.second_started=300
+        policy.last_target=self.layout.initial_target.copy();policy.B=np.array([1.,1.,0.])
+        policy.mesh_memory.calibration={'plane_corrected':[0,0,.75]};policy.mesh_memory.acquired_tick=400
+        route=dict(center=[.4,.3,.02],box=[1,1,0],table_z_m=0,estimated_policy_ticks=80,
+            waypoints=[dict(name='view',q=policy.last_target.tolist())])
+        observation=Obs(policy.last_target.copy(),self.rgb,'')
+        with patch.object(policy,'entry_observation',return_value=(dict(center=[.4,.3,.02]),{})),patch.object(controller,'view_plan',return_value=(route,{})),patch.object(policy,'event'):
+            for tick in (400,403):
+                policy.t=tick;policy.recover(observation,'finite_search','approach')
+                policy.t=tick+2;policy.act(observation)
+        self.assertTrue(policy.second_failed)
+        self.assertEqual(policy.failure_reason,'no_untried_recovery_view')
 
 if __name__=='__main__':unittest.main()

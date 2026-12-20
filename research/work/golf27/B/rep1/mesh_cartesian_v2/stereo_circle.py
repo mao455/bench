@@ -3,7 +3,7 @@ import cv2,numpy as np
 from calibrated_sphere import Observer as SurfaceObserver
 from stereo_surface import F,ORIGIN,ROT
 from vision import BASE_R,BASE_T,base
-from b2d.lab.attempt27.support_consensus import register_consensus
+from support_registration import register_consensus
 
 def circles(image):
  gray=cv2.cvtColor(image,cv2.COLOR_RGB2GRAY);hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV);out=[];found=cv2.HoughCircles(cv2.GaussianBlur(gray,(3,3),.7),cv2.HOUGH_GRADIENT,1.,7,param1=70,param2=9,minRadius=3,maxRadius=17)

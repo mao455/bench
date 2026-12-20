@@ -1,9 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: cavity_preshape_v9
-training_source: none; one frozen ACT proposal
-mechanism: distal preshape with absolute ACT cavity reference compensation
-output: named absolute float32 [1,D]
-P0: false
-first400_changed: false
-first_prefix_parent: measured_handoff_v22

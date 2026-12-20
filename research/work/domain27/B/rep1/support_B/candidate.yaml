@@ -1,8 +1,0 @@
-entry: policy.py
-input_fields: [q, rgb, instruction]
-parent: enclosure_A; replace approach/contact subtree, no inherited sufficient-grasp assumption
-weights_id: official_27_ACT_policy_best
-training_source: official pretrained ACT; no new training
-prior: URDF, nominal wrist camera calibration, RGB-inferred support
-output: absolute complete named targets; bounded; K1
-intervention: independent supported approach, all-finger surround, closure response, visual lift confirmation and bounded handback

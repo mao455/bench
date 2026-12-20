@@ -2,8 +2,8 @@
 import numpy as np
 from stereo_surface import StereoSurface,ORIGIN
 from vision import BASE_R,BASE_T
-from b2d.lab.attempt27.support_consensus import register_consensus
-from b2d.lab.attempt27.support_observation import choose_supported
+from support_registration import register_consensus
+from support_registration import choose_supported
 class SupportSource:
  def __init__(self):self.surface=StereoSurface();self.attempted=None;self.observed=None;self.plane=None;self.calibration=None
  def choose(self,p,obs,primary,alternatives):

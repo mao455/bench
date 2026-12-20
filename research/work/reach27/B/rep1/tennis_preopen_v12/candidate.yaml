@@ -1,7 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: tennis_skill_v11
-training_source: none; frozen ACT before takeover, zero updates
-mechanism: before palm advance, confirm RGB sphere near support and measured thumb-open clearance posture; then reuse independent tennis alignment, closure, trial lift, fresh-box transport and measured release
-output: named absolute float32 [1,D]
-P0: false

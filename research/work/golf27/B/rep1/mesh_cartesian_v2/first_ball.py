@@ -4,18 +4,18 @@ import json,numpy as np
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 from b2d.policies.custom import Policy as Hold
-from robot import Robot
+from b2d.lab.geometry import Robot, hand_bounds, minimum_hand_z
 from routes import Routes
 from box_tracker import BoxTracker
-from collision_geometry import hand_bounds,minimum_hand_z
 from vision import orange,box,wrist_ball,multiview
 from stereo_surface import StereoSurface
 from support_source import SupportSource
+from tracking_guard import select as checked_reference
 class Policy(Hold):
     def __init__(self,layout=None):
-        self.robot=Robot(Path.cwd().parent/'dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf')
-        self.hand_bounds=hand_bounds(Path.cwd().parent/'dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf')
-        self.routes=Routes(self.robot,Path.cwd().parent/'dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf')
+        self.robot=Robot(Path(__file__).resolve().parents[6]/'data/dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf')
+        self.hand_bounds=hand_bounds(Path(__file__).resolve().parents[6]/'data/dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf')
+        self.routes=Routes(self.robot,Path(__file__).resolve().parents[6]/'data/dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf')
         self.stereo_box=StereoSurface()
         self.settings=json.loads(Path(__file__).with_name('settings.json').read_text())
         self.prior=json.loads(Path(__file__).with_name('prior.json').read_text())
@@ -23,9 +23,24 @@ class Policy(Hold):
         super().__init__(layout)
     def reset(self):
         super().reset();self.support_source=SupportSource();self.mode='observe';self.age=0;self.radius=None;self.C=None;self.B=None;self.confirm=0;self.goal=None;self.attempts=0;self.branch=None;self.last_visible=None;self.last_center=None;self.velocity=np.zeros(3);self.initial_center=None;self.lift_origin=None;self.held_local=None;self.start_R=None;self.cart_ref=None;self.cart_step=np.zeros(3);self.carry_local=None;self.loss_count=0;self.recoveries=0;self.box_tracker=BoxTracker();self.box_seen=None;self.capture_R=None;self.box_history=[];self.box_persistence_logged=False;self.reclaim_C=None;self.reclaim_count=0;self.box_anchor=None;self.box_anchor_samples=[];self.box_anchor_tick=None;self.route_target=None;self.route_blocked=0;self.route_attempts=0;self.route_center=None
-        self.previous_hand_q=None;self.grip_caps={}
-    def event(self,event,**kw):print(json.dumps(dict({'skill_event':event,'tick':self.t-1,'seconds':(self.t-1)/20,'mode':self.mode,'before_action':True},**kw)),flush=True)
+        self.previous_hand_q=None;self.grip_caps={};self.release_authorized=False;self.failure_ticks=0
+    def event(self,event,**kw):
+        record=dict(skill_event=event,tick=self.t-1,seconds=(self.t-1)/20,mode=self.mode,
+            before_action=True,attempt=getattr(self,'second_attempts',0),
+            object='golf' if getattr(self,'second_started',None) is not None else 'table_tennis')
+        record.update(kw)
+        print(json.dumps(record),flush=True)
     def switch(self,mode):self.event('transition',next_mode=mode);self.mode=mode;self.age=0;self.confirm=0
+    def finish_command(self,obs,proposal):
+        target,guard=checked_reference(self.layout,self.routes.geometry,obs.q,self.last_target,proposal)
+        if target is None:
+            self.switch('first_failed')
+            raise RuntimeError('First-ball control stopped: no verified safe command')
+        self.control_report=dict(owner='independent_first_ball',object='table_tennis',stage=self.mode,
+            proposal=np.asarray(proposal).tolist(),issued=target.tolist(),guard=guard,
+            changed_indices=np.flatnonzero(abs(target-self.last_target)>1e-7).tolist(),
+            guard_modified_indices=np.flatnonzero(abs(target-proposal)>1e-7).tolist())
+        return self.layout.pack(self.layout.unpack(target.astype(np.float32)))[None,:]
     def guarded_grip(self,q,open_q):
         """Release proximal pressure when measured distal motion approaches a stop."""
         measured=np.asarray(q,float);previous=self.previous_hand_q
@@ -50,13 +65,16 @@ class Policy(Hold):
         goal.update(self.grip_caps)
         return goal
     def act(self,obs):
-        if self.t==1 or self.mode=='first_failed':return self.last_target[None,:].copy()
+        if self.mode=='first_failed':
+            self.failure_ticks+=1
+            if self.failure_ticks>3:raise RuntimeError('First-ball attempt terminated')
+        if self.t==1 or self.mode=='first_failed':return self.finish_command(obs,self.last_target)
         self.radius=float(self.prior['physical_radius_prior_m'])
         self.age+=1;q=dict(zip(self.layout.names,map(float,obs.q)));P=self.robot.pose(q)
         if self.mode not in ('retain','close','test_lift','release') and self.age>180:
             self.event('independent_first_failure',reason='bounded_stage_progress_exhausted',stage_age=self.age)
             self.switch('first_failed')
-            return self.last_target[None,:].copy()
+            return self.finish_command(obs,self.last_target)
         detection=orange(obs.rgb['cam_overhead'],self.C,None if self.mode=='observe' else self.radius)
         if self.radius is not None:
             alternatives=[]
@@ -119,8 +137,11 @@ class Policy(Hold):
                     self.event('initial_box_stationarity_hypothesis',center=self.box_anchor.tolist(),source='three_current_stereo_footprints_matched_to_overhead',error_band_mm=40.,prediction='under independently controlled approach and geometrically cleared transport, box remains near observed base-frame pose; online memory is a hypothesis, not fresh observation')
             else:self.box_anchor_samples=[]
         if self.box_anchor is not None:
-            self.B=self.box_anchor.copy()
-            self.event('box_belief_monitor',observation_age_ticks=self.t-self.box_anchor_tick,current_overhead_proposal=None if b is None else b['center'].tolist(),proposal_residual_mm=None if b is None else float(np.linalg.norm(b['center']-self.B)*1000),memory_is_fresh_observation=False)
+            if b is not None and np.linalg.norm(b['center']-self.box_anchor)<.04:self.box_seen=self.t
+            if self.box_seen is None or self.t-self.box_seen>40:
+                self.box_anchor=None;self.B=None
+            else:self.B=self.box_anchor.copy()
+            self.event('box_belief_monitor',observation_age_ticks=self.t-self.box_anchor_tick,current_overhead_proposal=None if b is None else b['center'].tolist(),proposal_residual_mm=None if b is None else float(np.linalg.norm(b['center']-self.B)*1000) if self.B is not None else None,memory_is_fresh_observation=False)
         else:
             if b is not None:
                 self.B=b['center'];self.box_seen=self.t;self.box_history.append((self.t,self.B.copy()));self.box_history=self.box_history[-10:];self.box_persistence_logged=False
@@ -165,6 +186,7 @@ class Policy(Hold):
                 if self.B is not None:
                     route,report=self.routes.plan(q,arm,self.layout.lower[ai]+1e-5,self.layout.upper[ai]-1e-5,self.C,self.B,self.prior)
                     self.route_attempts+=1
+                    self.route_center=self.C.copy()
                     self.event('prospective_route_condition',condition='conditions_met' if route is not None else 'current_method_conditions_not_met',source='current measured q and RGB estimates plus nominal URDF',prediction='nominal complete path predicts no measured self intersection; Q1 still requires real hold and release',report=report)
                     if route is None:
                         self.goal=P[:3,3].copy();self.switch('route_unavailable')
@@ -174,12 +196,22 @@ class Policy(Hold):
                         self.goal=self.C+offset+np.array([0,0,.30]);self.switch('approach')
                 else:
                     self.goal=P[:3,3].copy();self.switch('route_unavailable')
+        if self.mode=='route_unavailable':
+            self.goal=None;self.cart_ref=None;self.route_target=None
+            if self.age>=30:
+                self.event('independent_first_failure',reason='finite_route_search_exhausted',physical_infeasibility_proven=False)
+                self.switch('first_failed')
+            elif fresh and self.B is not None and self.route_attempts<2 and self.age>=5:
+                changed=self.route_center is None or np.linalg.norm(self.C-self.route_center)>.008
+                if changed:
+                    self.route_center=self.C.copy();self.goal=P[:3,3].copy();self.switch('clearance')
         if self.mode=='approach':
             if fresh:self.goal=self.C+offset+np.array([0,0,.30])
             arrived=np.linalg.norm(P[:3,3]-self.goal)<.012 and np.linalg.norm(Rotation.from_matrix(R.T@P[:3,:3]).as_rotvec())<.12
-            if arrived:self.goal=self.C+offset;self.switch('descend')
+            if arrived and fresh:self.goal=self.C+offset;self.switch('descend')
         elif self.mode=='descend':
             if fresh:self.goal=self.C+offset
+            else:self.goal=P[:3,3].copy();self.cart_ref=None;self.cart_step=np.zeros(3)
             arrived=np.linalg.norm(P[:3,3]-self.goal)<.010
             if arrived and fresh:self.lift_origin=self.C.copy();self.switch('close')
             elif self.age>45 and not fresh:self.goal=P[:3,3]+np.array([0,0,.10]);self.switch('retry_open')
@@ -210,7 +242,7 @@ class Policy(Hold):
             elif self.age>=40:
                 self.event('independent_first_failure',reason='bounded_container_reobservation_exhausted')
                 self.switch('first_failed')
-                return self.last_target[None,:].copy()
+                return self.finish_command(obs,self.last_target)
         elif self.mode=='raise':
             hand_goal=closed_q
             if self.B is None:self.goal=P[:3,3].copy();self.switch('await_box')
@@ -223,16 +255,25 @@ class Policy(Hold):
                 self.goal=transport_goal()
                 if np.linalg.norm(P[:3,3]-self.goal)<.015:self.switch('release')
         elif self.mode=='release':
-            release_q={n:float(self.layout.initial_target[self.layout.names.index(n)]) for n in hand}
-            opened=max(abs(q[n]-release_q[n]) for n in hand)<.08
-            self.confirm=self.confirm+1 if opened else 0
-            if self.confirm>=3 or self.age>=45:
-                self.goal=P[:3,3]+np.array([-.10,0,.12]);self.switch('withdraw')
+            if not self.release_authorized and (self.B is None or self.box_seen is None or self.t-self.box_seen>10):
+                hand_goal=closed_q;self.goal=P[:3,3].copy();self.switch('await_box')
+            else:
+                self.release_authorized=True
+                release_q={n:float(self.layout.initial_target[self.layout.names.index(n)]) for n in hand}
+                opened=max(abs(q[n]-release_q[n]) for n in hand)<.08
+                self.confirm=self.confirm+1 if opened else 0
+                if self.confirm>=3 or self.age>=45:
+                    self.goal=P[:3,3]+np.array([-.10,0,.12]);self.switch('withdraw')
         elif self.mode=='withdraw':
             if np.linalg.norm(P[:3,3]-self.goal)<.015:self.switch('retain')
         elif self.mode=='retry_open':
             if self.age>=15 and fresh:
                 self.attempts+=1;self.goal=self.C+offset+np.array([0,0,.09]);self.lift_origin=None;self.held_local=None;self.start_R=None;self.cart_ref=None;self.cart_step=np.zeros(3);self.carry_local=None;self.loss_count=0;self.switch('approach')
+        if self.mode=='release' and not self.release_authorized:
+            if self.B is not None and self.box_seen is not None and self.t-self.box_seen<=10:
+                self.release_authorized=True
+            else:
+                hand_goal=closed_q;self.goal=P[:3,3].copy();self.switch('await_box')
         if self.mode in ('release','withdraw','retain'):
             hand_goal={n:float(self.layout.initial_target[self.layout.names.index(n)]) for n in hand}
         if self.goal is not None and self.mode!='retain':
@@ -249,7 +290,16 @@ class Policy(Hold):
                 trial=q.copy();trial.update(zip(arm,x));T=self.robot.pose(trial)
                 return np.r_[T[:3,3]-command_goal,.10*Rotation.from_matrix(R.T@T[:3,:3]).as_rotvec(),.008*(x-seed)]
             fit=least_squares(error,np.clip(seed,lo+1e-7,up-1e-7),bounds=(lo,up),max_nfev=12)
-            target[ai]=fit.x
+            finite=bool(np.isfinite(fit.x).all() and np.isfinite(fit.fun).all())
+            previous_error=float(np.linalg.norm(error(seed)[:6]))
+            task_error=float(np.linalg.norm(fit.fun[:6])) if finite else float('inf')
+            increment=finite and bool(np.all(fit.x>=lo) and np.all(fit.x<=up) and np.max(abs(fit.x-seed))<=.040001)
+            progress=increment and (task_error<previous_error-1e-8 or task_error<.001)
+            self.event('local_IK_admission',finite=finite,residual=task_error,previous_residual=previous_error,
+                converged=bool(fit.success),executable_increment=bool(increment),progress=bool(progress),
+                diagnosis='usable_progress' if progress else 'numerical_or_search_failure')
+            if progress:target[ai]=fit.x
+            else:self.cart_ref=P[:3,3].copy();self.cart_step=np.zeros(3)
             if self.mode=='approach' and self.route_target is not None:
                 delta=self.route_target-self.last_target[ai];target[ai]=self.last_target[ai]+delta*min(1.,.04/max(1e-9,float(np.max(np.abs(delta)))))
                 if np.max(np.abs(np.array([q[n] for n in arm])-self.route_target))<.008:
@@ -257,16 +307,11 @@ class Policy(Hold):
             self.event('solver_diagnostics',final_goal=self.goal.tolist(),limited_reference=np.asarray(command_goal).tolist(),solver_success=bool(fit.success),status=int(fit.status),nfev=int(fit.nfev),residual=float(np.linalg.norm(fit.fun)),measured_goal_error_mm=float(np.linalg.norm(P[:3,3]-self.goal)*1000),command_delta_rad=float(max(abs(target[ai]-self.last_target[ai]))))
         for n in hand:
             i=self.layout.names.index(n);target[i]+=np.clip(hand_goal[n]-target[i],-.08,.08)
-        # Validate the actual proposed whole-robot increment, including the changing fingers.
-        unsafe=[]
-        for fraction in (.5,1.):
-            trial=dict(zip(self.layout.names,map(float,obs.q+fraction*(target-obs.q))))
-            unsafe=self.routes.geometry.check(trial)['intersections']
-            if unsafe:break
-        if unsafe:
-            target=self.last_target.copy();self.route_blocked+=1
-            self.event('geometry_command_rejected',pairs=unsafe,count=self.route_blocked,holding=self.mode in ('close','test_lift','raise','transport'),prediction='hold continuous last command; do not release merely because solver returned')
-        else:self.route_blocked=0
+        proposal_before_limits=target.copy()
         target=np.minimum(np.maximum(target,self.layout.lower+1e-6),self.layout.upper-1e-6).astype(np.float32)
         self.event('decision',box_belief_source='initial_stereo_stationarity_hypothesis' if self.box_anchor is not None else 'original_box_observer',box_observation_age_ticks=None if self.box_anchor_tick is None else self.t-self.box_anchor_tick,visible=fresh,recoveries=self.recoveries,loss_count=self.loss_count,vision_source=None if detection is None else detection.get('source','overhead_nominal'),capture_offset_mm=(offset*1000).tolist(),center=None if self.C is None else self.C.tolist(),radius=self.radius,box=None if self.B is None else self.B.tolist(),palm=P[:3,3].tolist(),goal=None if self.goal is None else self.goal.tolist(),tracking_rad=float(max(abs(obs.q-self.last_target))),actual_delta_rad=float(max(abs(target-self.last_target))),retry=self.attempts)
-        return self.layout.pack(self.layout.unpack(target))[None,:]
+        action=self.finish_command(obs,target)
+        self.control_report['proposal']=proposal_before_limits.tolist()
+        self.control_report['guard']['limit_modified_indices']=np.flatnonzero(abs(target-proposal_before_limits)>1e-7).tolist()
+        self.control_report['guard_modified_indices']=np.flatnonzero(abs(action[0]-proposal_before_limits)>1e-7).tolist()
+        return action

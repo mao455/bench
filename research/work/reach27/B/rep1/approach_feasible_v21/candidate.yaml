@@ -1,7 +1,0 @@
-entry: controller.py
-input_fields: [q, rgb, instruction]
-parent: capture_space_v20
-training_source: none; frozen ACT and measured tennis skill
-mechanism: replace100mm takeover proximity with finite nominal endpoint/path and remaining-phase-budget search; actual preopen and continuous alignment retain ownership of execution
-output: named absolute float32 [1,D]
-P0: false

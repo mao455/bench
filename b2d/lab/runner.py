@@ -5,7 +5,9 @@ from b2d import launch
 from .core import *
 from .storage import heartbeat
 
-def run_plan(task='27',policy='hold',start=1001,episodes=1,steps=None,channel='full',root=None,run=None,port=9000,candidate=None,snapshot_dir=None,train=None,checkpoint=None,split='preflight',video=True,stress=None,anchor_dir=None):
+def run_plan(task='27',policy='hold',start=1001,episodes=1,steps=None,channel='full',root=None,run=None,port=9000,candidate=None,snapshot_dir=None,train=None,checkpoint=None,split='preflight',video=True,stress=None,anchor_dir=None,service_module="b2d.lab.service"):
+    if candidate and train:raise LabError('Candidate and learning modes require separate implementations')
+    if service_module not in ('b2d.lab.service','b2d.lab.golf27.service'):raise LabError('Unsupported service module')
     root=Path(root or PROJECT/'data').resolve();run=Path(run or LAB/'runs/PLAN')
     args=launch.parser().parse_args(['--task',str(task),'--policy',policy if policy in ('act','dp') else 'custom','--root',str(root),'--start-episode',str(start),'--episodes',str(episodes)])
     args.channel=channel;args.video=video;args.smoke_steps=steps;args.anchor_dir=Path(anchor_dir) if anchor_dir else None
@@ -18,7 +20,7 @@ def run_plan(task='27',policy='hold',start=1001,episodes=1,steps=None,channel='f
     plan.update(channel=channel,anchor_dir=str(anchor_dir) if anchor_dir else None,task=str(task),policy=policy,start=start,episodes=episodes,policy_steps=steps or protocol()['tasks'][str(task)],expected_seeds=[namespace+int(task)*100000+i-1 for i in range(start,start+episodes)],evaluation_scope='short_preflight' if steps else 'development_full_budget',protocol_match={'official_budget':steps is None,'official_randomization':True,'asset_pool':'shared_asset_pool','split':split,'main_inputs':True},namespace=namespace)
     if policy not in ('act','dp'):
         python=PROJECT/'.envs/policy/bin/python' if candidate or train else PROJECT/'.venv/bin/python'
-        plan['server']=[str(python),'-m','b2d.lab.service','--upstream',str(root/'Bench2Dex'),'--run',str(run),'--port',str(port),'--robot',launch.TASKS[str(task)][1],'--snapshot',str(snapshot_dir or 'PLAN')]
+        plan['server']=[str(python),'-m',service_module,'--upstream',str(root/'Bench2Dex'),'--run',str(run),'--port',str(port),'--robot',launch.TASKS[str(task)][1],'--snapshot',str(snapshot_dir or 'PLAN')]
         if candidate:plan['server']+=['--candidate',str(Path(candidate).resolve().relative_to(PROJECT))]
         if train:plan['server']+=['--mode',train]
         if checkpoint:plan['server']+=['--checkpoint',str(Path(checkpoint).resolve())]
@@ -30,6 +32,11 @@ def _execute(study='first27',task='27',policy='hold',split='preflight',start=100
     if not (sp/'study.json').exists():raise LabError('Initialize the study first')
     if str(task)!='27':raise LabError('This pilot only executes task 27; use plan for 12/34')
     if dry_run:return run_plan(task,policy,start,episodes,steps,root=root,candidate=candidate,train=train,checkpoint=checkpoint,split=split,video=video,stress=stress,channel=channel,anchor_dir=anchor_dir)
+    receipt=read(sp/'study.json').get('execution_authorization',{})
+    if receipt.get('simulation_authorized') is not True or receipt.get('framework_version')!=framework['version'] or receipt.get('deadline',0)<=time.time():
+        raise LabError('Study configuration is not a current execution authorization','authorization_required')
+    if train and receipt.get('training_authorized') is not True:
+        raise LabError('No current training authorization','authorization_required')
     root=Path(root or PROJECT/'data');verify_official(root)
     if channel!='full':
         if not anchor_dir:raise LabError('Non-Full channel needs an explicit anchor directory')
@@ -78,10 +85,14 @@ def _execute(study='first27',task='27',policy='hold',split='preflight',start=100
     env.update(CUDA_VISIBLE_DEVICES='0',PYTHONUNBUFFERED='1',PYTHONDONTWRITEBYTECODE='1',PYTHONNOUSERSITE='1',PYTHONPATH=str(snap)+os.pathsep+plan['cwd'],B2D_AUDIT_DIR=str(run/'audit'),B2D_UPSTREAM_SHA=proto['upstream_sha'],DEX2BENCH_DATASET_ROOT=str(root.resolve()/'dex2bench_dataset'),HF_HUB_DISABLE_IMPLICIT_TOKEN='1',WANDB_MODE='disabled',DEX2BENCH_RECORD_STRIDE='1',DEX2BENCH_RECORD_RES='640',DEX2BENCH_RECORD_JPEG='85')
     write(run/'environment.json',{k:env[k] for k in ('CUDA_VISIBLE_DEVICES','PYTHONPATH','B2D_AUDIT_DIR','B2D_UPSTREAM_SHA','DEX2BENCH_DATASET_ROOT','DEX2BENCH_RECORD_STRIDE','DEX2BENCH_RECORD_RES','DEX2BENCH_RECORD_JPEG')})
     server=sim=None;begin=time.monotonic();last=0
+    deadline=receipt['deadline']
+    receipt_digest=digest(receipt)
     try:
         with (run/'policy.log').open('w') as pl,(run/'simulator.log').open('w') as sl:
-            server=subprocess.Popen(plan['server'],cwd=plan['cwd'],env=env,stdout=pl,stderr=subprocess.STDOUT,start_new_session=True)
+            if time.time()>=deadline:raise TimeoutError('Execution authorization expired before dispatch')
+            server=subprocess.Popen(plan['server'],cwd=snap,env=env,stdout=pl,stderr=subprocess.STDOUT,start_new_session=True)
             while True:
+                if time.time()>=deadline:raise TimeoutError('Execution authorization expired during startup')
                 if server.poll() is not None:raise LabError('Policy exited before ready; inspect policy.log','policy_startup')
                 log=(run/'policy.log').read_text(errors='replace')
                 if f'READY 127.0.0.1:{port}' in log or f'listening on 127.0.0.1:{port}' in log:break
@@ -90,10 +101,13 @@ def _execute(study='first27',task='27',policy='hold',split='preflight',start=100
             sim=subprocess.Popen(plan['simulator'],cwd=plan['cwd'],env=env,stdout=sl,stderr=subprocess.STDOUT,start_new_session=True)
             status.update(state='running',server_pid=server.pid,simulator_pid=sim.pid);write(run/'status.json',status);register('run',key,run,'running',metadata)
             while sim.poll() is None:
+                if time.time()>=deadline:raise TimeoutError('Execution authorization expired')
                 if time.monotonic()-begin>proto['budgets']['per_run_seconds']:raise TimeoutError('Run time budget')
                 if server.poll() not in (None,0):raise LabError('Policy exited; inspect policy.log','policy_failure')
                 if time.monotonic()-last>30:
                     guard=heartbeat(run,500_000_000);last=time.monotonic();verify_snapshot(snap)
+                    if digest(read(sp/'study.json').get('execution_authorization',{}))!=receipt_digest:
+                        raise LabError('Execution authorization changed during run','authorization_drift')
                     if guard['status']=='pause':raise LabError('Storage pause; checkpoint at latest completed batch','storage_pause',True)
                 time.sleep(.5)
             if sim.returncode:raise LabError('Simulator nonzero exit','simulator_failure')
@@ -128,3 +142,7 @@ def execute(*args,**kwargs):
         try:fcntl.flock(guard,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise LabError('Another lab worker holds the GPU lease','worker_busy',True)
         return _execute(*args,**kwargs)
+
+
+def native_fatal(log):
+    return any(line.startswith('[run_policy] FATAL ERROR:') for line in log.splitlines())

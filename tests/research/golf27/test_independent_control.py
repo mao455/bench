@@ -166,19 +166,32 @@ class IndependentControl(unittest.TestCase):
         self.assertEqual(p.recovery_count,1)
         self.assertFalse(p.second_failed)
 
-    def test_current_wrist_identity_refines_before_moving_to_another_view(self):
-        policy=self.policy;policy.reset();policy.t=372;policy.second_started=320
-        policy.last_target=self.layout.initial_target.copy();policy.B=np.array([1.,1.,0.])
-        policy.mesh_memory.calibration={'plane_corrected':[0,0,-.25]};policy.mesh_memory.acquired_tick=371
-        center=np.array([.4,.3,.021]);observation=Obs(policy.last_target.copy(),self.rgb,'')
-        detection=dict(center=center.tolist(),coarse_only=True)
-        with patch.object(policy,'entry_observation',return_value=(detection,{})),patch.object(controller,'held_observe',return_value=([dict(center=center.tolist())],{})),patch.object(controller,'view_plan',return_value=(None,dict(reason='finite_view_search_missed'))) as view,patch.object(policy,'event'):
-            action=policy.act(observation)[0]
-        view.assert_not_called()
-        self.assertTrue(policy.coarse_route)
-        self.assertEqual(policy.mesh.route['waypoints'][0]['name'],'approach')
-        np.testing.assert_allclose(action,observation.q,atol=1e-7)
-        self.assertEqual(policy.control_report['owner'],'independent_view')
+    def test_centered_view_precedes_checked_stationary_wrist_refinement(self):
+        p=self.policy
+        center=[.4,.3,.021]
+        observation=Obs(self.layout.initial_target.copy(),self.rgb,'')
+        detection=dict(center=center,coarse_only=True)
+        route=dict(center=center,box=[1.,1.,0.],table_z_m=-1.,estimated_policy_ticks=51,waypoints=[
+            dict(name=name,q=observation.q.tolist()) for name in ('open_over_target','approach')])
+        for proposed,first in [(route,'open_over_target'),(None,'approach')]:
+            p.reset()
+            p.t=372
+            p.second_started=320
+            p.last_target=observation.q.copy()
+            p.B=np.array(route['box'])
+            p.mesh_memory.calibration={'plane_corrected':[0,0,-.25]}
+            p.mesh_memory.acquired_tick=371
+            with patch.object(p,'entry_observation',return_value=(detection,{})), \
+                 patch.object(controller,'held_observe',return_value=([dict(center=center)],{})), \
+                 patch.object(controller,'view_plan',return_value=(proposed,{})) as view, \
+                 patch.object(p,'event'):
+                action=p.act(observation)[0]
+            view.assert_called_once()
+            self.assertEqual(view.call_args.kwargs['center'],center)
+            self.assertTrue(p.coarse_route)
+            self.assertEqual(p.mesh.route['waypoints'][0]['name'],first)
+            np.testing.assert_allclose(action,observation.q,atol=1e-7)
+            self.assertEqual(p.control_report['owner'],'independent_view')
 
     def test_missing_refinement_gets_one_checked_view_then_bounded_failure(self):
         p=self.policy;p.reset();p.second_started=300;p.coarse_route=True;p.last_target=self.layout.initial_target.copy();p.B=np.array([.5,.2,.1])
@@ -314,6 +327,44 @@ class IndependentControl(unittest.TestCase):
         cv2.line(blank,(280,180),(280,300),(70,70,70),4)
         self.assertEqual(held_sphere.partial_rims(blank,anchor,25.),[])
 
+    def test_corroborated_continuation_needs_current_arcs_and_recent_loaded_fingers(self):
+        import cv2,held_sphere
+        prior=held_sphere.continuation_prior
+        layout=self.layout
+        hand=dict(fingers=[1,2,3])
+        q=layout.initial_target.copy()
+        last=q.copy()
+        last[layout.names.index('right_finger1_joint1')]+=.005
+        w=SimpleNamespace(reference_local=np.array([0.,0.,.11]),last_observed_tick=5,history=[])
+        args=(np.eye(4),layout,hand,q,last)
+        self.assertIsNone(prior(w,6,*args))
+        last[layout.names.index('right_finger2_joint1')]+=.006
+        self.assertIsNotNone(prior(w,6,*args))
+        w.history=[(5,None,None,np.array([.005,0.,.11]))]
+        tracked=prior(w,6,*args)
+        np.testing.assert_allclose(tracked['search'],w.history[0][3])
+        np.testing.assert_allclose(tracked['center'],w.reference_local)
+        np.testing.assert_allclose(prior(w,7,*args)['search'],w.reference_local)
+        self.assertIsNone(prior(w,16,*args))
+        w.reference_local=None
+        self.assertIsNone(prior(w,6,*args))
+        image=np.full((480,640,3),210,np.uint8)
+        estimate=held_sphere.continuation_rim
+        center=np.array([320.,240.])
+        for scale,warm in ((.7,False),(1.1,False),(.45,False),(.7,True),(1.1,True),(.45,True)):
+            image.fill(210)
+            self.assertIsNone(estimate(image,center,25.,scale,warm))
+            cv2.line(image,(295,165),(295,315),(70,70,70),4)
+            self.assertIsNone(estimate(image,center,25.,scale,warm))
+            for dx in (-2,2):
+                image.fill(210)
+                cv2.circle(image,(320+dx,240),25,(105,110,105),-1)
+                cv2.rectangle(image,(318,205),(325,275),(165,165,165),-1)
+                rim=estimate(image,center,25.,scale,warm)
+                self.assertIsNotNone(rim)
+                self.assertAlmostEqual(rim['pixel'][0],320+dx,delta=.8)
+            self.assertIsNone(estimate(image,center+[40,0],25.,scale,warm))
+
     def test_synchronized_closure_keeps_endpoints_and_reduces_midpoint_gap_imbalance(self):
         self.recorded_policy()
         import mesh_arm_route,trimesh
@@ -353,7 +404,8 @@ class IndependentControl(unittest.TestCase):
         start=layout.initial_target.astype(float).copy();goal=start.copy()
         goal[layout.names.index(layout.groups['right_arm'][0])]+=.9
         self.assertEqual(mesh_arm_route.phase_ticks(start,goal,layout,'transport',.015),60)
-        self.assertEqual(mesh_arm_route.phase_ticks(start,goal,layout,'trial_lift',.015),23)
+        # Trial uses its own 0.014 rad step and three extra ramp ticks.
+        self.assertEqual(mesh_arm_route.phase_ticks(start,goal,layout,'trial_lift',.015),68)
         for invalid in (0.,.009,.041,float('inf'),float('nan'),True,None):
             with self.assertRaises(ValueError):policy.configure(dict(transport_arm_step=invalid))
         policy.configure(dict(transport_route='box_visible'))
@@ -677,6 +729,21 @@ class IndependentControl(unittest.TestCase):
         np.testing.assert_array_equal(model_vertices(geometry,0),vertices)
         np.testing.assert_array_equal(geometry.meshes[0][0],vertices)
 
+    def test_current_rim_needs_all_sides_in_this_image(self):
+        import cv2
+        from box_tracker import current_rim
+        rgb=np.random.default_rng(2).integers(0,160,(480,640,3),dtype=np.uint8)
+        corners=np.array([[140,150],[330,150],[330,275],[140,275]],np.int32)
+        cv2.polylines(rgb,[corners],True,(255,255,255),3)
+        ref=cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY)
+        moved=np.roll(rgb,4,axis=1)
+        result=current_rim(moved,corners,ref)
+        np.testing.assert_allclose(result['translation_px'],[4.,0.],atol=.2)
+        for bad in (np.zeros_like(rgb),np.roll(rgb,60,axis=1)):
+            self.assertIsNone(current_rim(bad,corners,ref))
+        moved[120:300,110:178]=0
+        self.assertIsNone(current_rim(moved,corners,ref))
+
     def test_rigid_surface_sampling_starts_only_after_first_ball_handoff(self):
         import support_source
         p=self.policy;source=p.support_source;p.t=100;p.mode='retain';p.radius=.05
@@ -909,6 +976,51 @@ class IndependentControl(unittest.TestCase):
         self.assertEqual(policy.failure_reason,'staged_target_reobservation_failed')
         self.assertEqual(policy.recovery_count,1)
 
+        self.assertEqual(policy.refinement_history,[])
+        self.assertEqual(policy.control_report['reason'],'require_new_refinement_and_route')
+        self.assertEqual(policy.refinement_started,349)
+        with patch.object(controller,'held_observe',return_value=([dict(center=route['center'])],{})), \
+                patch.object(controller,'plan_stage',return_value=(None,{},dict(route=route,tick=352))) as planner, \
+                patch.object(policy,'event'):
+            for _ in range(2):
+                policy.t+=1
+                policy.act(Obs(q.copy(),self.rgb,''))
+            planner.assert_not_called()
+            policy.t+=1
+            policy.act(Obs(q.copy(),self.rgb,''))
+            self.assertIsNone(planner.call_args.args[-2])
+            policy.t+=1
+            with patch.object(controller,'held_observe',return_value=([],{})):
+                policy.act(Obs(q.copy(),self.rgb,''))
+        self.assertIsNone(policy.pending_route)
+        self.assertEqual(policy.recovery_count,2)
+        self.assertIsNotNone(policy.recovery_after)
+
+    def test_retention_cap_requires_two_current_unique_rims_inside_box_and_prior_handoff(self):
+        import cv2
+        p=self.policy;p.reset();p.t=501;p.C=np.array([.61,.09,.06]);p.radius=.05
+        p.B=np.array([.64,.11,.16]);p.box_seen=500;p.first_retention_tick=470
+        p.mesh_memory.calibration={'plane_corrected':[0,0,.75]}
+        self.environment_patch.stop()
+        def cap(x,extra=False):
+            rgb=np.zeros_like(self.rgb['cam_stereo_left'])
+            cv2.circle(rgb,(x,194),15,(255,152,10),-1)
+            if extra:cv2.circle(rgb,(x-34,194),15,(255,152,10),-1)
+            rgb[196:]=0
+            return rgb
+        left=cap(450);right=cap(417)
+        obs=Obs(self.layout.initial_target.copy(),dict(self.rgb,cam_stereo_left=left,cam_stereo_right=right),'')
+        with patch.object(p,'observe_box'),patch.object(controller,'orange',return_value=None),patch.object(p,'wrist_observations',return_value=[]),patch.object(p,'event'):
+            self.assertFalse(p.environment_current(obs))
+            p.second_started=330
+            self.assertTrue(p.environment_current(obs))
+            self.assertEqual(p.environment_report['retention_source'],'current_stereo_orange_cap')
+            for other in (np.zeros_like(right),np.roll(right,7,axis=0),cap(407),cap(420)):
+                self.assertIsNone(controller.retained_orange(left,other,p.B,p.C,p.radius))
+            self.assertIsNone(controller.retained_orange(left,right,p.B+[.3,0,0],p.C,p.radius))
+            self.assertIsNone(controller.retained_orange(left,right,p.B,p.C+[.2,0,0],p.radius))
+            self.assertIsNone(controller.retained_orange(cap(450,True),cap(417,True),p.B+[0,.04,0],p.C+[0,.06,0],p.radius))
+
     def test_current_wrist_retention_survives_overhead_occlusion(self):
         policy=self.policy;policy.reset();policy.t=501;policy.C=np.array([.6,.1,.075]);policy.radius=.05
         policy.B=np.array([.64,.11,.12]);policy.box_seen=500;policy.first_retention_tick=480
@@ -942,6 +1054,28 @@ class IndependentControl(unittest.TestCase):
                 action=policy.act(observation)[0]
             self.assertTrue(policy.second_failed)
             self.assertEqual(action[arm],0)
+
+    def test_first_carry_needs_current_relative_observation_before_motion_or_release(self):
+        import first_ball
+        p=self.policy
+        for stage in ('raise','transport','release'):
+            for ball in (None, np.array([.1,0.,.2]), np.array([0.,0.,.2])):
+                p.reset();p.t=100;p.mode=stage;p.box_seen=99;p.B=np.array([0.,0.,.1])
+                p.C=np.array([0.,0.,.2]);p.carry_local=p.C.copy();p.goal=np.array([.2,0.,.2])
+                q=self.layout.initial_target.copy();finger=self.layout.names.index('right_finger2_joint1')
+                q[finger]=.5;p.last_target=q.copy()
+                detection=None if ball is None else dict(center=ball,radius=.05)
+                with patch.object(first_ball,'orange',return_value=detection),patch.object(p,'wrist_observations',return_value=[]),patch.object(first_ball,'multiview',return_value=None),patch.object(p,'observe_box',return_value=None),patch.object(first_ball,'minimum_hand_z',return_value=-.1),patch.object(p,'event'):
+                    action=first_ball.Policy.act(p,Obs(q,self.rgb,''))[0]
+                    if ball is None or ball[0]>.05:
+                        np.testing.assert_array_equal(action,q)
+                        self.assertFalse(p.release_authorized)
+                        for _ in range(10):
+                            p.t+=1;p.box_seen+=1;first_ball.Policy.act(p,Obs(q,self.rgb,''))
+                        self.assertEqual(p.mode,'first_failed')
+                    elif stage=='release':
+                        self.assertTrue(p.release_authorized)
+                        self.assertLess(action[finger],q[finger])
 
     def test_first_ball_stale_box_prevents_release(self):
         import first_ball
@@ -1028,6 +1162,132 @@ class IndependentControl(unittest.TestCase):
                 policy.act(Obs(policy.last_target.copy(),self.rgb,''))
         np.testing.assert_array_equal(policy.B,[0,0,.2])
         np.testing.assert_array_equal(policy.mesh.route['box'],[1,1,0])
+
+    def test_brake_on_unknown_load_keeps_closed_fingers_but_cancels_arm_error(self):
+        p=self.policy;p.reset();p.t=500;p.B=np.array([1.,1.,.1])
+        finger=self.layout.names.index('right_finger2_joint1')
+        arm=self.layout.names.index('right_arm_joint_0')
+        q=self.layout.initial_target.copy();q[finger]=.19
+        p.last_target=q.copy();p.last_target[finger]=.20;p.last_target[arm]=.02
+        p.mesh=SimpleNamespace(index=0,route=dict(table_z_m=-1.,waypoints=[dict(name='transport')]))
+        with patch.object(controller,'checked_segment',return_value=(True,dict())) as guard:
+            command=p.issue(Obs(q,self.rgb,''),q,'independent_terminal',hold_measured=True)[0]
+        self.assertAlmostEqual(command[finger],.20)
+        self.assertAlmostEqual(command[arm],0.)
+        np.testing.assert_allclose(guard.call_args.args[3],command)
+
+    def test_bimanual_carry_needs_current_sphere_and_two_sided_response(self):
+        import bimanual
+        p=self.policy
+        q=self.layout.initial_target.copy()
+        box=np.array([.5,.3,.16])
+        p.B=box
+        p.mesh_memory.calibration={'plane_corrected':[0.,0.,.75]}
+        goal=q.copy()
+        goal[self.layout.names.index('left_arm_joint_0')]=.04
+        p.event=lambda *a,**kw:None
+        for case in ('ready','unknown','static','one_hand','no_trial','lost_box','slip'):
+            p.t=20
+            p.last_target=q.copy()
+            for side in ('left','right'):
+                if side=='right' and case=='one_hand':continue
+                p.last_target[self.layout.names.index(side+'_finger2_joint3')]=.01
+            c=bimanual.Carry(p,[('carry',goal)],np.r_[bimanual.LOCAL,.075],
+                               np.array([1.,1.,0.,.035]),0.,box)
+            c.acquired=case!='no_trial'
+            c.origin=(bimanual.LOCAL-[0.,0.,.05],bimanual.LOCAL-[0.,0.,.05])
+            ball=bimanual.LOCAL.copy()
+            if case=='static':ball[2]-=.05
+            if case=='slip':ball[0]+=.03
+            if case=='unknown':ball=None
+            with patch.object(bimanual,'in_hands',return_value=ball):
+                for k in range(3):
+                    p.t+=1
+                    cmd=c.step(p,Obs(q,self.rgb,''),case!='lost_box',True)
+                    if k<2:self.assertIsNone(cmd)
+                self.assertEqual(cmd is not None,case=='ready',case)
+                if case!='ready':
+                    for _ in range(10):
+                        p.t+=1
+                        self.assertIsNone(c.step(p,Obs(q,self.rgb,''),case!='lost_box',True))
+                    self.assertTrue(c.finished)
+
+    def test_bimanual_release_requires_current_retention_and_clear_drop(self):
+        import bimanual
+        p=self.policy
+        q=self.layout.initial_target.copy()
+        p.B=bimanual.LOCAL-[0.,0.,.13]
+        p.mesh_memory.calibration={'plane_corrected':[0.,0.,.75]}
+        p.event=lambda *a,**kw:None
+        for case in ('ready','no_retention','blocked','outside'):
+            p.t=10
+            p.last_target=q.copy()
+            for side in ('left','right'):
+                p.last_target[self.layout.names.index(side+'_finger2_joint3')]=.01
+            box=p.B.copy()
+            if case=='outside':box[0]+=.05
+            c=bimanual.Carry(p,[('release',q)],np.r_[bimanual.LOCAL,.075],
+                              np.array([1.,1.,0.,.035]),0.,box)
+            c.acquired=True
+            c.origin=(bimanual.LOCAL-[0.,0.,.05],bimanual.LOCAL-[0.,0.,.05])
+            with patch.object(bimanual,'in_hands',return_value=bimanual.LOCAL), \
+                 patch.object(bimanual,'drop_clear',return_value=(case!='blocked',{})):
+                for _ in range(3):
+                    p.t+=1
+                    c.step(p,Obs(q,self.rgb,''),True,case!='no_retention')
+                self.assertEqual(c.releasing,case=='ready',case)
+
+    def test_confirmed_golf_identity_is_only_available_on_open_soccer_approach(self):
+        p=self.policy
+        p.t=752
+        p.third_started=730
+        p.B=np.array([.45,.25,.15])
+        delta=np.array([.01,.05,-.11])
+        obs=Obs(self.layout.initial_target.copy(),self.rgb,'')
+        for stage in ('open','reach','descend','close','trial','carry','release'):
+            p.mode='third_'+stage
+            p.carry=SimpleNamespace(finished=False,index=0,route=[(stage,obs.q)],
+                                    step=lambda *args: None)
+            for count in (14,15):
+                p.delivery.history=[(700+t,delta) for t in range(count)]
+                with patch.object(controller,'retained_golf',return_value=None) as check, \
+                     patch.object(p,'issue'):
+                    p.observe_third(obs,True)
+                ref=check.call_args.args[3]
+                if count==15 and stage in ('open','reach','descend'):
+                    np.testing.assert_allclose(ref,delta)
+                else:
+                    self.assertIsNone(ref)
+
+    def test_withdrawal_needs_current_stable_and_open_retention(self):
+        window=controller.Retention()
+        box=np.array([.4,.2,.15])
+        center=box+[.01,.05,-.11]
+        for tick in range(14):
+            self.assertFalse(window.update(tick,center,box,True))
+        self.assertFalse(window.update(14,center+[.02,0.,0.],box,True))
+        self.assertFalse(window.update(15,center,box,False))
+        for tick in range(16,30):
+            self.assertFalse(window.update(tick,center,box,True))
+        self.assertTrue(window.update(30,center,box,True))
+        self.assertFalse(window.update(32,center,box,True))
+        self.assertFalse(window.update(33,None,box,True))
+
+    def test_terminal_hold_preserves_original_withdrawal_failure(self):
+        p=self.policy
+        p.reset()
+        p.t=810
+        p.second_started=300
+        p.second_failed=True
+        p.mode='second_withdraw'
+        p.failure_reason='bounded_phase_progress_exhausted'
+        p.last_target=self.layout.initial_target.copy()
+        p.mesh=SimpleNamespace(active=False,route=dict(table_z_m=-1.),index=0)
+        p.B=np.array([1.,1.,.1])
+        self.environment_patch.stop()
+        with patch.object(p,'environment_current',return_value=False),patch.object(p,'event'):
+            p.act(Obs(p.last_target,self.rgb,''))
+        self.assertEqual(p.control_report['reason'],'bounded_phase_progress_exhausted')
 
     def test_environment_failure_revokes_pending_release_from_measured_state(self):
         self.environment_patch.stop()

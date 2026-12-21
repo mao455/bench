@@ -1,4 +1,5 @@
 import importlib.util,json,sys,unittest
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
 import numpy as np
@@ -202,6 +203,53 @@ class CurrentClosure(unittest.TestCase):
 
 
 class TrialLift(unittest.TestCase):
+    def test_trial_ramp_consumes_budget_and_vanished_response_vetoes_motion(self):
+        s,p,o=CartesianPhase().fixture()
+        s.route['waypoints']=[dict(name='trial_lift',q=[.13,0.]),dict(name='transport',q=[.18,0.])]
+        ticks=module.phase_ticks(o.q,[.13,0.],p.layout,'trial_lift')
+        self.assertEqual(ticks,13)
+        p.robot.pose=lambda named:np.array([[1,0,0,0],[0,1,0,0],[0,0,1,named['arm']*.5],[0,0,0,1.]])
+        for t in range(ticks):
+            p.t=t+1
+            target,report=s.step(p,o,dict(center=[0.,0.,o.q[0]*.5],tick=t))
+            self.assertLessEqual(target[0]-p.last_target[0],.014+1e-8)
+            p.last_target=target;o.q=target.copy()
+        self.assertEqual(s.index,1)
+        s.grasp['fingers']=[1];p.layout.names[1]='right_finger1_joint1'
+        p.layout.groups['right_hand']=[p.layout.names[1]]
+        p.t+=1
+        target,report=s.step(p,o,dict(center=[0.,0.,.065],tick=p.t-1))
+        np.testing.assert_array_equal(target,p.last_target)
+        self.assertEqual(report['holding']['reason'],'no_remaining_finger_response')
+        self.assertFalse(report['held_witness'])
+
+    def test_loaded_progress_pauses_and_finishes_the_ramp_before_release(self):
+        s,p,o=CartesianPhase().fixture()
+        s.route.update(loaded_phase_arm_step=.015,waypoints=[
+            dict(name='transport',q=[.15,0.],cartesian_nodes=[[.15,0.]]),
+            dict(name='release',q=[.15,.2])])
+        pose=np.eye(4)
+        for t in range(5):
+            pose[2,3]=t*.01
+            s.witness.update(t,dict(center=[0,0,t*.01],tick=t),pose)
+        p.robot.pose=lambda named:pose
+        with patch.object(s,'check_box',return_value=(True,{})):
+            history=[0.]
+            for t in range(5,30):
+                p.t=t+1
+                detection=None if t==8 else dict(center=[0,0,.04],tick=t)
+                target,report=s.step(p,o,detection)
+                history.append(target[0])
+                p.last_target=target;o.q=target.copy()
+                if s.index:break
+        self.assertEqual(s.index,1)
+        self.assertAlmostEqual(history[-1],.15)
+        self.assertEqual(history[3:7],[history[3]]*4)
+        v=np.diff(history)
+        self.assertLessEqual(v.max(),.015+1e-9)
+        self.assertLess(v[0],v[1])
+        self.assertLess(v[-1],v[-2])
+
     def test_loaded_nodes_keep_rate_load_gate_and_single_phase_age(self):
         for name in ('transport_raise','transport'):
             with self.subTest(stage=name):
@@ -412,6 +460,36 @@ class TrialLift(unittest.TestCase):
     def test_empty_hand_never_becomes_holding(self):
         w=module.LiftWitness([0,0,0]);P=np.eye(4)
         for t in range(20):P[2,3]=t*.01;held,_=w.update(t,None,P);self.assertFalse(held)
+    def test_braking_tail_requires_continuous_matched_motion(self):
+        for case in ('braking','missing','static','slip','unequal','response_lost'):
+            w=module.LiftWitness([0,0,0])
+            pose=np.eye(4)
+            w.start_trial(0,[0,0,0],pose)
+            for t in range(14):
+                z=[.048,.054,.057,.059][t-10] if t>=10 else 0.
+                pose[2,3]=.059 if case=='static' else z
+                x=.0025 if t==10 else .004 if case=='slip' and t==12 else 0.
+                height=pose[2,3]-(.003 if case=='unequal' and t==10 else 0.)
+                seen=t>=10 and not (case=='missing' and t==11)
+                held,report=w.update(t,dict(tick=t,center=[x,0.,height]) if seen else None,
+                                     pose,not (case=='response_lost' and t==4))
+            self.assertEqual(held,case=='braking',case)
+
+    def test_occluded_start_requires_current_motion_and_continuous_corroboration(self):
+        for case in ('valid','no_response','expired','slip','static','missing','no_fit'):
+            w=module.LiftWitness([0,0,0])
+            pose=np.eye(4)
+            if case!='no_fit':w.start_trial(0,[0,0,0],pose)
+            end=24 if case=='expired' else 12
+            for t in range(end+1):
+                pose[2,3]=.05 if case=='static' else t*.0045
+                center=[.008 if case=='slip' else 0.,0.,pose[2,3]]
+                seen=t>=end-2 and not (case=='missing' and t==end-1)
+                held,r=w.update(t,dict(tick=t,center=center) if seen else None,pose,
+                                not (case=='no_response' and t==3))
+            self.assertEqual(held,case=='valid',case)
+            if held:self.assertEqual(r['reason'],'closure_to_trial_comotion')
+
     def test_current_comotion_can_pass_after_real_rise(self):
         w=module.LiftWitness([0,0,0]);P=np.eye(4);held=False
         for t in range(5):

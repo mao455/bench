@@ -60,7 +60,85 @@ def partial_rims(image,pixel,expected_radius):
     return out
 
 
-def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021,supported=False):
+def continuation_rim(image,pixel,radius,sigma=.7,warm=False):
+    """Fit a new boundary on current pixels. The prior only seeds the search.
+
+    Subpixel gradient centroids work across thin arc fragments. Reject poorly
+    conditioned arcs even when a local fit has a small radial residual.
+    """
+    # Near the container the red-brown wall can match the ball in luma.
+    # Increase the warm background contrast on the current pixels only.
+    channel=(np.clip(2*image[:,:,0].astype(np.int16)-image[:,:,2],0,255).astype(np.uint8)
+             if warm else cv2.cvtColor(image,cv2.COLOR_RGB2GRAY))
+    gray=cv2.GaussianBlur(channel,(3,3),sigma).astype(np.float32)
+    gx=cv2.Sobel(gray,cv2.CV_32F,1,0)
+    gy=cv2.Sobel(gray,cv2.CV_32F,0,1)
+    angles=np.arange(120)*(np.pi/60)
+    rays=np.c_[np.cos(angles),np.sin(angles)]
+    offsets=np.arange(-5,5.01,.5)
+    fitted=np.r_[pixel,radius]
+    def sample(data,xy):
+        return cv2.remap(data,xy.astype(np.float32),None,cv2.INTER_LINEAR)
+    for i in range(4):
+        coords=fitted[:2]+rays[:,None,:]*(fitted[2]+offsets[None,:,None])
+        if np.any(coords<2) or np.any(coords>=np.array(gray.shape[::-1])-2):return None
+        x=sample(gx,coords);y=sample(gy,coords)
+        dot=x*rays[:,0,None]+y*rays[:,1,None]
+        valid=(dot>65)&(dot>.9*np.hypot(x,y))
+        a=valid*dot*(1.-.035*np.abs(offsets))
+        peak=np.argmax(a,axis=1)
+        w=(np.abs(np.arange(len(offsets))-peak[:,None])<=2)*np.maximum(dot,0)
+        dist=(w@offsets)/np.maximum(w.sum(1),1e-10)
+        keep=(a.max(1)>0)&(abs(dist)<(4.6,3.5,2.5,2.)[i])
+        if keep.sum()<22:return None
+        step=np.linalg.lstsq(np.c_[rays[keep],np.ones(keep.sum())],dist[keep],rcond=None)[0]
+        measured=fitted[:2]+rays[keep]*(fitted[2]+dist[keep,None])
+        fitted+=step
+        if abs(fitted[2]-radius)>5 or np.linalg.norm(fitted[:2]-pixel)>7:return None
+    # Remove protruding finger edges by fitting a robust radial model.
+    # Retain only well-distributed current gradients, then re-fit the sphere
+    # from the measured points (never use the predicted circle as data).
+    if len(measured)<40:return None
+    for _ in range(4):
+        delta=measured-fitted[:2]
+        length=np.linalg.norm(delta,axis=1)
+        error=length-fitted[2]
+        weight=1./np.hypot(1.,error/.45)
+        jac=np.c_[delta/np.maximum(length[:,None],1e-9),np.ones(len(length))]
+        fitted+=np.linalg.lstsq(jac*weight[:,None],error*weight,rcond=None)[0]
+    if abs(fitted[2]-radius)>5 or np.linalg.norm(fitted[:2]-pixel)>7:return None
+    good=abs(np.linalg.norm(measured-fitted[:2],axis=1)-fitted[2])<=.95
+    if good.mean()<.72:return None
+    measured=measured[good]
+    keep[keep]=good
+    spread=float(np.linalg.eigvalsh(np.cov(rays[keep].T))[0])
+    if keep.sum()<40 or spread<.095:return None
+    return dict(boundary=measured.astype(np.float32).reshape(-1,1,2),
+                pixel=fitted.tolist(),coverage=float(keep.mean()),direction_variance=spread)
+
+
+def continuation_prior(witness,tick,palm,layout,grasp,measured,last):
+    """Finger deflection corroborates a visual track, never establishes one."""
+    if (witness.reference_local is None or witness.last_observed_tick is None or
+            not 0<tick-witness.last_observed_tick<=10):
+        return None
+    residual=np.asarray(last)-np.asarray(measured)
+    deflections=[]
+    for finger in grasp.get('fingers',()):
+        indices=[i for i,name in enumerate(layout.names) if name.startswith(f'right_finger{finger}_')]
+        deflections.append(float(np.linalg.norm(residual[indices])))
+    if not np.isfinite(deflections).all() or sum(x>.003 for x in deflections)<2:return None
+    center=palm[:3,:3]@witness.reference_local+palm[:3,3]
+    if not np.isfinite(center).all():return None
+    # Move the search window, but keep the original reference and all
+    # acceptance checks fixed so successive shifts cannot authorize drift.
+    search=center
+    if witness.history and tick==witness.history[-1][0]+1:
+        search=palm[:3,:3]@witness.history[-1][3]+palm[:3,3]
+    return dict(center=center,search=search,deflections_rad=deflections)
+
+
+def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021,supported=False,continuation=None):
     if anchor is None or support_z is None:return [],dict(reason='missing_current_search_prior_or_support')
     camera=prior['camera'];image=obs.rgb['cam_wrist_right'];K=np.array(camera['fisheye_camera_matrix']);D=np.array(camera['fisheye_distortion_coefficients']);gray=cv2.cvtColor(image,cv2.COLOR_RGB2GRAY);hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV);edges=cv2.Canny(gray,40,110);contours,_=cv2.findContours(edges,cv2.RETR_LIST,cv2.CHAIN_APPROX_NONE);extra=neutral_contours(image);edge_reports=dict(source='stable_gray_regions',count=len(extra));contours=list(contours)+extra;named=dict(zip(names,map(float,obs.q)));parent=robot.pose(named,camera['parent_link']);mount=np.eye(4);mount[:3,:3]=Rotation.from_euler('xyz',camera['offset_rpy']).as_matrix();mount[:3,3]=camera['offset_xyz'];T=parent@mount;poses=geometry.poses(named);hypotheses=[];checks=[]
     if supported:
@@ -77,7 +155,27 @@ def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021,supporte
                 rims=partial_rims(image,pixel,expected_radius)
                 candidates.extend((rim['boundary'],{key:value for key,value in rim.items() if key!='boundary'}) for rim in rims)
                 edge_reports['measured_partial_rims']=len(rims)
+    # Try the corroborated current rim only if the ordinary observer
+    # found no valid sphere. Never break a tie or override observed loss.
+    if continuation is not None and not supported:
+        candidates.extend((None,(scale,warm)) for warm in (False,True) for scale in (.7,1.1,.45))
     for contour,partial in candidates:
+        tracking=contour is None
+        if tracking:
+            if hypotheses:break
+            prior_center=continuation['center']
+            local=T[:3,:3].T@(continuation.get('search',prior_center)-T[:3,3])
+            distance=float(np.linalg.norm(local))
+            if local[2]<=.03 or not .07<distance<1.2:break
+            pixel=cv2.fisheye.projectPoints(local.reshape(1,1,3),np.zeros(3),np.zeros(3),K,D)[0].reshape(2)
+            expected=radius/distance*K[0,0]
+            if not np.isfinite(pixel).all() or not 10<=expected<=45:break
+            scale,warm=partial
+            partial=continuation_rim(image,pixel,expected,scale,warm)
+            if partial is None:continue
+            partial.update(sigma_px=scale,warm_contrast=warm)
+            contour=partial.pop('boundary')
+            partial['deflections_rad']=continuation['deflections_rad']
         if len(contour)<12:continue
         area=cv2.contourArea(contour)
         if not 25<area<7000:continue
@@ -89,6 +187,7 @@ def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021,supporte
         fit=sphere_from_contour(contour,K,D,radius)
         if fit is None or fit['angular_residual_rad']>.010 or not .07<fit['range_m']<1.2:continue
         C=T[:3,:3]@fit['center_camera_m']+T[:3,3];support_error=abs(float(C[2]-support_z-radius))
+        if tracking and (fit['angular_residual_rad']>.006 or np.linalg.norm(C-prior_center)>.008):continue
         if supported:
             (u,v),(a,b),angle=cv2.fitEllipse(contour)
             if min(a,b)/max(a,b)<.70 or not .65<area/(np.pi*a*b/4)<1.3:continue
@@ -118,7 +217,9 @@ def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021,supporte
         angular_error=max(fit['angular_residual_rad'],1.5/float(K[0,0]));range_error=float(radius*abs(np.cos(fit['angular_radius_rad']))/np.sin(fit['angular_radius_rad'])**2*angular_error)
         hypotheses.append(dict(center=C.tolist(),radius=radius,source='current_wrist_bearing_supported_sphere' if supported else 'nominal_wrist_fisheye_sphere',support_error_m=support_error,angular_residual_rad=fit['angular_residual_rad'],range_m=fit['range_m'],mount_uncertainty_m=float(mount_uncertainty),silhouette_range_uncertainty_m=range_error,uncertainty_m=range_error+float(mount_uncertainty),robot_gap_m=gap,pixel_bounds=[x,y,w,h],score=fit['angular_residual_rad']))
         if partial is not None:hypotheses[-1].update(source='current_partial_wrist_silhouette',partial_rim=partial,score=-partial['coverage']+fit['angular_residual_rad'])
+        if tracking:hypotheses[-1]['source']='current_corroborated_rim'
     hypotheses.sort(key=lambda r:('partial_rim' in r,r['score']));unique=[]
     for r in hypotheses:
         if not any(np.linalg.norm(np.array(r['center'])-x['center'])<.012 for x in unique):unique.append(r)
-    return unique,dict(reason='unique_current_wrist_sphere' if len(unique)==1 else 'ambiguous_or_unobserved',checks=checks,edge_proposals=edge_reports,scope='known sphere radius and nominal camera mount; 5mm/axis and1deg/axis randomization unobserved, no actual extrinsics or object truth')
+    return unique,dict(continuation_accepted=len(unique)==1 and unique[0]['source']=='current_corroborated_rim',
+                       reason='unique_current_wrist_sphere' if len(unique)==1 else 'ambiguous_or_unobserved',checks=checks,edge_proposals=edge_reports,scope='known sphere radius and nominal camera mount; 5mm/axis and1deg/axis randomization unobserved, no actual extrinsics or object truth')

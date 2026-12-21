@@ -33,6 +33,16 @@ class RemainingEndpointGuards(unittest.TestCase):
         self.assertEqual(report['stage'],'transport_raise')
         self.assertEqual(route,before)
 
+    def test_loaded_height_reserve_is_reapplied_after_endpoint_fit(self):
+        p,route=self.fixture()
+        route.update(loaded_box_height_reserve_m=.035,planning_box_height_reserve_m=.01)
+        with patch.object(current_endpoint,'segment',return_value=(True,{})) as segment, \
+             patch.object(loaded_visibility,'BoxViews',return_value=lambda q:[5,5]), \
+             patch.object(current_endpoint,'drop_clear',return_value=(True,{})):
+            valid,_=current_endpoint.check_remaining(p,route,0,np.zeros(2),time.monotonic()+5)
+        self.assertTrue(valid)
+        self.assertEqual([call.args[5][2] for call in segment.call_args_list],[.01,.035,.035,.035])
+
     def test_lost_visibility_and_drop_obstruction_remain_rejections(self):
         for views,drop,reason in ((0,True,'current_endpoint_loaded_path_rejected'),(5,False,'current_endpoint_drop_rejected')):
             p,route=self.fixture()

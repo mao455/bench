@@ -6,10 +6,10 @@ import numpy as np
 import trimesh
 from scipy.optimize import least_squares
 
-from mesh_arm_route import drop_clear, phase_ticks, segment, synchronized_closure
+from mesh_arm_route import extent_vertices, drop_clear, phase_ticks, segment, synchronized_closure
 
 
-def fit_endpoint(p, closed, grasp, center, deadline):
+def fit_endpoint(p, closed, grasp, center, deadline, opening, table_z):
     """Keep the arm fixed and fit only the existing necessary finger joints."""
     original = np.asarray(closed, float)
     fitted = original.copy()
@@ -46,12 +46,101 @@ def fit_endpoint(p, closed, grasp, center, deadline):
             bounds=(np.maximum(p.layout.lower[ids] + .08, initial - .2),
                     np.minimum(p.layout.upper[ids] - .08, initial + .2)),
             max_nfev=35, diff_step=1e-3)
+        # Synchronization re-times each finger along its own open-to-closed
+        # line. Penalize low points on that line, then check the actual nodes
+        # and the complete remaining route independently as before.
+        vertices = extent_vertices(p.routes.geometry, index)
+        start = np.asarray(opening)[ids]
+        def swept_gap(values):
+            heights = []
+            for u in np.linspace(.1, 1., 10):
+                q = original.copy()
+                q[ids] = start + u * (values - start)
+                pose = p.robot.pose(dict(zip(p.layout.names, q)), link)
+                heights.append((vertices @ pose[2, :3]).min() + pose[2, 3] - table_z)
+            return np.asarray(heights)
+
+        # Thumb tracking can consume over 0.5 mm of nominal sweep clearance.
+        margin = .0043 if finger == 1 else .0035
+        raw_gap = float(swept_gap(fit.x).min())
+        if raw_gap < margin:
+            def guarded(values):
+                return np.r_[residual(values), 5. * np.minimum(0., swept_gap(values) - margin)]
+            fit = least_squares(guarded, fit.x,
+                bounds=(np.maximum(p.layout.lower[ids] + .08, initial - .2),
+                        np.minimum(p.layout.upper[ids] - .08, initial + .2)),
+                max_nfev=30, diff_step=1e-3)
+        # Recover opposing tip undercut lost when fitting near a mesh face change.
+        # All starts use the same planned joint margin and table checks.
+        if finger in (1,2):
+            palm = p.robot.pose(dict(zip(p.layout.names, original)))
+            def support_residual(values):
+                observed,_,direction=surface(values)
+                lateral = float(palm[:3,1] @ direction) * (grasp['radius_m']+observed[0])
+                edge = min(0., lateral-.008) if finger==1 else 0.
+                return np.r_[2.*(observed[0]-target_gap),observed[1]+depth,1.4*edge,
+                             5.*np.minimum(0.,swept_gap(values)-margin),
+                             .001*(values-initial)]
+            limits=(np.maximum(p.layout.lower[ids]+.08,initial-.35),
+                    np.minimum(p.layout.upper[ids]-.08,initial+.35))
+            offsets=([.06,0.,-.05,-.05],[0.,.03,-.09,.09],[.12,.08,.06,-.08],[-.08,.08,.12,.08])
+            if finger==2:offsets=([0.,-.12,.15,-.13],[.05,.1,-.2,.16],[0.,-.1,-.18,.3])
+            for offset in offsets:
+                test=least_squares(support_residual,np.clip(initial+offset,*limits),
+                                   bounds=limits,max_nfev=32,diff_step=.001,gtol=1e-9)
+                if (np.linalg.norm(support_residual(test.x))<np.linalg.norm(support_residual(fit.x))
+                        and surface(test.x)[1]>=.5):
+                    fit=test
+        # A proximal phalanx can push the ball out before a tip arrives.
+        # Limit its inward travel relative to the commanded tip preload.
+        others = {}
+        for suffix in ('link3','link4'):
+            name = f'right_finger{finger}_{suffix}'
+            j = p.routes.geometry.names.index(name)
+            others[name] = trimesh.Trimesh(*p.routes.geometry.meshes[j], process=False)
+
+        def chain_gaps(values):
+            q = fitted.copy()
+            q[ids] = values
+            named = dict(zip(p.layout.names, q))
+            result = []
+            for name, shape in others.items():
+                pose = p.robot.pose(named, name)
+                local = pose[:3, :3].T @ (center - pose[:3, 3])
+                _, distances, _ = trimesh.proximity.closest_point(shape, local[None, :])
+                result.append(distances[0] - grasp['radius_m'])
+            return np.asarray(result)
+
+        prior_gaps = chain_gaps(fit.x)
+        if min(prior_gaps) < target_gap - .001:
+            seed = fit.x.copy()
+            def combined(values):
+                obs, _, _ = surface(values)
+                return np.r_[2.*(obs[0]-target_gap), obs[1]+depth,
+                             1.5*np.minimum(0., chain_gaps(values)-target_gap),
+                             5.*np.minimum(0., swept_gap(values)-margin),
+                             .001*(values-seed)]
+            fit = least_squares(combined, seed,
+                bounds=(np.maximum(p.layout.lower[ids]+.08, initial-.35),
+                        np.minimum(p.layout.upper[ids]-.08, initial+.35)),
+                max_nfev=40, diff_step=1e-4, gtol=1e-9)
+            if finger==3 and surface(fit.x)[1]<.5:
+                low=np.maximum(p.layout.lower[ids]+.08,initial-.35)
+                high=np.minimum(p.layout.upper[ids]-.08,initial+.35)
+                for shift in ([.1,-.1,-.17,.1],[-.14,.12,.2,.1],[0.,.05,.1,-.2]):
+                    alt=least_squares(combined,np.clip(initial+shift,low,high),bounds=(low,high),
+                                      max_nfev=40,diff_step=1e-4,gtol=1e-9)
+                    if surface(alt.x)[1]>=.5 and (surface(fit.x)[1]<.5 or
+                            np.linalg.norm(combined(alt.x))<np.linalg.norm(combined(fit.x))):
+                        fit=alt
         if not np.isfinite(fit.x).all():
             return None, dict(reason='current_endpoint_nonfinite')
         before, _, _ = surface(initial)
         after, alignment, direction = surface(fit.x)
         reports.append(dict(finger=finger, original_gap_height_m=before.tolist(),
-                            fitted_gap_height_m=after.tolist(), normal_alignment=alignment,
+                            chain_before_m=prior_gaps.tolist(), chain_after_m=chain_gaps(fit.x).tolist(),
+                            initial_sweep_m=raw_gap, fitted_sweep_m=float(swept_gap(fit.x).min()),
+                            fitted_gap_height_m=after.tolist(), normal_alignment=alignment, palm_lateral_m=float(p.robot.pose(dict(zip(p.layout.names, original)))[:3,1]@direction)*(grasp["radius_m"]+after[0]),
                             joint_change_rad=(fit.x - initial).tolist(), nfev=fit.nfev))
         if abs(after[0] - target_gap) > .002 or after[1] >= 0. or alignment < .5:
             return None, dict(reason='current_endpoint_surface_fit_rejected', fingers=reports)
@@ -69,8 +158,10 @@ def fit_endpoint(p, closed, grasp, center, deadline):
 def check_remaining(p, route, index, opening, deadline):
     """Recheck every changed segment, loaded visibility, carried clearance and drop."""
     from loaded_visibility import BoxViews
+    from path_progress import loaded_profile
     box = np.asarray(p.B, float)
     planning_box = box + [0., 0., route.get('planning_box_height_reserve_m', .01)]
+    loaded_box = box + [0., 0., route.get('loaded_box_height_reserve_m', planning_box[2]-box[2])]
     grasp = route['grasp']
     local = np.asarray(grasp['center_local_m'])
     gravity = np.asarray(route['orientation']).T @ [0., 0., 1.]
@@ -79,6 +170,8 @@ def check_remaining(p, route, index, opening, deadline):
     reports = []
     for stage in route['waypoints'][index:]:
         name = stage['name']
+        if name in ('transport_raise', 'transport', 'release', 'withdraw'):
+            planning_box = loaded_box
         weak_age = longest = 0
         minimum_visible = 5
         minimum_load_gap = float('inf')
@@ -95,7 +188,8 @@ def check_remaining(p, route, index, opening, deadline):
             if name in ('transport_raise', 'transport'):
                 ticks = phase_ticks(previous, target, p.layout, 'transport',
                                     route.get('loaded_phase_arm_step', route.get('transport_arm_step', .04)))
-                for fraction in np.linspace(0., 1., ticks + 1):
+                fractions = loaded_profile(ticks) if 'loaded_phase_arm_step' in route else np.linspace(0., 1., ticks + 1)
+                for fraction in fractions:
                     if time.monotonic() >= deadline:
                         return False, dict(reason='current_endpoint_timeout')
                     q = previous + fraction * (target - previous)
@@ -139,7 +233,7 @@ def prepare_endpoint_route(p, route, index, opening, center):
     revised = copy.deepcopy(route)
     grasp = revised['grasp']
     original = np.asarray(revised['waypoints'][index]['q'])
-    closed, fit = fit_endpoint(p, original, grasp, center, deadline)
+    closed, fit = fit_endpoint(p, original, grasp, center, deadline, opening, revised['table_z_m'])
     if closed is None:
         return None, fit
     hand = [p.layout.names.index(name) for name in p.layout.groups['right_hand']]

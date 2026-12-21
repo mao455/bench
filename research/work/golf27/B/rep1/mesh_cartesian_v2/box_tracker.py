@@ -57,3 +57,31 @@ class BoxTracker:
    self.points=None;self.misses+=1;return None
   self.corners=chosen;self.misses=0;mask=np.zeros(gray.shape,np.uint8);cv2.fillConvexPoly(mask,chosen.astype(np.int32),255);mask=cv2.erode(mask,np.ones((7,7),np.uint8));appearance=cv2.inRange(hsv,np.array([0,22,70]),np.array([43,190,255]));mask=cv2.bitwise_and(mask,appearance);self.points=cv2.goodFeaturesToTrack(gray,100,.01,5,mask=mask)
   u,v=chosen.mean(axis=0);C=base([(u-320)*.90/F,-(v-240)*.90/F,.90]);self.last=dict(center=C,corners=chosen.tolist(),source=source,uncertainty=.04,border_support=boundary(chosen));return self.last
+
+
+def current_rim(image,reference,template):
+    """Recover translation only when the original four sides still match."""
+    if reference is None or template is None:return None
+    gray=cv2.cvtColor(image,cv2.COLOR_RGB2GRAY)
+    edges=cv2.Canny(cv2.GaussianBlur(gray,(5,5),0),30,80)
+    corners=np.asarray(reference,float)
+    if corners.shape!=(4,2) or not np.isfinite(corners).all():return None
+    pts=np.array([a+np.linspace(0.,1.,30)[:,None]*(b-a)
+                  for a,b in zip(corners,np.roll(corners,-1,axis=0))],np.float32)
+    if np.any(pts<12) or np.any(pts>=np.array(gray.shape[::-1])-12):return None
+    p=pts.reshape(-1,1,2)
+    q,ok,err=cv2.calcOpticalFlowPyrLK(template,gray,p,None,winSize=(17,17),maxLevel=2)
+    back,again,_=cv2.calcOpticalFlowPyrLK(gray,template,q,None,winSize=(17,17),maxLevel=2)
+    good=(ok*again).ravel().astype(bool)&(err.ravel()<12)&(np.linalg.norm(back-p,axis=2).ravel()<1.)
+    if good.sum()<60:return None
+    diff=(q-p).reshape(-1,2)
+    shift=np.median(diff[good],axis=0)
+    agree=good&(np.linalg.norm(diff-shift,axis=1)<1.5)
+    sides=agree.reshape(4,-1).sum(axis=1)
+    if np.linalg.norm(shift)>18 or min(sides)<6 or np.sum(sides>=15)<3:return None
+    distance=cv2.distanceTransform(255-edges,cv2.DIST_L2,3)
+    xy=np.rint(pts+shift).astype(int)
+    if np.any(xy<0) or np.any(xy>=np.array(gray.shape[::-1])):return None
+    scores=np.mean(distance[xy[:,:,1],xy[:,:,0]]<3.5,axis=1)
+    return dict(corners=(corners+shift).tolist(),border_support=scores.tolist(),
+                source='current_rigid_rim_flow',translation_px=shift.tolist())

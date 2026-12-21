@@ -98,3 +98,42 @@ class StereoSurface:
   sides=np.sort(np.linalg.norm(points-np.roll(points,1,axis=0),axis=1))
   dimensions=np.array([np.mean(sides[2:]),np.mean(sides[:2])])
   return dict(center=base(points.mean(0)),dimensions_m=dimensions,source='current_overhead_rim_on_current_support',rim_above_support_m=rim_height)
+
+
+def retained_orange(left,right,box,previous,radius):
+    """A fresh stereo cap inside a known rim can corroborate retention only."""
+    if box is None or previous is None or radius is None:
+        return None
+    def caps(rgb):
+        mask=cv2.inRange(cv2.cvtColor(rgb,cv2.COLOR_RGB2HSV),
+                         np.array([4,175,85]),np.array([28,255,255]))
+        contours=cv2.findContours(mask,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)[0]
+        for c in contours:
+            area=cv2.contourArea(c)
+            (u,v),r=cv2.minEnclosingCircle(c)
+            if not 8<r<28 or area<115:continue
+            x,y,w,h=cv2.boundingRect(c)
+            if not .3<h/w<.86 or not .5<area/(w*h)<.91:continue
+            # Require the convex orange crown above the occluding lip.
+            if abs(u-(x+(w-1)/2))>2 or v-y<.4*r:continue
+            roi=mask[y:y+h,x:x+w]>0
+            if np.any(~roi.any(axis=0)):continue
+            # A visible spherical cap has a high centre and lower shoulders.
+            crown=roi.argmax(axis=0)
+            if min(crown[:w//5].mean(),crown[-(w//5):].mean())-crown[w//3:2*w//3].mean()<.18*h:continue
+            if min(x,y)<2 or x+w>=rgb.shape[1]-2 or y+h>=rgb.shape[0]-2:continue
+            yield u,v,r
+    pairs=[]
+    for u,v,r in caps(left):
+        for x,y,s in caps(right):
+            disparity=u-x
+            if not 20<disparity<55 or abs(v-y)>2 or abs(r-s)>3:continue
+            z=F*.12/disparity
+            if max(abs(r*z/F-radius),abs(s*z/F-radius))>.012:continue
+            xyz=np.array([u-320.,(v+y)/2-240.,F])*.12/disparity
+            center=base(ORIGIN+ROT@xyz)
+            if (np.linalg.norm(center[:2]-previous[:2])<.075 and
+                    np.linalg.norm(center[:2]-box[:2])<.11 and
+                    max(.5*radius,box[2]-.17)<center[2]<box[2]-.02):
+                pairs.append(dict(center=center,source='current_stereo_orange_cap'))
+    return pairs[0] if len(pairs)==1 else None

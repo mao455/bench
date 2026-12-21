@@ -1,4 +1,4 @@
-"""Independent first-ball and golf control. No ACT import, query, or fallback."""
+"""Independent first-ball and golf control with a bimanual soccer attempt. No ACT."""
 from pathlib import Path
 import copy,json,time
 import numpy as np
@@ -6,7 +6,7 @@ from first_ball import Policy as FirstBall
 from calibration_memory import CalibrationMemory
 from stereo_pair_silhouette import Observer as StereoObserver, retain_stereo_horizontal
 from wrist_support import observe as wrist_entry
-from held_sphere import observe as held_observe
+from held_sphere import observe as held_observe, continuation_prior
 from multi_view_gate import select
 from chromatic_circles import edge_circles
 from vision import world,F as OVERHEAD_F
@@ -16,7 +16,10 @@ from tracking_guard import select as checked_reference
 from mesh_arm_route import segment as checked_segment
 from staged_route import plan_stage, PLANNING_TARGET_CLEARANCE_M
 from vision import orange
+from stereo_surface import retained_orange
 from table_domain import BOUNDS
+from next_ball import retained_golf, Retention, soccer
+import bimanual
 
 
 class Policy(FirstBall):
@@ -85,6 +88,10 @@ class Policy(FirstBall):
         self.recovery_routes=[]
         self.first_retention_tick=None;self.environment_unknown_since=None
         self.safety_route=None
+        self.delivery=Retention()
+        self.third_started=None
+        self.third_history=[]
+        self.carry=None
         self.pending_route=None
 
     def refined_route(self,obs,center):
@@ -132,11 +139,40 @@ class Policy(FirstBall):
         checked_last=last.copy()
         if hold_measured:
             hand=[self.layout.names.index(name) for name in self.layout.groups['right_hand']]
-            checked_last[hand]=measured[hand]
+            # Cancel arm error without relaxing the fingers on a possible load.
+            index=getattr(self.mesh,'index',-1)
+            stages=self.mesh.route.get('waypoints',()) if self.mesh is not None else ()
+            if self.carry is not None:
+                proposal=proposal.copy()
+                proposal[self.carry.hands]=last[self.carry.hands]
+            elif 0<=index<len(stages) and stages[index]['name'] in ('trial_lift','transport_raise','transport'):
+                proposal=proposal.copy()
+                proposal[hand]=last[hand]
+            else:
+                checked_last[hand]=measured[hand]
         target,guard=checked_reference(self.layout,self.routes.geometry,measured,checked_last,proposal)
         active_route=self.mesh if self.mesh is not None else self.view
         if active_route is not None:self.safety_route=active_route.route
-        if target is not None and self.safety_route is not None:
+        if target is not None and self.carry is not None:
+            pair=self.carry
+            if self.B is None or not np.isfinite(self.B).all():
+                valid=False
+                path=dict(reason='missing_current_container')
+                if hold_measured:
+                    envelope=np.r_[BOUNDS.mean(0),pair.table+.22]
+                    extent=(BOUNDS[1]-BOUNDS[0])/2+np.array([.20,.16])
+                    valid,path=checked_segment(self.routes.geometry,self.layout,measured,target,pair.table,
+                                               envelope,box_extent=extent,both=True)
+            else:
+                ball=pair.obstacle
+                table=pair.table
+                if self.mesh_memory.calibration is not None:
+                    table=max(table,self.mesh_memory.calibration['plane_corrected'][2]-.75)
+                valid,path=checked_segment(self.routes.geometry,self.layout,measured,target,table,
+                                           self.B,ball[:3],ball[3]+.012,both=True)
+            guard['issued_path_check']=path
+            if not valid:target=None
+        elif target is not None and self.safety_route is not None:
             table_z=self.safety_route['table_z_m']
             if self.B is None or np.shape(self.B)!=(3,) or not np.isfinite(self.B).all():
                 valid,path=False,dict(reason='current_box_unknown')
@@ -158,7 +194,7 @@ class Policy(FirstBall):
             self.event('independent_control_stopped',reason=self.failure_reason,guard=guard)
             raise RuntimeError('Independent control stopped: no verified safe command')
         self.control_report=dict(owner=owner,stage=self.mode,reason=reason,guard=guard,
-            proposal=proposal.tolist(),issued=target.tolist(),attempt=self.second_attempts,object='golf' if self.second_started is not None else 'table_tennis',
+            proposal=proposal.tolist(),issued=target.tolist(),attempt=self.second_attempts,object='soccer' if self.third_started is not None else 'golf' if self.second_started is not None else 'table_tennis',
             changed_indices=np.flatnonzero(abs(target-last)>1e-7).tolist(),
             guard_modified_indices=np.flatnonzero(abs(target-proposal)>1e-7).tolist())
         return self.layout.pack(self.layout.unpack(target.astype(np.float32)))[None,:]
@@ -191,6 +227,8 @@ class Policy(FirstBall):
     def environment_current(self,obs):
         tick=self.t-1
         self.observe_box(obs)
+        # In terminal hold, only the box is needed for the issued path check.
+        if self.second_failed or self.mode=="third_stopped":return False
         visible=orange(obs.rgb['cam_overhead'],self.C,self.radius)
         if visible is None and self.C is not None and self.radius is not None:
             alternatives=self.wrist_observations(obs,dict(zip(self.layout.names,map(float,obs.q))))
@@ -198,6 +236,10 @@ class Policy(FirstBall):
             if len(candidates)==1:visible=candidates[0]
             elif candidates and max(np.linalg.norm(np.asarray(item['center'])-candidates[0]['center']) for item in candidates)<.035:
                 visible=dict(candidates[0],center=np.median([item['center'] for item in candidates],axis=0))
+        if (visible is None and self.second_started is not None and self.first_retention_tick is not None
+                and self.box_seen is not None and 0<=tick-self.box_seen<=10):
+            visible=retained_orange(obs.rgb['cam_stereo_left'],obs.rgb['cam_stereo_right'],
+                                    self.B,self.C,self.radius)
         if visible is not None and self.B is not None:
             center=np.asarray(visible['center'])
             if np.linalg.norm(center[:2]-self.B[:2])<.16 and self.B[2]-.30<center[2]<self.B[2]+.06:
@@ -211,10 +253,57 @@ class Policy(FirstBall):
         self.environment_report=domain
         return box_fresh and retention and support
 
+    def observe_third(self,obs,environment_valid):
+        tick=self.t-1
+        if self.third_started is None:
+            self.third_started=tick
+            self.mode='third_observe'
+            self.failure_reason=None
+            self.event('independent_handoff',to='soccer_observation',visual_second_retention=True)
+        cal=self.mesh_memory.calibration
+        reference=None
+        if (self.carry is not None and not self.carry.finished
+                and self.carry.route[self.carry.index][0] in ('open','reach','descend')
+                and len(self.delivery.history)==15):
+            reference=np.median([value for _,value in self.delivery.history[-6:]],axis=0)
+        inside=environment_valid and retained_golf(obs.rgb,self.B,cal,reference) is not None
+        if self.mode=='third_observe':
+            center=soccer(obs.rgb,cal) if inside else None
+            self.third_history=[] if center is None else (self.third_history+[center])[-3:]
+            ready=len(self.third_history)==3 and max(np.linalg.norm(x-center) for x in self.third_history)<.015
+            self.event('third_position',current=None if center is None else center.tolist(),
+                       second_inside=inside,stable=bool(ready))
+            if ready:
+                ball=np.median(self.third_history,axis=0)
+                obstacle=bimanual.tennis(obs.rgb,cal)
+                table=cal['plane_corrected'][2]-.75
+                route,report=bimanual.plan(self,np.asarray(obs.q),ball,obstacle,table,self.B,
+                                            1190-tick,self.request_started+24.)
+                self.event('third_plan',report=report,ball=ball.tolist(),
+                           obstacle=None if obstacle is None else obstacle.tolist(),
+                           nodes=[] if route is None else [[stage,q.tolist()] for stage,q in route])
+                if route is not None:
+                    self.carry=bimanual.Carry(self,route,ball,obstacle,table,self.B)
+                    self.mode='third_open'
+                else:
+                    self.mode='third_stopped'
+                    self.failure_reason=report['reason']
+            elif tick-self.third_started>=30:
+                self.mode='third_stopped'
+                self.failure_reason='third_observation_incomplete'
+        if self.carry is not None and not self.carry.finished:
+            target=self.carry.step(self,obs,environment_valid,inside)
+            if target is not None:
+                return self.issue(obs,target,'independent_soccer',reason=self.mode)
+        if self.carry is not None and self.carry.finished:
+            self.mode='third_stopped'
+            self.failure_reason=self.carry.reason
+        return self.issue(obs,obs.q,'independent_terminal',hold_measured=True,reason=self.failure_reason)
+
     def act(self,obs):
         self.request_started=time.monotonic()
         source=self.support_source
-        if self.second_started is not None and not self.second_failed and not self.second_finished and (self.mesh_memory.acquired_tick is None or self.t-1-self.mesh_memory.acquired_tick>=10):
+        if self.second_started is not None and not self.second_failed and self.mode!="third_stopped" and (self.mesh_memory.acquired_tick is None or self.t-1-self.mesh_memory.acquired_tick>=10):
             previous_support_attempt=source.attempted
             source.choose(self,obs,None,[])
             if source.attempted!=previous_support_attempt:
@@ -233,17 +322,18 @@ class Policy(FirstBall):
                 self.event('independent_handoff',to='independent_golf',visual_first_retention=True,measured_open=True)
             return action
         environment_valid=self.environment_current(obs)
-        revoked_release=self.mesh is not None and self.mode in ('second_release','second_withdraw') and not environment_valid
+        revoked_release=not self.second_failed and not self.second_finished and self.mesh is not None and self.mesh.active and self.mode in ('second_release','second_withdraw') and not environment_valid
         if revoked_release:
             self.mesh.release_authorized=False
             self.mesh.active=False;self.mesh.failed=True
             self.mesh.failure_reason='release_environment_revalidation_failed'
             self.failure_reason=self.mesh.failure_reason
-        if self.second_failed or self.second_finished:
+        if self.second_failed:
             self.pending_route=None
-            self.mode='second_failed' if self.second_failed else 'second_delivered'
-            return self.issue(obs,obs.q,'independent_terminal',hold_measured=True,
-                reason=self.failure_reason if self.second_failed else 'local_second_delivery_no_validated_successor')
+            self.mode='second_failed'
+            return self.issue(obs,obs.q,'independent_terminal',hold_measured=True,reason=self.failure_reason)
+        if self.second_finished:
+            return self.observe_third(obs,environment_valid)
         if not environment_valid:
             self.pending_route=None
             if self.environment_unknown_since is None:self.environment_unknown_since=self.t-1
@@ -327,6 +417,18 @@ class Policy(FirstBall):
                 if self.t-1-self.refinement_started>=30:
                     self.recover(obs,'refinement_observation_expired','approach')
                 elif self.pending_route is not None and (not ready or candidate is None or np.linalg.norm(candidate-self.pending_route['route']['center'])>.003):
+                    # Discard the entire proposal. A transient disparity jump
+                    # need not force a lateral move before a new measurement.
+                    age=self.t-1-self.refinement_started
+                    if self.recovery_count==0 and age+4<30 and 1190-(self.t-1)>=120:
+                        self.failure_reason='staged_target_reobservation_failed'
+                        self.recovery_count+=1
+                        self.pending_route=None
+                        self.refinement_history=[]
+                        self.event('refinement_reacquisition',reason=self.failure_reason,
+                                   discarded_pending=True,refinement_age=age)
+                        return self.issue(obs,self.last_target,'independent_reobserve',
+                                          reason='require_new_refinement_and_route')
                     self.recover(obs,'staged_target_reobservation_failed','approach')
                 elif ready:
                     center=np.median(np.stack(self.refinement_history),axis=0)
@@ -348,13 +450,22 @@ class Policy(FirstBall):
             self.mode='second_'+self.mesh.route['waypoints'][self.mesh.index]['name']
             P=self.robot.pose(dict(zip(self.layout.names,map(float,obs.q))))
             anchor=P[:3,:3]@np.asarray(self.mesh_grasp['center_local_m'])+P[:3,3]
-            found,vision=held_observe(obs,self.robot,self.routes.geometry,self.layout.names,self.mesh_wrist_prior,anchor,anchor[2]-self.mesh_grasp['radius_m'])
+            continuation=None
+            if self.mode in ('second_transport_raise','second_transport'):
+                continuation=continuation_prior(self.mesh.witness,self.t-1,P,self.layout,
+                                                self.mesh_grasp,obs.q,self.last_target)
+            found,vision=held_observe(obs,self.robot,self.routes.geometry,self.layout.names,self.mesh_wrist_prior,
+                                      anchor,anchor[2]-self.mesh_grasp['radius_m'],continuation=continuation)
             d=found[0] if len(found)==1 else None
             if d:d['tick']=self.t-1
             released=False
             if self.mode=='second_withdraw':
-                release,_=self.entry_observation(obs,self.B)
-                released=release is not None and release.get('tick')==self.t-1 and np.linalg.norm(np.asarray(release['center'])[:2]-self.B[:2])<.07
+                release=retained_golf(obs.rgb,self.B,self.mesh_memory.calibration)
+                hand=[self.layout.names.index(n) for n in self.layout.groups['right_hand']]
+                opened=self.mesh.release_authorized and np.max(abs(np.asarray(obs.q)[hand]-np.asarray(self.mesh.route['waypoints'][self.mesh.index]['q'])[hand]))<.12
+                released=self.delivery.update(self.t-1,release,self.B,opened)
+                self.event('golf_retention',current=None if release is None else release.tolist(),
+                           measured_open=bool(opened),frames=len(self.delivery.history),ready=released)
             target,report=self.mesh.step(self,obs,d,released)
             self.event('mesh27_control',**report,vision=vision,candidate_command=target.tolist(),observation_tick=self.t-1)
             return self.issue(obs,target,'independent_view' if self.coarse_route else 'independent_golf',reason=report['status'])
@@ -385,12 +496,14 @@ class Policy(FirstBall):
             measured=np.asarray(obs.q)
             valid,path=checked_segment(self.routes.geometry,self.layout,measured,measured,table_z,self.B,
                 avoid_center=detection['center'],avoid_radius=self.mesh_grasp['radius_m']+.04) if len(current)==1 else (False,{})
-            if valid:
+            # Even a unique sphere may be far off the optical axis. Prefer a
+            # checked centered view when enough time remains to remeasure.
+            route,report=view_plan(self.robot,self.routes.geometry,self.layout,measured,self.B,
+                table_z,self.mesh_wrist_prior,1190-(self.t-1),center=detection['center'])
+            if route is None and valid:
                 route=dict(waypoints=[dict(name='approach',q=measured.tolist())],center=detection['center'],
                     box=self.B.tolist(),table_z_m=table_z,estimated_policy_ticks=30)
                 report=dict(reason='current_wrist_view_requires_three_frame_refinement',vision=vision,path=path)
-            else:
-                route,report=view_plan(self.robot,self.routes.geometry,self.layout,measured,self.B,table_z,self.mesh_wrist_prior,1190-(self.t-1),center=detection['center'])
         else:
             route,report=self.refined_route(obs,detection['center'])
         if self.pending_route is not None:

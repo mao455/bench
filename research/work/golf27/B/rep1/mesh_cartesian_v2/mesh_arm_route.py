@@ -14,10 +14,16 @@ from scipy.spatial.transform import Rotation
 from table_domain import support_gap
 from joint_equivalents import equivalent_targets, minimum_ticks
 
+from path_progress import loaded_profile
+
 APPROACH_ARM_STEP=.015
+TRIAL_ARM_STEP=.014
 
 def phase_ticks(a,b,layout,name,transport_arm_step=.04):
     ticks=minimum_ticks(a,b,layout)
+    if name=='trial_lift':
+        n=phase_ticks(a,b,layout,'transport',TRIAL_ARM_STEP)
+        return len(loaded_profile(n))-1
     if name in ('approach','transport'):
         arms=[layout.names.index(joint) for group in ('right_arm','left_arm') for joint in layout.groups[group]]
         step=APPROACH_ARM_STEP if name=='approach' else transport_arm_step
@@ -32,6 +38,16 @@ def solutions(robot,layout,q,xyz,R):
     for elbow in [-1,1]:
         for wrist in [-1,1]:
             candidate=seed.copy();candidate[1]+=elbow*.9;candidate[2]*=-1;candidate[3]+=wrist*1.6;candidate[4]*=-1;seeds.append(candidate)
+    # Near full elbow extension the wrist-flip seeds alone may converge
+    # to one shoulder branch. Try the opposing shoulder and bent elbow.
+    for wrist in (-1,1):
+        candidate=seed.copy()
+        candidate[0]-=np.pi
+        candidate[1]-=np.pi/2
+        candidate[2]=-max(.8,abs(candidate[2]))
+        candidate[3]-=np.pi/2
+        candidate[4]+=wrist*np.pi/2
+        seeds.append(candidate)
     def residual(x):
         named=dict(zip(layout.names,map(float,q)));named.update(zip(arm,x));P=robot.pose(named);return np.r_[P[:3,3]-xyz,.12*Rotation.from_matrix(R.T@P[:3,:3]).as_rotvec(),.0001*(x-seed)]
     found=[];reports=[]
@@ -57,16 +73,19 @@ def extent_vertices(geometry,index):
     return geometry._extent_vertices[index]
 
 
-def clear(geometry,layout,q,table_z,box,table_margin=.003,box_extent=None):
+def clear(geometry,layout,q,table_z,box,table_margin=.003,box_extent=None,both=False):
     named=dict(zip(layout.names,map(float,q)));bad=geometry.check(named)['intersections']
     if bad:return False,dict(reason='self_intersection',pairs=bad)
     poses=geometry.poses(named);table=float('inf');box_gap=float('inf')
     for i,name in enumerate(geometry.names):
         moving=name.startswith(('right_finger','right_palm')) or name in ['upper_arm_link','forearm_link','wrist_1_link','wrist_2_link','wrist_3_link']
+        if both:
+            moving=moving or name.startswith(('left_finger','left_palm','L_arm_upper_arm',
+                'L_arm_forearm','L_arm_wrist','l_hand_flange','l_arm_flange','r_hand_flange','r_arm_flange'))
         if not moving:continue
         T=poses[name];v=extent_vertices(geometry,i)@T[:3,:3].T+T[:3,3];lower_bound=float(v[:,2].min()-max(table_z,0.))
         minimum=lower_bound if lower_bound>=table_margin else support_gap(geometry.meshes[i][0]@T[:3,:3].T+T[:3,3],geometry.meshes[i][1],table_z);table=min(table,minimum)
-        if minimum<table_margin:return False,dict(reason='moving_right_body_support_plane',link=name,table_gap_m=minimum)
+        if minimum<table_margin:return False,dict(reason='moving_body_support_plane' if both else 'moving_right_body_support_plane',link=name,table_gap_m=minimum)
         if box is not None:
             lo=v.min(0);hi=v.max(0);half=np.array([.20,.16]) if box_extent is None else np.maximum(box_extent,[.20,.16]);overlap=np.all(hi[:2]>box[:2]-half)&np.all(lo[:2]<box[:2]+half);gap=float(lo[2]-box[2]-.02)
             if overlap:
@@ -98,10 +117,10 @@ def box_visibility(geometry,layout,measured,box):
     return [int(visible[0].sum()),int((visible[1]&visible[2]).sum())]
 
 
-def segment(geometry,layout,a,b,table_z,box,avoid_center=None,avoid_radius=0.,box_extent=None):
+def segment(geometry,layout,a,b,table_z,box,avoid_center=None,avoid_radius=0.,box_extent=None,both=False):
     count=max(3,int(np.ceil(np.max(abs(b-a))/.025))+1);minimum=float('inf')
     for u in np.linspace(0,1,count):
-        good,report=clear(geometry,layout,a+u*(b-a),table_z,box,box_extent=box_extent)
+        good,report=clear(geometry,layout,a+u*(b-a),table_z,box,box_extent=box_extent,**(dict(both=True) if both else {}))
         if not good:return False,dict(report,fraction=float(u),samples=count)
         if avoid_center is not None:
             ball=fcl.CollisionObject(fcl.Sphere(avoid_radius),fcl.Transform(np.eye(3),np.asarray(avoid_center,float)))
@@ -127,11 +146,12 @@ def drop_clear(geometry,layout,q,center,box,radius):
 
 
 
-def fit_local(robot,layout,seed,template,position,orientation):
-    arm=[layout.names.index(n) for n in layout.groups['right_arm']]
+def fit_local(robot,layout,seed,template,position,orientation,side='right'):
+    arm=[layout.names.index(n) for n in layout.groups[side+'_arm']]
     q=np.array(template,float);initial=np.asarray(seed)[arm];lo=layout.lower[arm]+.08;hi=layout.upper[arm]-.08
     def residual(x):
-        q[arm]=x;P=robot.pose(dict(zip(layout.names,q)))
+        q[arm]=x;named=dict(zip(layout.names,q))
+        P=robot.pose(named) if side=='right' else robot.pose(named,'left_palm_link')
         return np.r_[P[:3,3]-position,.12*Rotation.from_matrix(orientation.T@P[:3,:3]).as_rotvec(),.0001*(x-initial)]
     result=least_squares(residual,np.clip(initial,lo+1e-7,hi-1e-7),bounds=(lo,hi),max_nfev=50)
     error=residual(result.x);q[arm]=result.x

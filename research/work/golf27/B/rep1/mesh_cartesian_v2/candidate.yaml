@@ -2,7 +2,7 @@ entry: controller.py
 input_fields: [q, rgb, instruction]
 parent: 1cd16d1
 training_source: none
-mechanism: independent first-ball and golf control; no ACT loaded or queried
+mechanism: independent first-ball and golf control with a bimanual soccer attempt, no ACT
 output: named absolute float32 [1,D]
 P0: false
 first400_changed: true

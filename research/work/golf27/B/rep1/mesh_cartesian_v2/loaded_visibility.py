@@ -16,6 +16,7 @@ from scipy.stats import qmc
 from mesh_arm_route import clear, drop_clear, fit_local, phase_ticks, segment
 from stereo_surface import ORIGIN
 from vision import base
+from path_progress import loaded_profile
 
 
 class BoxViews:
@@ -62,10 +63,15 @@ class BoxViews:
         return [sum(visible[0]), sum(left and right for left, right in zip(visible[1], visible[2]))]
 
 
+def loaded_ticks(a, b, layout, step):
+    ticks = max(1, phase_ticks(a, b, layout, 'transport', step))
+    return ticks + min(3, ticks - 1)
+
+
 def phase_cost(start, nodes, layout, step):
     total = 0
     for node in nodes:
-        total += phase_ticks(start, node, layout, 'transport', step) + 2
+        total += loaded_ticks(start, node, layout, step) + 2
         start = node
     return total
 
@@ -103,7 +109,10 @@ def route_ticks(route, layout):
             target = np.asarray(value)
             effective = 'transport' if name in ('transport_raise', 'transport') and 'loaded_phase_arm_step' in route else name
             rate = route.get('loaded_phase_arm_step', step) if effective == 'transport' else step
-            ticks += phase_ticks(previous, target, layout, effective, rate)
+            if effective == 'transport' and 'loaded_phase_arm_step' in route:
+                ticks += loaded_ticks(previous, target, layout, rate)
+            else:
+                ticks += phase_ticks(previous, target, layout, effective, rate)
             if nodes is not None:
                 ticks += 3 if name == 'close' else 2
             previous = target
@@ -114,14 +123,17 @@ def route_ticks(route, layout):
 
 
 def plan_suffix(robot, geometry, layout, route, remaining_ticks, deadline):
-    """At most 768 nominal samples and 28 neighbours, within one deadline."""
+    """Eight corners plus at most 768 samples and 28 graph neighbours, within one deadline."""
     began = time.monotonic()
     grasp = route['grasp']
     waypoints = {row['name']: np.asarray(row['q']) for row in route['waypoints']}
     start = waypoints['trial_lift']
     center = np.asarray(route['center'])
     box = np.asarray(route['box'])
-    planning_box = box + [0., 0., route.get('planning_box_height_reserve_m', .01)]
+    # A switch between stereo and overhead rim estimates can consume the
+    # 10 mm approach reserve. Leave extra height for the loaded route only.
+    reserve = max(.035, route.get('planning_box_height_reserve_m', .01))
+    planning_box = box + [0., 0., reserve]
     orientation = np.asarray(route['orientation'])
     local = np.asarray(grasp['center_local_m'])
     gravity = orientation.T @ [0., 0., 1.]
@@ -157,17 +169,35 @@ def plan_suffix(robot, geometry, layout, route, remaining_ticks, deadline):
     lower = np.r_[np.minimum(center[:2], box[:2]) + [-.25, -.18], center[2] + .06, -.78]
     upper = np.r_[np.maximum(center[:2], box[:2]) + [.12, .08], box[2] + .38, .9]
     sampling_deadline = min(deadline, began + .4 * max(0., deadline - began))
+    def add_node(sample):
+        if time.monotonic() >= deadline:return None
+        rotated = Rotation.from_euler('z', sample[3]).as_matrix() @ orientation
+        q, _ = fit_local(robot, layout, start, start, sample[:3] - rotated @ local, rotated)
+        if q is None or views(q)[1] < 4 or not clear(geometry, layout, q, route['table_z_m'], planning_box)[0]:
+            return None
+        if any(np.max(abs(row['q'][arm] - q[arm])) < .025 for row in nodes):
+            return None
+        nodes.append(dict(q=q, kind='sample'))
+        return len(nodes)-1
+
+    # Try a short detour around the near side of the nominal box first.
+    # Heights use the same 20 mm rim gap and 35 mm height reserve.
+    corners=[]
+    for dx,dy,h,yaw in ((-.225,.212,.072,.52),(-.23,.22,.08,.48),
+                         (-.25,.235,.09,.38),(-.27,.27,.14,.32)):
+        corner=add_node(np.r_[box+[dx,dy,h],yaw])
+        if corner is not None:corners.append(corner)
+    flanks=[]
+    for dx,dy,h,yaw in ((-.21,.016,.192,.33),(-.22,.01,.22,.34),
+                         (-.235,.04,.20,.4),(-.27,.05,.12,.57)):
+        flank=add_node(np.r_[box+[dx,dy,h],yaw])
+        if flank is not None:flanks.append(flank)
+
     for unit in qmc.Halton(4, scramble=False).random(768):
         if time.monotonic() >= sampling_deadline:
             break
         sample = lower + unit * (upper - lower)
-        rotated = Rotation.from_euler('z', sample[3]).as_matrix() @ orientation
-        q, _ = fit_local(robot, layout, start, start, sample[:3] - rotated @ local, rotated)
-        if q is None or views(q)[1] < 4 or not clear(geometry, layout, q, route['table_z_m'], planning_box)[0]:
-            continue
-        if any(np.max(abs(row['q'][arm] - q[arm])) < .025 for row in nodes):
-            continue
-        nodes.append(dict(q=q, kind='sample'))
+        add_node(sample)
     values = np.array([row['q'] for row in nodes])
     tree = cKDTree(values[:, arm])
     goal_q = values[goals][:, arm]
@@ -180,13 +210,13 @@ def plan_suffix(robot, geometry, layout, route, remaining_ticks, deadline):
         a, b = values[first], values[second]
         ticks = phase_ticks(a, b, layout, 'transport', step)
         edges[key] = None
-        if ticks > 40:
+        if ticks > 72:
             return None
         weak_age = longest = 0
         minimum = 5
         maximum_tilt = 0.
         minimum_load_clearance = float('inf')
-        for fraction in np.linspace(0., 1., ticks + 1):
+        for fraction in loaded_profile(ticks):
             if time.monotonic() >= deadline:
                 return None
             q = a + fraction * (b - a)
@@ -212,21 +242,39 @@ def plan_suffix(robot, geometry, layout, route, remaining_ticks, deadline):
         valid, report = segment(geometry, layout, a, b, route['table_z_m'], planning_box)
         if not valid:
             return None
-        edges[key] = dict(ticks=ticks + 2, occluded_motion_ticks=longest, minimum_visible_samples=minimum,
+        edges[key] = dict(ticks=loaded_ticks(a, b, layout, step) + 2, occluded_motion_ticks=longest, minimum_visible_samples=minimum,
                           maximum_gravity_tilt_rad=maximum_tilt, minimum_nominal_load_clearance_m=minimum_load_clearance, path=report)
         return edges[key]
 
     neighbours = tree.query(values[:, arm], k=min(28, len(nodes)), p=np.inf)[1]
     adjacency = [[int(other) for other in row if int(other) != index]
                  for index, row in enumerate(np.atleast_2d(neighbours))]
-    edge_costs = {tuple(sorted((index, other))): phase_ticks(values[index], values[other], layout, 'transport', step) + 2
+    edge_costs = {tuple(sorted((index, other))): loaded_ticks(values[index], values[other], layout, step) + 2
                   for index, row in enumerate(adjacency) for other in row}
     heuristic = np.min(np.max(abs(values[:, None, arm] - goal_q[None, :, :]), axis=2), axis=1) / step
     expanded = 0
     searches = 0
     selected = None
     rejected_goals = set()
-    while time.monotonic() < deadline:
+    for corner in corners:
+        if not edge(0,corner):
+            continue
+        for flank in flanks:
+            # Reserve visibility for the measured finger fit. The online
+            # recheck counts the consecutive weak views across both edges.
+            if not edge(corner,flank) or edge(corner,flank)['occluded_motion_ticks']>3:
+                continue
+            for goal in goals:
+                if not edge(flank,goal) or edge(flank,goal)['occluded_motion_ticks']>3:
+                    continue
+                path=[0,corner,flank,goal]
+                division=split_phases([values[index] for index in path],layout,step,views)
+                if division is not None:
+                    selected=(path,division)
+                    break
+            if selected:break
+        if selected:break
+    while selected is None and time.monotonic() < deadline:
         # Search optimistic edge costs first, then check every selected edge.
         # An unchecked edge can never enter the returned execution route.
         searches += 1
@@ -249,7 +297,7 @@ def plan_suffix(robot, geometry, layout, route, remaining_ticks, deadline):
             for other in adjacency[current]:
                 key = tuple(sorted((current, other)))
                 cost = edge_costs[key]
-                if other in visited or cost > 42 or (key in edges and edges[key] is None):
+                if other in visited or cost > 45 or (key in edges and edges[key] is None):
                     continue
                 cost += distance[current]
                 if cost >= distance.get(other, 181):
@@ -280,6 +328,7 @@ def plan_suffix(robot, geometry, layout, route, remaining_ticks, deadline):
         stages[name].update(q=points[-1].tolist(), cartesian_nodes=[point.tolist() for point in points])
     stages['release']['q'] = goal['release'].tolist()
     stages['withdraw']['q'] = goal['withdraw'].tolist()
+    result['loaded_box_height_reserve_m'] = reserve
     result['loaded_phase_arm_step'] = step
     result['transport_route'] = 'box_visible'
     ticks = route_ticks(result, layout)
@@ -287,7 +336,7 @@ def plan_suffix(robot, geometry, layout, route, remaining_ticks, deadline):
         return None, dict(summary, reason='loaded_visibility_timing_rejected', estimated_policy_ticks=ticks)
     result['estimated_policy_ticks'] = ticks
     reports = [edges[tuple(sorted((a, b)))] for a, b in zip(path, path[1:])]
-    prediction = dict(summary, reason='checked_box_visible_loaded_suffix', phase_ticks_with_reserve=[first_ticks+8, second_ticks+8],
+    prediction = dict(summary, short_detour=searches==0, reason='checked_box_visible_loaded_suffix', phase_ticks_with_reserve=[first_ticks+8, second_ticks+8],
                       minimum_visible_samples=min(row['minimum_visible_samples'] for row in reports),
                       occluded_motion_ticks=max(row['occluded_motion_ticks'] for row in reports),
                       maximum_gravity_tilt_rad=max(row['maximum_gravity_tilt_rad'] for row in reports),

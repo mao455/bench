@@ -1,6 +1,6 @@
 # 研究框架
 
-现役说明见 [golf27](golf27/README.md)。当前为 G100 后获准的连续仿真研究；固定截止和剩余额度见本轮独立收据与[当前状态](golf27/published/AUTO_CURRENT.md)。旧离线重构与已封存会话不授予新运行权限。`python -m b2d.lab.golf27` 显示帮助；`python -m b2d.lab.golf27 current --session independent-20261220` 只读已封存账本。`current --publish` 仅原子更新公开摘要，不写旧本机 CURRENT、收据、账本或结果。旧命令不构成授权。
+27 号现役入口见 [golf27](golf27/README.md)。[公开状态](golf27/published/AUTO_CURRENT.md)是指定账本在生成时的快照。当前权限和截止只查当次授权、独立收据、时钟及有效停止指令。无参数只显示帮助，查询时必须选对账本。
 
 ## 调用与控制权
 
@@ -10,7 +10,7 @@
 
 ## 版本与恢复
 
-协议原路径升级为 `research-v2-maintained-source`；实验实质字段逐项保持，旧文本来自固定提交。仅 `framework.lock.json` 是当前公共框架锁，覆盖真实公共依赖；普通文档、测试和候选不再嵌套冻结。官方锁原字节不变。
+当前[协议](../../configs/research/protocol.yaml)为 `research-v3-diagnostic-development-replay`，增加已占用 paired 原卡的有条件开发复跑。仅 `framework.lock.json` 是当前公共框架锁，覆盖真实公共依赖；普通文档、测试和候选不再嵌套冻结。官方锁原字节不变。
 
 登记检查开发树；快照冻结公共执行文件、候选源码、合法静态资源、公开模型、入口和参数。源码未提交也按实际字节纳入。新卡绑定快照 ID 与执行/协议版本；派发、服务与心跳检查快照，不回查候选开发目录。缺锁、替换、路径逃逸、参数漂移和工作树模块污染均拒绝。旧卡只能在匹配 Git/原快照下隔离读取，不能获得新执行权限。
 

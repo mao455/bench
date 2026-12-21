@@ -1,9 +1,9 @@
 """Measured waypoint ownership, bounded progress, and explicit holding handoff."""
 import numpy as np
 from tracking_guard import checked
-from mesh_arm_route import clear,segment,drop_clear,APPROACH_ARM_STEP
-from path_progress import advance
-from mesh_arm_route import synchronized_closure
+from mesh_arm_route import clear,segment,drop_clear,APPROACH_ARM_STEP,TRIAL_ARM_STEP
+from path_progress import advance,loaded_profile
+from mesh_arm_route import synchronized_closure,phase_ticks
 from joint_equivalents import minimum_ticks
 
 class LiftWitness:
@@ -13,8 +13,16 @@ class LiftWitness:
         self.reference_local=None
         self.state='unknown'
         self.last_observed_tick=None
+        self.trial=None
 
-    def update(self,tick,detection,palm):
+    def start_trial(self,tick,center,palm):
+        # The settled three-frame closure fit precedes any motion. The palm
+        # here is measured on the first trial tick, before its first command.
+        c=np.asarray(center,float)
+        self.trial=(tick,c.copy(),palm[:3,3].copy(),palm[:3,:3].T@(c-palm[:3,3]))
+
+    def update(self,tick,detection,palm,trial_response=False):
+        if not trial_response:self.trial=None
         if self.last_observed_tick is not None and tick-self.last_observed_tick>10:
             self.reference_local=None
         if detection is None or detection.get('tick')!=tick:
@@ -46,10 +54,31 @@ class LiftWitness:
         motion=float(center[2]-first[1][2])
         palm_motion=float(pose[2,3]-first[2][2])
         acquired=rise>=.025 and motion>=.015 and palm_motion>=.015 and spread<=.014
+        bridged=False
+        if not acquired and self.reference_local is None and self.trial is not None:
+            start,base,hand,relative=self.trial
+            # The arm may brake just as a third consistent frame arrives.
+            # Require a stable tail AND measured co-motion in a contiguous
+            # interval ending now, including at most one earlier sample.
+            last=self.history[-3:]
+            movement=self.history[-4:]
+            bridged=bool(start<=last[0][0] and tick-start<=20
+                and center[2]-base[2]>=.040 and pose[2,3]-hand[2]>=.040
+                and all(np.linalg.norm(row[3]-relative)<=.005 and
+                        np.linalg.norm(row[3]-local)<=.002 for row in last)
+                and any(window[0][0]>=start and center[2]-window[0][1][2]>=.007
+                        and pose[2,3]-window[0][2][2]>=.007
+                        and np.linalg.norm(window[0][3]-relative)<=.005
+                        and abs(center[2]-window[0][1][2]-
+                                (pose[2,3]-window[0][2][2]))<=.002
+                        for window in (last,movement)))
+            acquired=bridged
         held=rise>=.025 and spread<=.014 and (acquired or self.reference_local is not None)
-        if held and self.reference_local is None:self.reference_local=local.copy()
-        self.state='held' if held else 'not_held'
-        return bool(held),dict(reason='current_visual_comotion' if held else 'visual_comotion_not_met',
+        if held and self.reference_local is None:
+            self.reference_local=local.copy()
+            self.trial=None
+        self.state='held' if held else 'unknown' if rise>=.025 and self.reference_local is None else 'not_held'
+        return bool(held),dict(reason='closure_to_trial_comotion' if bridged and held else 'current_visual_comotion' if held else 'visual_comotion_not_met',
             state=self.state,frames=len(self.history),rise_m=rise,object_window_motion_m=motion,
             palm_window_motion_m=palm_motion,local_spread_m=spread,relative_slip_m=slip,
             scope='current visual/kinematic witness, not force or strict scoring truth')
@@ -193,7 +222,19 @@ class Segment:
         last=np.asarray(p.last_target,float)
         names=p.layout.names
         pose=p.robot.pose(dict(zip(names,measured)))
-        held,holding=self.witness.update(tick,detection,pose)
+        residuals=[np.linalg.norm((last-measured)[[i for i,n in enumerate(names)
+                   if n.startswith(f'right_finger{finger}_')]]) for finger in self.grasp.get('fingers',())]
+        if name=='trial_lift' and self.age==1 and self.current_closure_ready:
+            center=self.current_closure_report.get('current_center_m')
+            if center is not None:self.witness.start_trial(tick,center,pose)
+        corroborated=name=='trial_lift' and sum(r>.003 for r in residuals)>=2
+        held,holding=self.witness.update(tick,detection,pose,corroborated)
+        # Deflections can contradict the track, never establish one alone.
+        if held and name in ('trial_lift','transport_raise','transport','release') and residuals:
+            if max(residuals)<.003:
+                held=False
+                self.witness.state='unknown'
+                holding=dict(holding,state='unknown',reason='no_remaining_finger_response')
         self.held=held
         box=getattr(p,'B',None)
         valid,box_report=self.check_box(p,measured,box)
@@ -201,7 +242,8 @@ class Segment:
             self.active=False;self.failed=True;self.failure_reason='box_route_invalidated'
             if name=='release':self.release_authorized=False
             return measured.copy(),dict(stage=name,status='aborted',reason=self.failure_reason,
-                box=box_report,holding=holding,held_witness=self.held,changed=bool(np.max(abs(measured-last))>1e-7))
+                box=box_report,current_box_m=None if box is None else np.asarray(box).tolist(),
+                holding=holding,held_witness=self.held,changed=bool(np.max(abs(measured-last))>1e-7))
         if name=='close' and self.grasp.get('closure_mode') in ('current_surface_sync','current_surface_endpoint') and not self.current_closure_ready:
             ready,preparation=self.prepare_current_closure(p,measured,last,detection,tick)
             if ready is not True:
@@ -224,6 +266,7 @@ class Segment:
             # Slow the final open-hand descent before contact. This remains
             # inside the original slew limit and all measured/path guards.
             limit[arms]=APPROACH_ARM_STEP
+        if name=='trial_lift':limit[arms]=TRIAL_ARM_STEP
         if name=='transport':limit[arms]=self.route.get('transport_arm_step',.04)
         if name in ('transport_raise','transport') and 'loaded_phase_arm_step' in self.route:
             limit[arms]=self.route['loaded_phase_arm_step']
@@ -235,8 +278,16 @@ class Segment:
             if not path_ok:
                 self.active=False;self.failed=True;self.failure_reason='actual_command_entry_path_rejected'
                 return last.copy(),dict(stage=name,status='aborted',reason=self.failure_reason,path=path_report,changed=False)
+        ramped=name=='trial_lift' or (name in ('transport_raise','transport') and 'loaded_phase_arm_step' in self.route)
+        ceiling=1.
+        if ramped:
+            ticks=phase_ticks(self.line_start,goal,p.layout,'transport',limit[arms[0]])
+            profile=loaded_profile(ticks)
+            # Stalls and missing load observations consume time, never progress.
+            next_index=np.searchsorted(profile,self.line_fraction+1e-8,side='right')
+            ceiling=profile[min(next_index,len(profile)-1)]
         previous_fraction=self.line_fraction
-        target,fraction,line_available=advance(self.line_start,goal,last,measured,self.line_fraction,limit,tracking)
+        target,fraction,line_available=advance(self.line_start,goal,last,measured,self.line_fraction,limit,tracking,ceiling)
         self.line_fraction=fraction
         valid,pairs,samples=checked(p.routes.geometry,names,measured,target)
         boundary,why=clear(p.routes.geometry,p.layout,target,self.route['table_z_m'],box) if valid else (False,dict(reason='original_M_rejected',pairs=pairs))
@@ -315,13 +366,14 @@ class Segment:
         if nodes and arrived and self.line_fraction>=1.-1e-9 and node<len(nodes)-1:
             self.node_index+=1;arrived=False
         if nodes and node<len(nodes)-1:arrived=False
+        if ramped and self.line_fraction<1.-1e-9:arrived=False
         phase_complete=bool(arrived and self.age>=3 and not self.failed)
         if phase_complete:
             self.index+=1;self.age=0
             if self.index==len(self.route['waypoints']):self.active=False;self.finished=True
         if self.age>100:
             self.active=False;self.failed=True
-            self.failure_reason='observed_empty_lift' if name=='trial_lift' and holding['state']=='not_held' else 'bounded_phase_progress_exhausted'
+            self.failure_reason='trial_lift_unconfirmed' if name=='trial_lift' and not self.held else 'bounded_phase_progress_exhausted'
         return target,dict(stage=name,status='finished' if self.finished else 'aborted' if self.failed else 'executing',
             current_closure=self.current_closure_report if name=='close' else None,
             holding=holding,held_witness=self.held,closure=closure,precontact_settling=precontact_settling,grasp_observation=grasp_observation,reason=self.failure_reason,

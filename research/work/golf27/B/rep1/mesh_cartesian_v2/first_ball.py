@@ -6,7 +6,8 @@ from scipy.spatial.transform import Rotation
 from b2d.policies.custom import Policy as Hold
 from b2d.lab.geometry import Robot, hand_bounds, minimum_hand_z
 from routes import Routes
-from box_tracker import BoxTracker
+from box_tracker import BoxTracker,current_rim
+import cv2
 from vision import orange,box,wrist_ball,multiview
 from stereo_surface import StereoSurface
 from support_source import SupportSource
@@ -23,7 +24,7 @@ class Policy(Hold):
         self.calibration=json.loads(Path(__file__).with_name('calibration.json').read_text())
         super().__init__(layout)
     def reset(self):
-        super().reset();self.support_source=SupportSource();self.mode='observe';self.age=0;self.radius=None;self.C=None;self.B=None;self.confirm=0;self.goal=None;self.attempts=0;self.branch=None;self.last_visible=None;self.last_center=None;self.velocity=np.zeros(3);self.initial_center=None;self.lift_origin=None;self.held_local=None;self.start_R=None;self.cart_ref=None;self.cart_step=np.zeros(3);self.carry_local=None;self.loss_count=0;self.recoveries=0;self.box_tracker=BoxTracker();self.box_seen=None;self.capture_R=None;self.box_history=[];self.box_persistence_logged=False;self.reclaim_C=None;self.reclaim_count=0;self.box_anchor=None;self.box_anchor_samples=[];self.box_anchor_tick=None;self.route_target=None;self.route_blocked=0;self.route_attempts=0;self.route_center=None
+        super().reset();self.support_source=SupportSource();self.mode='observe';self.age=0;self.radius=None;self.C=None;self.B=None;self.confirm=0;self.goal=None;self.attempts=0;self.drop_count=0;self.last_visible=None;self.last_center=None;self.velocity=np.zeros(3);self.initial_center=None;self.lift_origin=None;self.held_local=None;self.start_R=None;self.cart_ref=None;self.cart_step=np.zeros(3);self.carry_local=None;self.loss_count=0;self.recoveries=0;self.box_tracker=BoxTracker();self.box_seen=None;self.capture_R=None;self.box_history=[];self.box_persistence_logged=False;self.reclaim_C=None;self.reclaim_count=0;self.box_anchor=None;self.box_anchor_samples=[];self.box_anchor_tick=None;self.route_target=None;self.route_blocked=0;self.route_attempts=0;self.route_center=None
         self.previous_hand_q=None;self.grip_caps={};self.release_authorized=False
         self.box_observed_tick=None;self.box_dimensions=None;self.box_source='unknown'
         self.stereo_box_dimensions=None
@@ -34,7 +35,7 @@ class Policy(Hold):
     def event(self,event,**kw):
         record=dict(skill_event=event,tick=self.t-1,seconds=(self.t-1)/20,mode=self.mode,
             before_action=True,attempt=getattr(self,'second_attempts',0),
-            object='golf' if getattr(self,'second_started',None) is not None else 'table_tennis')
+            object='soccer' if getattr(self,'third_started',None) is not None else 'golf' if getattr(self,'second_started',None) is not None else 'table_tennis')
         record.update(kw)
         print(json.dumps(record),flush=True)
     def switch(self,mode):self.event('transition',next_mode=mode);self.mode=mode;self.age=0;self.confirm=0
@@ -104,6 +105,14 @@ class Policy(Hold):
                     if np.linalg.norm(projected['center'][:2]-self.box_anchor[:2])>.04:continue
                     projected=dict(projected,outline_source=outline.get('source','unknown'))
                     if not any(np.linalg.norm(projected['center']-item['center'])<.01 for item in projections):projections.append(projected)
+                if not projections and getattr(self,'second_started',None) is not None:
+                    outline=current_rim(obs.rgb['cam_overhead'],self.box_structure.get('corners'),
+                                        self.box_structure.get('template'))
+                    candidate=self.stereo_box.project_box(outline,self.box_structure['rim']) if outline else None
+                    if (candidate is not None and
+                            np.max(abs(candidate['dimensions_m']-self.box_structure['dimensions']))<=.04 and
+                            np.linalg.norm(candidate['center'][:2]-self.box_anchor[:2])<=.04):
+                        projections.append(dict(candidate,outline_source=outline['source']))
                 if len(projections)==1:
                     found=projections[0];projected_fallback=True
                     report=dict(report,projection='current_rim_and_support',outline_source=found['outline_source'],structure_tick=self.box_structure['tick'])
@@ -116,7 +125,9 @@ class Policy(Hold):
                     found=None
             if found is not None:
                 if not projected_fallback and self.box_structure is None and projected is not None and complete and consistent and np.linalg.norm(projected['center']-found['center'])<=.04:
-                    self.box_structure=dict(rim=found['rim_above_support_m'],dimensions=np.asarray(projected['dimensions_m']).copy(),tick=tick)
+                    self.box_structure=dict(corners=overhead.get('corners'),
+                        template=cv2.cvtColor(obs.rgb['cam_overhead'],cv2.COLOR_RGB2GRAY),
+                        rim=found['rim_above_support_m'],dimensions=np.asarray(projected['dimensions_m']).copy(),tick=tick)
                 center=np.asarray(found['center'],float)
                 if self.box_anchor is not None and np.linalg.norm(center-self.box_anchor)>.035:
                     self.box_anchor_samples=[]
@@ -138,7 +149,7 @@ class Policy(Hold):
             self.event('container_observation',accepted=found is not None,source=self.box_source,
                 reference_is_history=historical,report=report,confirmed_tick=self.box_seen)
             if found is None and self.mode in ('second_transport_raise','second_transport') and self.box_failure_images<2:
-                import base64,cv2,hashlib
+                import base64,hashlib
                 images={}
                 for name in ('cam_overhead','cam_stereo_left','cam_stereo_right'):
                     rgb=obs.rgb[name]
@@ -216,15 +227,29 @@ class Policy(Hold):
         closed_q=self.guarded_grip(obs.q,open_q);hand_goal=open_q
         fresh=detection is not None;arrived=False
         b=self.observe_box(obs)
-        if self.mode in ('raise','transport') and fresh and self.carry_local is not None:
-            expected=P[:3,:3]@self.carry_local+P[:3,3];residual=float(np.linalg.norm(self.C-expected));drop=float(expected[2]-self.C[2])
-            self.loss_count=self.loss_count+1 if residual>.08 and drop>.05 else 0
-            if self.loss_count==3:
-                signal=dict(tick=self.t-1,x_m=residual,vertical_drop_m=drop,boundary_m=.08,delta_m=.03,prediction='fresh separated ball requires new approach; continuing transport is empty',preaction=True)
-                if self.branch is None:self.branch=signal
-                self.event('observed_carry_loss',**signal,intervention_enabled=self.settings['recover'])
-            if self.settings['recover'] and self.loss_count>=3 and self.t<240:
-                self.recoveries+=1;self.goal=P[:3,3]+np.array([0,0,.05]);self.carry_local=None;self.cart_ref=None;self.switch('retry_open')
+        if self.mode in ('raise','transport','await_box') or (self.mode=='release' and not self.release_authorized):
+            if self.mode=='release' and (self.B is None or self.box_seen is None or self.t-self.box_seen>10):
+                self.switch('await_box')
+            residual=None
+            if fresh and self.carry_local is not None:
+                expected=P[:3,:3]@self.carry_local+P[:3,3]
+                residual=float(np.linalg.norm(self.C-expected))
+            if residual is None or not residual<.035:
+                self.loss_count+=1
+                dropped=(residual is not None and residual>.08 and expected[2]-self.C[2]>.05
+                    and self.lift_origin is not None and self.C[2]<=self.lift_origin[2]+.01)
+                self.drop_count=self.drop_count+1 if dropped else 0
+                if self.settings['recover'] and self.drop_count>=3 and self.t<240 and self.attempts<2:
+                    self.recoveries+=1;self.goal=P[:3,3]+np.array([0,0,.05]);self.carry_local=None
+                    self.switch('retry_open')
+                self.cart_ref=None;self.cart_step=np.zeros(3)
+                self.event('first_load_unconfirmed',residual_m=residual,age=self.loss_count)
+                if self.loss_count>10 or (self.mode=='await_box' and self.age>=40):
+                    self.switch('first_failed')
+                # Brake at measured arm state. Keep the existing finger target.
+                target[ai]=np.asarray(obs.q)[ai]
+                return self.finish_command(obs,target)
+            self.loss_count=0;self.drop_count=0
         def transport_goal():
             local=np.array(self.prior['held_visual_center']) if self.carry_local is None else self.carry_local
             down_extent=float(P[2,3]-minimum_hand_z(self.robot,self.hand_bounds,q))
@@ -276,7 +301,7 @@ class Policy(Hold):
             else:self.goal=P[:3,3].copy();self.cart_ref=None;self.cart_step=np.zeros(3)
             arrived=np.linalg.norm(P[:3,3]-self.goal)<.010
             if arrived and fresh:self.lift_origin=self.C.copy();self.switch('close')
-            elif self.age>45 and not fresh:self.goal=P[:3,3]+np.array([0,0,.10]);self.switch('retry_open')
+            elif self.age>45 and not fresh and self.attempts<2:self.goal=P[:3,3]+np.array([0,0,.10]);self.switch('retry_open')
         elif self.mode=='close':
             hand_goal=closed_q
             reached=max(abs(obs.q[self.layout.names.index(n)]-closed_q[n]) for n in hand)<.12
@@ -296,7 +321,12 @@ class Policy(Hold):
                 self.goal=P[:3,3].copy();self.goal[2]=max(self.goal[2],self.B[2]+.23);self.switch('raise')
             elif self.confirm>=3 and self.B is None:
                 self.carry_local=self.held_local.copy();self.goal=P[:3,3].copy();self.switch('await_box')
-            elif self.age>=35:self.goal=P[:3,3]+np.array([0,0,.05]);self.switch('retry_open')
+            elif self.age>=35:
+                if self.attempts<2 and fresh and self.lift_origin is not None and self.C[2]<=self.lift_origin[2]+.01:
+                    self.goal=P[:3,3]+np.array([0,0,.05]);self.switch('retry_open')
+                else:
+                    self.switch('first_failed')
+                    return self.finish_command(obs,self.last_target)
         elif self.mode=='await_box':
             hand_goal=closed_q
             if self.B is not None and self.box_seen is not None and self.t-1-self.box_seen<=10:
@@ -335,23 +365,21 @@ class Policy(Hold):
             else:
                 self.goal=transport_goal()
                 if np.linalg.norm(P[:3,3]-self.goal)<.015:self.switch('release')
-        elif self.mode=='release':
-            if not self.release_authorized and (self.B is None or self.box_seen is None or self.t-self.box_seen>10):
-                hand_goal=closed_q;self.goal=P[:3,3].copy();self.switch('await_box')
-            else:
-                self.release_authorized=True
-                release_q={n:float(self.layout.initial_target[self.layout.names.index(n)]) for n in hand}
-                opened=max(abs(q[n]-release_q[n]) for n in hand)<.08
-                self.confirm=self.confirm+1 if opened else 0
-                if self.confirm>=3 or self.age>=45:
-                    self.goal=P[:3,3]+np.array([-.10,0,.12]);self.switch('withdraw')
+        elif self.mode=='release' and self.release_authorized:
+            release_q={n:float(self.layout.initial_target[self.layout.names.index(n)]) for n in hand}
+            opened=max(abs(q[n]-release_q[n]) for n in hand)<.08
+            self.confirm=self.confirm+1 if opened else 0
+            if self.confirm>=3 or self.age>=45:
+                self.goal=P[:3,3]+np.array([-.10,0,.12]);self.switch('withdraw')
         elif self.mode=='withdraw':
             if np.linalg.norm(P[:3,3]-self.goal)<.015:self.switch('retain')
         elif self.mode=='retry_open':
             if self.age>=15 and fresh:
                 self.attempts+=1;self.goal=self.C+offset+np.array([0,0,.09]);self.lift_origin=None;self.held_local=None;self.start_R=None;self.cart_ref=None;self.cart_step=np.zeros(3);self.carry_local=None;self.loss_count=0;self.switch('approach')
         if self.mode=='release' and not self.release_authorized:
-            if self.B is not None and self.box_seen is not None and self.t-self.box_seen<=10:
+            if (self.B is not None and self.box_seen is not None and self.t-self.box_seen<=10
+                    and fresh and np.linalg.norm(self.C[:2]-self.B[:2])<.04
+                    and self.C[2]>self.B[2]+self.radius):
                 self.release_authorized=True
             else:
                 hand_goal=closed_q;self.goal=P[:3,3].copy();self.switch('await_box')

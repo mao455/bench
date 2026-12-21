@@ -9,9 +9,20 @@ import numpy as np
 import fcl
 import trimesh
 from scipy.optimize import least_squares
+from scipy.spatial import ConvexHull, QhullError
 from scipy.spatial.transform import Rotation
 from table_domain import support_gap
 from joint_equivalents import equivalent_targets, minimum_ticks
+
+APPROACH_ARM_STEP=.015
+
+def phase_ticks(a,b,layout,name,transport_arm_step=.04):
+    ticks=minimum_ticks(a,b,layout)
+    if name in ('approach','transport'):
+        arms=[layout.names.index(joint) for group in ('right_arm','left_arm') for joint in layout.groups[group]]
+        step=APPROACH_ARM_STEP if name=='approach' else transport_arm_step
+        ticks=max(ticks,int(np.ceil(np.max(abs(np.asarray(b)[arms]-np.asarray(a)[arms]))/step)))
+    return ticks
 
 
 def solutions(robot,layout,q,xyz,R):
@@ -34,6 +45,18 @@ def solutions(robot,layout,q,xyz,R):
     return found,reports
 
 
+def extent_vertices(geometry,index):
+    """Hull vertices preserve every rotated mesh extremum; triangles stay intact."""
+    if not hasattr(geometry,'_extent_vertices'):
+        geometry._extent_vertices={}
+    if index not in geometry._extent_vertices:
+        vertices=geometry.meshes[index][0]
+        try:reduced=vertices[ConvexHull(vertices).vertices]
+        except QhullError:reduced=vertices
+        geometry._extent_vertices[index]=reduced
+    return geometry._extent_vertices[index]
+
+
 def clear(geometry,layout,q,table_z,box,table_margin=.003,box_extent=None):
     named=dict(zip(layout.names,map(float,q)));bad=geometry.check(named)['intersections']
     if bad:return False,dict(reason='self_intersection',pairs=bad)
@@ -41,7 +64,8 @@ def clear(geometry,layout,q,table_z,box,table_margin=.003,box_extent=None):
     for i,name in enumerate(geometry.names):
         moving=name.startswith(('right_finger','right_palm')) or name in ['upper_arm_link','forearm_link','wrist_1_link','wrist_2_link','wrist_3_link']
         if not moving:continue
-        T=poses[name];v=geometry.meshes[i][0]@T[:3,:3].T+T[:3,3];lower_bound=float(v[:,2].min()-max(table_z,0.));minimum=lower_bound if lower_bound>=table_margin else support_gap(v,geometry.meshes[i][1],table_z);table=min(table,minimum)
+        T=poses[name];v=extent_vertices(geometry,i)@T[:3,:3].T+T[:3,3];lower_bound=float(v[:,2].min()-max(table_z,0.))
+        minimum=lower_bound if lower_bound>=table_margin else support_gap(geometry.meshes[i][0]@T[:3,:3].T+T[:3,3],geometry.meshes[i][1],table_z);table=min(table,minimum)
         if minimum<table_margin:return False,dict(reason='moving_right_body_support_plane',link=name,table_gap_m=minimum)
         if box is not None:
             lo=v.min(0);hi=v.max(0);half=np.array([.20,.16]) if box_extent is None else np.maximum(box_extent,[.20,.16]);overlap=np.all(hi[:2]>box[:2]-half)&np.all(lo[:2]<box[:2]+half);gap=float(lo[2]-box[2]-.02)
@@ -115,10 +139,11 @@ def fit_local(robot,layout,seed,template,position,orientation):
     return q.copy(),dict(position_error_m=float(np.linalg.norm(error[:3])),orientation_error_rad=float(np.linalg.norm(error[3:6])/.12),nfev=int(result.nfev))
 
 
-def observation_path(geometry,layout,start,nodes,box):
+def observation_path(geometry,layout,start,nodes,box,final_stage=None):
     previous=np.asarray(start);occluded=0.;longest=0.;minimum_visible=5
-    for endpoint in nodes:
-        endpoint=np.asarray(endpoint);ticks=minimum_ticks(previous,endpoint,layout)
+    for index,endpoint in enumerate(nodes):
+        endpoint=np.asarray(endpoint)
+        ticks=phase_ticks(previous,endpoint,layout,final_stage) if index==len(nodes)-1 and final_stage else minimum_ticks(previous,endpoint,layout)
         samples=max(2,min(41,ticks+1));interval=ticks/(samples-1)
         for fraction in np.linspace(0,1,samples):
             visible=box_visibility(geometry,layout,previous+fraction*(endpoint-previous),box)[1]
@@ -127,7 +152,7 @@ def observation_path(geometry,layout,start,nodes,box):
             longest=max(longest,occluded)
         previous=endpoint
     return dict(occluded_motion_ticks=longest,minimum_visible_samples=minimum_visible,
-        scope='nominal simultaneous stereo rays at minimum travel time; overhead alone cannot establish a stereo container observation; current RGB and safety guards remain required')
+        scope='nominal simultaneous stereo rays at commanded phase rates; overhead alone cannot establish a stereo container observation; current RGB and safety guards remain required')
 
 
 def connect(geometry,layout,a,b,table,box,deadline,observe=False):
@@ -182,6 +207,20 @@ def connect(geometry,layout,a,b,table,box,deadline,observe=False):
     return None,dict(reason='finite_connection_search_missed')
 
 
+def finger_clearance(geometry,layout,q,center,radius,finger):
+    """Check the complete finger chain, including links behind the tip mesh."""
+    indices=[i for i,name in enumerate(geometry.names) if name.startswith(f'right_finger{finger}_')]
+    if not indices:return False
+    poses=geometry.poses(dict(zip(layout.names,map(float,q))))
+    ball=fcl.CollisionObject(fcl.Sphere(radius),fcl.Transform(np.eye(3),np.asarray(center,float)))
+    for index in indices:
+        pose=poses[geometry.names[index]]
+        body=fcl.CollisionObject(geometry.models[index],fcl.Transform(pose[:3,:3],pose[:3,3]))
+        result=fcl.CollisionResult();fcl.collide(ball,body,fcl.CollisionRequest(),result)
+        if result.is_collision:return False
+    return True
+
+
 def support_shapes(robot,geometry,layout,grasp):
     """Fit opposing surfaces and rank simultaneous reach before support height.
 
@@ -192,6 +231,7 @@ def support_shapes(robot,geometry,layout,grasp):
     for name,value in grasp['closed_hand'].items():seed[layout.names.index(name)]=value
     palm=robot.pose(dict(zip(layout.names,seed)));R=np.asarray(grasp['orientation'])
     local=np.asarray(grasp['center_local_m']);radius=grasp['radius_m']
+    preload=float(grasp.get('support_preload_m',0.));target_gap=.0002-preload
     fingers=grasp.get('fingers',[1,2]);meshes={}
     for finger in fingers:
         link=f'right_finger{finger}_tip_link';index=geometry.names.index(link)
@@ -207,7 +247,8 @@ def support_shapes(robot,geometry,layout,grasp):
                 direction=direction/np.linalg.norm(direction),normal=normal))
         return rows
     candidates=[]
-    for fraction in (0.,.2,.4):
+    fractions=(grasp['support_depth_fraction'],) if 'support_depth_fraction' in grasp else (0.,.2,.3,.4)
+    for fraction in fractions:
         depth=radius*fraction;target_local=local+R.T@np.array([0.,0.,depth])
         center=palm[:3,:3]@target_local+palm[:3,3];closed=seed.copy()
         for finger in fingers:
@@ -216,12 +257,12 @@ def support_shapes(robot,geometry,layout,grasp):
             def residual(values):
                 q=closed.copy();q[ids]=values
                 item=next(row for row in surfaces(q,center) if row['finger']==finger)
-                return np.r_[item['gap_m']-.0002,item['height_m']+depth,.0002*(values-initial)]
+                return np.r_[item['gap_m']-target_gap,item['height_m']+depth,.0002*(values-initial)]
             fit=least_squares(residual,initial,bounds=(np.maximum(layout.lower[ids]+.08,initial-.35),
                 np.minimum(layout.upper[ids]-.08,initial+.35)),max_nfev=35,diff_step=1e-3)
             if np.isfinite(fit.x).all():closed[ids]=fit.x
         nominal=surfaces(closed,center)
-        if any(abs(row['gap_m'])>.002 or row['normal']@(-row['direction'])<.5 for row in nominal):continue
+        if any(abs(row['gap_m']-target_gap)>.002 or row['normal']@(-row['direction'])<.5 for row in nominal):continue
         worst_height=-float('inf');worst_gap=0.;opposition=[];simultaneous=0;samples=0
         errors=list(itertools.product((-.03,0.,.03),repeat=len(fingers)))
         if 1 in fingers:errors.append(tuple(-.06 if finger==1 else 0. for finger in fingers))
@@ -238,8 +279,10 @@ def support_shapes(robot,geometry,layout,grasp):
                 directions=[row['direction'][:2]/max(1e-9,np.linalg.norm(row['direction'][:2])) for row in observed]
                 opposed=max(min(float(direction@other) for other_index,other in enumerate(directions) if other_index!=index) for index,direction in enumerate(directions))
                 opposition.append(opposed);samples+=1
-                simultaneous+=int(opposed<-.5 and all(abs(row['gap_m'])<=.002 and row['normal']@(-row['direction'])>=.5 for row in observed))
+                simultaneous+=int(opposed<-.5 and all(-preload-.002<=row['gap_m']<=.002 and row['normal']@(-row['direction'])>=.5 for row in observed))
         quality=dict(status='nominal_support_hypothesis',depth_m=depth,worst_support_height_m=worst_height,
+            support_preload_m=preload,target_surface_gap_m=target_gap,
+            surface_fraction_scope='nominal inward sweep coverage; target penetration is commanded travel, not observed deformation or force',
             worst_positive_gap_m=worst_gap,worst_horizontal_opposition=max(opposition),
             simultaneous_surface_fraction=simultaneous/samples,simultaneous_surface_samples=simultaneous,
             nominal_surfaces=[dict(finger=row['finger'],gap_m=row['gap_m'],height_m=row['height_m']) for row in nominal],
@@ -248,6 +291,27 @@ def support_shapes(robot,geometry,layout,grasp):
             falsifier='measured lower-side approach and closure followed by observable empty lift',force_certificate=False)
         candidate=copy.deepcopy(grasp);candidate['center_local_m']=target_local.tolist()
         candidate['closed_hand']={name:float(closed[layout.names.index(name)]) for name in grasp['closed_hand']}
+        opening=closed.copy()
+        for name,value in grasp['open_hand'].items():opening[layout.names.index(name)]=value
+        gaps={row['finger']:row['gap_m'] for row in surfaces(opening,center)}
+        leading=min(gaps,key=gaps.get);preposition={}
+        entry_clearance=grasp.get('precontact_target_clearance_m',.005)
+        for finger in fingers:
+            ids=[layout.names.index(f'right_finger{finger}_joint{joint}') for joint in range(1,5)]
+            choices=[]
+            for fraction in np.linspace(0.,.85,18):
+                trial=opening.copy();trial[ids]=opening[ids]+fraction*(closed[ids]-opening[ids])
+                row=next(row for row in surfaces(trial,center) if row['finger']==finger)
+                if row['gap_m']<max(.008,entry_clearance+.002):continue
+                if entry_clearance>.005 and not finger_clearance(geometry,layout,trial,center,radius+entry_clearance,finger):continue
+                choices.append((row['gap_m'],fraction,trial[ids].copy()))
+            if choices:
+                gap,fraction,values=min(choices,key=lambda item:item[0]);opening[ids]=values
+                preposition[str(finger)]=dict(fraction=float(fraction),nominal_gap_m=float(gap))
+        candidate['open_hand']={name:float(opening[layout.names.index(name)]) for name in grasp['open_hand']}
+        quality['opposing_preposition']=dict(original_nearest_finger=leading,fingers=preposition,
+            complete_finger_clearance_m=entry_clearance if entry_clearance>.005 else None,
+            scope='necessary fingers retain nominal open clearance; staged entry also checks every link in each finger chain; complete entry, measured closure and visual load guards unchanged')
         candidate['grasp_quality']=quality;candidates.append(candidate)
     candidates.sort(key=lambda candidate:(-candidate['grasp_quality']['simultaneous_surface_fraction'],
         candidate['grasp_quality']['worst_positive_gap_m'],candidate['grasp_quality']['worst_horizontal_opposition'],
@@ -255,7 +319,20 @@ def support_shapes(robot,geometry,layout,grasp):
     return candidates
 
 
-def plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds=25):
+def plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds=None):
+    visible=grasp.get('transport_route','direct')=='box_visible'
+    if seconds is None:seconds=27 if visible else 25
+    deadline=time.monotonic()+seconds
+    route,report=_base_plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,min(25,seconds) if visible else seconds)
+    if route is None or not visible:return route,report
+    from loaded_visibility import plan_suffix
+    route.setdefault('grasp',grasp)
+    updated,suffix=plan_suffix(robot,geometry,layout,route,remaining_ticks,deadline)
+    if updated is None:return None,dict(reason='finite_box_visible_route_search_missed',base_route=report,loaded_suffix=suffix)
+    return updated,dict(report,loaded_suffix=suffix)
+
+
+def _base_plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds=25):
     if grasp.get('objective','travel')=='travel':
         return _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds)
     begin=time.monotonic();candidates=support_shapes(robot,geometry,layout,grasp);attempts=[]
@@ -274,6 +351,41 @@ def plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds
         shape_candidates=[item['grasp_quality'] for item in candidates],elapsed_s=time.monotonic()-begin)
 
 
+def synchronized_closure(robot,geometry,layout,opening,closed,grasp):
+    """Four bounded finger nodes with equal normalized nominal gap reduction.
+
+    The opening, endpoint and palm are unchanged. Sampled gaps describe public
+    meshes only; all resulting motion still needs the full route checks.
+    """
+    opening=np.asarray(opening,float);closed=np.asarray(closed,float)
+    palm=robot.pose(dict(zip(layout.names,opening)))
+    center=palm[:3,:3]@np.asarray(grasp['center_local_m'])+palm[:3,3]
+    progress=np.linspace(0.,1.,101);curves={};indices={}
+    for finger in grasp['fingers']:
+        link=f'right_finger{finger}_tip_link';index=geometry.names.index(link)
+        mesh=trimesh.Trimesh(*geometry.meshes[index],process=False)
+        indices[finger]=[layout.names.index(f'right_finger{finger}_joint{joint}') for joint in range(1,5)]
+        gaps=[]
+        for fraction in progress:
+            q=opening+fraction*(closed-opening);pose=robot.pose(dict(zip(layout.names,q)),link)
+            _,distance,_=trimesh.proximity.closest_point(mesh,(pose[:3,:3].T@(center-pose[:3,3]))[None,:])
+            gaps.append(float(distance[0]-grasp['radius_m']))
+        curves[finger]=np.asarray(gaps)
+    nodes=[];reports=[];previous={finger:0 for finger in grasp['fingers']}
+    for fraction in (.25,.5,.75,1.):
+        target=opening.copy();row=dict(fraction=fraction,finger_progress={},nominal_gaps_m={})
+        for finger,values in curves.items():
+            desired=(1.-fraction)*values[0]+fraction*values[-1]
+            index=100 if fraction==1. else previous[finger]+int(np.argmin(abs(values[previous[finger]:]-desired)))
+            previous[finger]=index;u=progress[index];ids=indices[finger]
+            target[ids]=opening[ids]+u*(closed[ids]-opening[ids])
+            row['finger_progress'][str(finger)]=float(u);row['nominal_gaps_m'][str(finger)]=float(values[index])
+        if fraction==1.:target=closed.copy()
+        nodes.append(target);reports.append(row)
+    return nodes,dict(scope='equal normalized nominal surface-gap travel; not measured contact or force',
+        fractions=reports,endpoint_identical=bool(np.array_equal(nodes[-1],closed)))
+
+
 def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,seconds=25):
     """Choose a feasible contact branch before connecting its approach and delivery.
 
@@ -288,17 +400,22 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
     if box is None or not np.isfinite(C).all():return None,dict(reason='missing_current_target_or_box')
     B=np.asarray(box,float);table=float(C[2]-grasp['radius_m']);local=np.array(grasp['center_local_m']);original=np.array(grasp['orientation']);records=[]
     if not np.isfinite(B).all():return None,dict(reason='missing_current_box')
+    planning_box=B+np.array([0.,0.,.01])
     def hand_target(q,state):
         q=q.copy()
         for joint,value in grasp[state].items():q[layout.names.index(joint)]=value
         return q
-    def admitted(a,b):
+    def admitted(a,b,avoid_target=False):
         ticks=minimum_ticks(a,b,layout)
         if ticks+8>100:return False,dict(reason='phase_deadline_infeasible',minimum_policy_ticks=ticks,phase_limit_ticks=100)
-        valid,report=segment(geometry,layout,a,b,table,B)
+        valid,report=segment(geometry,layout,a,b,table,planning_box,
+            avoid_center=C if avoid_target else None,avoid_radius=grasp['radius_m']+grasp.get('precontact_target_clearance_m',.005))
         return valid,dict(report,minimum_policy_ticks=ticks)
     shaped=hand_target(start,'open_hand');valid,check=admitted(start,shaped)
     if not valid:return None,dict(reason='measured_pose_preshape_rejected',path=check)
+    hand_nodes=None;closure_report=None
+    if grasp.get('closure_mode','linear')=='surface_sync':
+        hand_nodes,closure_report=synchronized_closure(robot,geometry,layout,shaped,hand_target(shaped,'closed_hand'),grasp)
     away=C[:2]-B[:2];offset=(-original@local)[:2];base_yaw=float(np.arctan2(away[1],away[0])-np.arctan2(offset[1],offset[0]))
     angles=sorted(np.linspace(-np.pi,np.pi,32,endpoint=False),key=lambda y:abs(np.arctan2(np.sin(y-base_yaw),np.cos(y-base_yaw))))
     endpoints=[]
@@ -308,24 +425,47 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
         options,fits=solutions(robot,layout,shaped,C-R@local,R);row=dict(yaw_rad=float(yaw),fit_count=len(fits),endpoint_options=len(options),rejections=[]);records.append(row)
         for q,fit in options:
             if minimum_ticks(shaped,q,layout)+8>100:continue
-            good,why=clear(geometry,layout,q,table,B)
+            good,why=clear(geometry,layout,q,table,planning_box)
             if not good:
                 if len(row['rejections'])<6:row['rejections'].append(why)
                 continue
+            if observe and box_visibility(geometry,layout,q,B)[1]==0:
+                if len(row['rejections'])<6:row['rejections'].append(dict(reason='capture_blocks_all_nominal_stereo_box_rays'))
+                continue
             closed=hand_target(q,'closed_hand');good,why=admitted(q,closed)
-            if good:endpoints.append((minimum_ticks(shaped,q,layout),R,q,closed,row))
+            closure_nodes=None;closure_ticks=None
+            if good and hand_nodes is not None:
+                hand=[layout.names.index(name) for name in grasp['closed_hand']]
+                closure_nodes=[];previous=q;closure_ticks=0
+                for node in hand_nodes:
+                    target=q.copy();target[hand]=node[hand]
+                    good,why=admitted(previous,target)
+                    if not good:break
+                    closure_ticks+=minimum_ticks(previous,target,layout)+3
+                    closure_nodes.append(target.tolist());previous=target
+                if good and closure_ticks+8>100:
+                    good=False;why=dict(reason='closure_nodes_phase_deadline_infeasible',minimum_policy_ticks=closure_ticks,phase_limit_ticks=100)
+            if good:endpoints.append((minimum_ticks(shaped,q,layout),R,q,closed,row,closure_nodes,closure_ticks))
             elif len(row['rejections'])<6:row['rejections'].append(why)
     endpoints.sort(key=lambda x:x[0])
     selected=None;selected_score=None
-    for endpoint_index,(cost,R,capture,closed,row) in enumerate(endpoints):
+    for endpoint_index,(cost,R,capture,closed,row,closure_nodes,closure_ticks) in enumerate(endpoints):
         if time.monotonic()-begin>seconds:break
         row['connections']=[]
-        above,fit=fit_local(robot,layout,capture,capture,C+[0,0,.16]-R@local,R)
-        if above is None:row['reason']='backward_approach_IK_missed';continue
-        checks=[admitted(shaped,above),admitted(above,capture)];entry_nodes=None
+        above=None
+        inward=-C[:2]/max(np.linalg.norm(C[:2]),1e-9)
+        for approach_height,inset in itertools.product((.16,.12,.10,.08),(0.,.04,.08)):
+            offset=np.r_[inward*inset,approach_height]
+            candidate,fit=fit_local(robot,layout,capture,capture,C+offset-R@local,R)
+            if candidate is None:continue
+            if observe and box_visibility(geometry,layout,candidate,B)[1]<4:continue
+            if not admitted(candidate,capture,avoid_target=True)[0]:continue
+            above=candidate;row['approach_height_m']=approach_height;row['approach_inset_m']=inset;break
+        if above is None:row['reason']='finite_visible_approach_IK_missed';continue
+        checks=[admitted(shaped,above),admitted(above,capture,avoid_target=True)];entry_nodes=None
         if not checks[0][0] and checks[1][0] and checks[0][1].get('reason')=='conservative_box_envelope':
             connection_deadline=time.monotonic()+max(0.,begin+seconds-time.monotonic())/(len(endpoints)-endpoint_index)
-            entry_nodes,connection=connect(geometry,layout,shaped,above,table,B,connection_deadline)
+            entry_nodes,connection=connect(geometry,layout,shaped,above,table,planning_box,connection_deadline)
             checks[0]=(entry_nodes is not None,connection)
         row['connections'].extend(report for _,report in checks)
         if not all(good for good,_ in checks):continue
@@ -334,7 +474,7 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
         good,why=admitted(closed,lift);row['connections'].append(why)
         if not good:continue
         completed_endpoint=False
-        for rise in (.12,.16,.20):
+        for rise in (.12,.16,.20,.08,.06):
             if time.monotonic()-begin>seconds:break
             raised,fit=fit_local(robot,layout,lift,lift,C+[0,0,rise]-R@local,R)
             if raised is None:continue
@@ -357,7 +497,12 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
                     if name=='open_over_target' and entry_nodes:
                         for node in entry_nodes:total+=minimum_ticks(previous,np.asarray(node),layout)+2;previous=np.asarray(node)
                         total+=8
-                    else:total+=minimum_ticks(previous,q,layout)+8;previous=q
+                    elif name=='close' and closure_nodes:
+                        total+=closure_ticks+8;previous=q
+                    else:
+                        ticks=phase_ticks(previous,q,layout,name,grasp.get('transport_arm_step',.04))
+                        if ticks+8>100:total=remaining_ticks+1;break
+                        total+=ticks+8;previous=q
                 if total>remaining_ticks:row['reason']='insufficient_remaining_ticks';continue
                 quality=dict(status='unknown',hypothesis='multi_side_surfaces_can_support_and_limit_escape',
                     prediction='current_visual_lift_then_low_relative_slip_during_short_transport',
@@ -365,9 +510,14 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
                     force_certificate=False,required_observation='current_template_alignment_and_measured_following_then_load_witness')
                 route=dict(travel_cost_policy_ticks=int(cost),grasp_quality=quality,entry_q=start.tolist(),
                     waypoints=[dict(name=name,q=q.tolist()) for name,q in commands],orientation=R.tolist(),
-                    center=C.tolist(),box=B.tolist(),table_z_m=table,estimated_policy_ticks=total)
+                    center=C.tolist(),box=B.tolist(),table_z_m=table,estimated_policy_ticks=total,
+                    planning_box_height_reserve_m=.01,precontact_target_clearance_m=grasp.get('precontact_target_clearance_m',.005))
+                if 'transport_arm_step' in grasp:route['transport_arm_step']=grasp['transport_arm_step']
                 if entry_nodes:route['waypoints'][1]['cartesian_nodes']=entry_nodes
-                observation=observation_path(geometry,layout,start,[shaped,*(entry_nodes if entry_nodes else [above]),capture],B)
+                if closure_nodes:
+                    route['waypoints'][3]['cartesian_nodes']=closure_nodes
+                    route['closure_timing']=dict(closure_report,minimum_policy_ticks_with_settling=closure_ticks)
+                observation=observation_path(geometry,layout,start,[shaped,*(entry_nodes if entry_nodes else [above]),capture],B,final_stage='approach')
                 route['observation_prediction']=observation;row['observation_prediction']=observation
                 report=dict(reason='nominal_complete_segment',records=records,elapsed_s=time.monotonic()-begin,
                     ranking='shorter nominal container occlusion, then visibility margin and travel within hard-feasible endpoints',
@@ -382,10 +532,10 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
         if observe and selected[0]['observation_prediction']['occluded_motion_ticks']>5:
             route,report=selected;stages=route['waypoints']
             entry_start=np.asarray(stages[0]['q']);entry_end=np.asarray(stages[1]['q'])
-            nodes,connection=connect(geometry,layout,entry_start,entry_end,table,B,observation_deadline,observe=True)
+            nodes,connection=connect(geometry,layout,entry_start,entry_end,table,planning_box,observation_deadline,observe=True)
             report['observation_connection']=connection
             if nodes is not None:
-                prediction=observation_path(geometry,layout,start,[entry_start,*nodes,stages[2]['q']],B)
+                prediction=observation_path(geometry,layout,start,[entry_start,*nodes,stages[2]['q']],B,final_stage='approach')
                 old_nodes=stages[1].get('cartesian_nodes',[stages[1]['q']]);previous=entry_start;old_ticks=0
                 for node in old_nodes:old_ticks+=minimum_ticks(previous,np.asarray(node),layout)+2;previous=np.asarray(node)
                 if 'cartesian_nodes' not in stages[1]:old_ticks-=2

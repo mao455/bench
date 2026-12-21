@@ -1,10 +1,10 @@
 """Independent first-ball and golf control. No ACT import, query, or fallback."""
 from pathlib import Path
-import copy,json
+import copy,json,time
 import numpy as np
 from first_ball import Policy as FirstBall
 from calibration_memory import CalibrationMemory
-from stereo_pair_silhouette import Observer as StereoObserver
+from stereo_pair_silhouette import Observer as StereoObserver, retain_stereo_horizontal
 from wrist_support import observe as wrist_entry
 from held_sphere import observe as held_observe
 from multi_view_gate import select
@@ -14,6 +14,7 @@ from cartesian_route import plan,view_plan
 from cartesian_skill import Segment
 from tracking_guard import select as checked_reference
 from mesh_arm_route import segment as checked_segment
+from staged_route import plan_stage, PLANNING_TARGET_CLEARANCE_M
 from vision import orange
 from table_domain import BOUNDS
 
@@ -27,17 +28,42 @@ class Policy(FirstBall):
         super().__init__(layout)
 
     def configure(self,parameters):
-        if set(parameters)-{'grasp_index','grasp_objective','refinement_mode','entry_route'}:raise ValueError('Unsupported control parameter')
+        if set(parameters)-{'grasp_index','grasp_objective','refinement_mode','entry_route','support_preload_m','support_depth_fraction','closure_mode','transport_arm_step','transport_route'}:raise ValueError('Unsupported control parameter')
         index=parameters.get('grasp_index',0)
         if type(index) is not int or not 0<=index<len(self.grasps):raise ValueError('Invalid grasp index')
         objective=parameters.get('grasp_objective','travel')
         if objective not in ('travel','support'):raise ValueError('Invalid grasp objective')
         self.parameters={'grasp_index':index,'grasp_objective':objective}
         if 'refinement_mode' in parameters:
-            if parameters['refinement_mode'] not in ('wrist','cross_view'):raise ValueError('Invalid refinement mode')
+            if parameters['refinement_mode'] not in ('wrist','cross_view','stereo_anchor'):raise ValueError('Invalid refinement mode')
             self.parameters['refinement_mode']=parameters['refinement_mode']
         self.mesh_grasp=copy.deepcopy(self.grasps[index])
         self.mesh_grasp['objective']=objective
+        if 'transport_route' in parameters:
+            if parameters['transport_route'] not in ('direct','box_visible'):raise ValueError('Invalid transport route')
+            self.parameters['transport_route']=parameters['transport_route']
+            self.mesh_grasp['transport_route']=parameters['transport_route']
+            if parameters['transport_route']=='box_visible':
+                self.mesh_grasp['precontact_target_clearance_m']=PLANNING_TARGET_CLEARANCE_M
+        if 'transport_arm_step' in parameters:
+            step=parameters['transport_arm_step']
+            if type(step) not in (int,float) or not np.isfinite(step) or not .01<=step<=.04:raise ValueError('Invalid transport arm step')
+            self.parameters['transport_arm_step']=float(step)
+            self.mesh_grasp['transport_arm_step']=float(step)
+        if 'closure_mode' in parameters:
+            if parameters['closure_mode'] not in ('linear','surface_sync'):raise ValueError('Invalid closure mode')
+            self.parameters['closure_mode']=parameters['closure_mode']
+            self.mesh_grasp['closure_mode']=parameters['closure_mode']
+        if 'support_preload_m' in parameters:
+            preload=parameters['support_preload_m']
+            if type(preload) not in (int,float) or not np.isfinite(preload) or not 0<=preload<=.006 or objective!='support':raise ValueError('Invalid support preload')
+            self.parameters['support_preload_m']=float(preload)
+            self.mesh_grasp['support_preload_m']=float(preload)
+        if 'support_depth_fraction' in parameters:
+            depth=parameters['support_depth_fraction']
+            if type(depth) not in (int,float) or depth not in (0.,.2,.3,.35,.4) or objective!='support':raise ValueError('Invalid support depth fraction')
+            self.parameters['support_depth_fraction']=float(depth)
+            self.mesh_grasp['support_depth_fraction']=float(depth)
         if 'entry_route' in parameters:
             if parameters['entry_route'] not in ('direct','observe'):raise ValueError('Invalid entry route')
             self.parameters['entry_route']=parameters['entry_route']
@@ -58,6 +84,20 @@ class Policy(FirstBall):
         self.recovery_routes=[]
         self.first_retention_tick=None;self.environment_unknown_since=None
         self.safety_route=None
+        self.pending_route=None
+
+    def refined_route(self,obs,center):
+        remaining=1190-(self.t-1)
+        if self.parameters.get('transport_route','direct')!='box_visible':
+            return plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),center,self.B,self.mesh_grasp,remaining)
+        route,report,self.pending_route=plan_stage(self.robot,self.routes.geometry,self.layout,
+            np.asarray(obs.q),center,self.B,self.mesh_grasp,remaining,self.t-1,self.pending_route,
+            self.request_started+26.)
+        if self.pending_route is not None:
+            # The cached route supplies only hold geometry until its complete
+            # loaded suffix and the next observation have been checked.
+            self.safety_route=self.pending_route['route']
+        return route,report
 
     def entry_observation(self,obs,anchor=None):
         tick=self.t-1;cal=self.mesh_memory.calibration
@@ -124,6 +164,7 @@ class Policy(FirstBall):
 
     def recover(self,obs,reason,stage=None):
         tick=self.t-1
+        self.pending_route=None
         self.failure_reason=reason
         before_contact=stage in (None,'preshape','open_over_target','approach','second_observe','view')
         sufficient=1190-tick>=120 and self.recovery_count<2
@@ -170,9 +211,13 @@ class Policy(FirstBall):
         return box_fresh and retention and support
 
     def act(self,obs):
+        self.request_started=time.monotonic()
         source=self.support_source
         if self.second_started is not None and not self.second_failed and not self.second_finished and (self.mesh_memory.acquired_tick is None or self.t-1-self.mesh_memory.acquired_tick>=10):
+            previous_support_attempt=source.attempted
             source.choose(self,obs,None,[])
+            if source.attempted!=previous_support_attempt:
+                self.event('independent_support_observation',observed_tick=source.observed,calibration=source.calibration,previous_acquired_tick=self.mesh_memory.acquired_tick)
         self.mesh_memory.update(dict(observed=source.observed,calibration=source.calibration),self.t-1)
         if self.second_started is None:
             action=FirstBall.act(self,obs)
@@ -194,10 +239,12 @@ class Policy(FirstBall):
             self.mesh.failure_reason='release_environment_revalidation_failed'
             self.failure_reason=self.mesh.failure_reason
         if self.second_failed or self.second_finished:
+            self.pending_route=None
             self.mode='second_failed' if self.second_failed else 'second_delivered'
             return self.issue(obs,obs.q,'independent_terminal',hold_measured=True,
                 reason=self.failure_reason if self.second_failed else 'local_second_delivery_no_validated_successor')
         if not environment_valid:
+            self.pending_route=None
             if self.environment_unknown_since is None:self.environment_unknown_since=self.t-1
             if self.t-1-self.environment_unknown_since>=30:
                 self.second_failed=True;self.failure_reason='box_support_or_first_retention_unknown'
@@ -256,14 +303,16 @@ class Policy(FirstBall):
                 anchor=np.array(self.mesh.route['center'])
                 calibration=self.mesh_memory.calibration
                 table_z=anchor[2]-self.mesh_grasp['radius_m'] if calibration is None else float(calibration['plane_corrected'][2]-.75)
-                cross_view=self.parameters.get('refinement_mode','wrist')=='cross_view'
+                refinement_mode=self.parameters.get('refinement_mode','wrist')
+                cross_view=refinement_mode in ('cross_view','stereo_anchor')
                 refinement_anchor=anchor
                 if cross_view:
                     stereo,stereo_report=self.mesh_stereo.observe(obs,self.routes.geometry,self.layout.names,self.t-1,calibration,anchor)
+                    if refinement_mode=='stereo_anchor':stereo=retain_stereo_horizontal(stereo)
                     if len(stereo)==1:refinement_anchor=np.asarray(stereo[0]['center'])
                 found,report=held_observe(obs,self.robot,self.routes.geometry,self.layout.names,self.mesh_wrist_prior,refinement_anchor,table_z,supported=True)
                 if cross_view:
-                    combined,agreement=select(stereo,found,self.t-1,self.t-1,self.t-1,fuse=True)
+                    combined,agreement=select(stereo,found,self.t-1,self.t-1,self.t-1,fuse=refinement_mode=='cross_view')
                     report=dict(wrist=report,stereo=stereo_report,agreement=agreement,
                         refinement_reference='current_unique_stereo' if len(stereo)==1 else 'coarse_identity_history')
                     found=[] if combined is None else [combined]
@@ -272,22 +321,28 @@ class Policy(FirstBall):
                     candidate=np.array(found[0]['center'],float)
                 self.refinement_history.append(candidate);self.refinement_history=self.refinement_history[-3:]
                 ready=bool(len(self.refinement_history)==3 and all(x is not None for x in self.refinement_history) and max(np.linalg.norm((x-self.refinement_history[-1])[:2]) for x in self.refinement_history)<.008)
-                self.event('independent_target_refinement',ready=ready,vision=report,current=found,refinement_center=None if candidate is None else candidate.tolist(),height_source='registered_static_support_memory' if self.mesh_memory.calibration is not None else 'current_raw_silhouette',coarse_center=anchor.tolist())
-                if ready:
+                pending_confirmation=bool(not ready and len(self.refinement_history)>=2 and all(x is not None for x in self.refinement_history[-2:]) and np.linalg.norm((self.refinement_history[-1]-self.refinement_history[-2])[:2])<.008)
+                self.event('independent_target_refinement',ready=ready,pending_confirmation=pending_confirmation,vision=report,current=found,refinement_center=None if candidate is None else candidate.tolist(),height_source='registered_static_support_memory' if self.mesh_memory.calibration is not None else 'current_raw_silhouette',coarse_center=anchor.tolist())
+                if self.t-1-self.refinement_started>=30:
+                    self.recover(obs,'refinement_observation_expired','approach')
+                elif self.pending_route is not None and (not ready or candidate is None or np.linalg.norm(candidate-self.pending_route['route']['center'])>.003):
+                    self.recover(obs,'staged_target_reobservation_failed','approach')
+                elif ready:
                     center=np.median(np.stack(self.refinement_history),axis=0)
-                    route,report=plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),center,self.B,self.mesh_grasp,1190-(self.t-1))
-                    self.event('mesh27_domain',status='refined_route_available' if route else 'refined_route_unavailable',route_report=report,selected_center=center.tolist(),selected_route=route)
+                    route,report=self.refined_route(obs,center)
+                    self.event('mesh27_domain',status='refined_route_available' if route else 'refined_route_pending' if self.pending_route is not None else 'refined_route_unavailable',route_report=report,selected_center=center.tolist(),selected_route=route)
                     if route is not None:
                         self.mesh_grasp=route.get('grasp',self.mesh_grasp)
                         self.mesh=Segment(route,self.t-1,self.mesh_grasp);self.coarse_route=False
-                    else:self.recover(obs,report,'approach')
-                elif self.t-1-self.refinement_started>=10 and not self.refinement_view_attempted:
+                    elif self.pending_route is None:self.recover(obs,report,'approach')
+                elif self.t-1-self.refinement_started>=10 and not self.refinement_view_attempted and not pending_confirmation:
                     self.refinement_view_attempted=True
                     route,report=view_plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),self.B,table_z,self.mesh_wrist_prior,1190-(self.t-1),center=anchor,lateral=True)
                     self.event('independent_refinement_view',accepted=route is not None,report=report,route=route)
                     if route is not None:
                         self.mesh=Segment(route,self.t-1,self.mesh_grasp);self.refinement_started=None;self.refinement_history=[]
-                elif self.t-1-self.refinement_started>=30:self.recover(obs,'refinement_observation_expired','approach')
+                if self.pending_route is not None:
+                    return self.issue(obs,obs.q,'independent_reobserve',hold_measured=True,reason='complete_route_required_before_manipulation')
                 return self.issue(obs,self.last_target,'independent_reobserve',reason='mandatory_current_wrist_refinement_before_descent')
             self.mode='second_'+self.mesh.route['waypoints'][self.mesh.index]['name']
             P=self.robot.pose(dict(zip(self.layout.names,map(float,obs.q))))
@@ -302,14 +357,18 @@ class Policy(FirstBall):
             target,report=self.mesh.step(self,obs,d,released)
             self.event('mesh27_control',**report,vision=vision,candidate_command=target.tolist(),observation_tick=self.t-1)
             return self.issue(obs,target,'independent_view' if self.coarse_route else 'independent_golf',reason=report['status'])
-        if self.t-1-self.second_started>160 or self.second_attempts>=3:
+        if self.t-1-self.second_started>160 or (self.second_attempts>=3 and self.pending_route is None):
             self.second_failed=True
+            self.pending_route=None
             self.failure_reason='bounded_observation_or_route_search_exhausted'
             return self.issue(obs,self.last_target,'independent_terminal',reason=self.failure_reason)
-        if self.mesh_last_plan_tick is not None and self.t-1-self.mesh_last_plan_tick<20:
+        if self.pending_route is None and self.mesh_last_plan_tick is not None and self.t-1-self.mesh_last_plan_tick<20:
             return self.issue(obs,self.last_target,'independent_reobserve',reason='bounded_reobservation_interval')
-        detection,observation=self.entry_observation(obs)
-        if detection is None:
+        detection,observation=self.entry_observation(obs,None if self.pending_route is None else self.pending_route['route']['center'])
+        if detection is None or (self.pending_route is not None and detection.get('coarse_only')):
+            if self.pending_route is not None:
+                self.recover(obs,'staged_target_reobservation_failed','second_observe')
+                return self.issue(obs,obs.q,'independent_reobserve',hold_measured=True,reason='staged_target_reobservation_failed')
             if not self.view_attempted and self.t-1-self.second_started>=10 and self.mesh_memory.calibration is not None:
                 self.view_attempted=True
                 route,report=view_plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),self.B,self.mesh_memory.calibration['plane_corrected'][2]-.75,self.mesh_wrist_prior,1190-(self.t-1))
@@ -317,7 +376,8 @@ class Policy(FirstBall):
                 if route is not None:self.view=Segment(route,self.t-1,self.mesh_grasp)
             self.event('mesh27_domain',status='unknown_observation',observation=observation)
             return self.issue(obs,self.last_target,'independent_reobserve',reason='current_visual_identity_unknown')
-        self.mesh_last_plan_tick=self.t-1;self.second_attempts+=1
+        if self.pending_route is None:
+            self.mesh_last_plan_tick=self.t-1;self.second_attempts+=1
         if detection.get('coarse_only'):
             table_z=self.mesh_memory.calibration['plane_corrected'][2]-.75
             current,vision=held_observe(obs,self.robot,self.routes.geometry,self.layout.names,self.mesh_wrist_prior,detection['center'],table_z,supported=True)
@@ -331,7 +391,10 @@ class Policy(FirstBall):
             else:
                 route,report=view_plan(self.robot,self.routes.geometry,self.layout,measured,self.B,table_z,self.mesh_wrist_prior,1190-(self.t-1),center=detection['center'])
         else:
-            route,report=plan(self.robot,self.routes.geometry,self.layout,np.asarray(obs.q),detection['center'],self.B,self.mesh_grasp,1190-(self.t-1))
+            route,report=self.refined_route(obs,detection['center'])
+        if self.pending_route is not None:
+            self.event('mesh27_domain',status='refined_route_pending',route_report=report,selected_center=detection['center'],selected_observation_tick=self.t-1,selected_route=None,remaining_ticks=1190-(self.t-1))
+            return self.issue(obs,obs.q,'independent_reobserve',hold_measured=True,reason='complete_route_required_before_manipulation')
         self.event('mesh27_domain',status=('coarse_view_available' if detection.get('coarse_only') else 'refined_route_available') if route else 'finite_route_search_failed',route_report=report,selected_center=detection['center'],selected_observation_tick=self.t-1,selected_route=route,remaining_ticks=1190-(self.t-1))
         if route is None:
             self.recover(obs,report,'second_observe')

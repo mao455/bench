@@ -25,6 +25,24 @@ class CartesianPhase(unittest.TestCase):
             if s.failed:break
         self.assertTrue(s.failed);self.assertLessEqual(t,100);self.assertEqual(s.index,0)
 
+    def test_final_open_descent_uses_smaller_steps_without_extending_deadline(self):
+        segment,policy,observation=self.fixture()
+        segment.route['waypoints']=[dict(name='approach',q=[.2,0.]),dict(name='close',q=[.2,.2])]
+        for tick in range(30):
+            policy.t=tick+1
+            target,report=segment.step(policy,observation)
+            if report['stage']=='approach':self.assertLessEqual(abs(target[0]-policy.last_target[0]),.015+1e-9)
+            policy.last_target=target;observation.q=target.copy()
+            if segment.index>=1:break
+        self.assertGreaterEqual(segment.index,1)
+        stalled,policy,observation=self.fixture()
+        stalled.route['waypoints']=[dict(name='approach',q=[.2,0.]),dict(name='close',q=[.2,.2])]
+        for tick in range(105):
+            policy.t=tick+1;target,report=stalled.step(policy,observation);policy.last_target=target
+            if stalled.failed:break
+        self.assertTrue(stalled.failed)
+        self.assertLessEqual(tick,100)
+
     def test_new_box_position_invalidates_remaining_path(self):
         segment,policy,observation=self.fixture()
         vertices=np.array([[0,0,.1],[.01,0,.1],[0,.01,.12]])
@@ -35,6 +53,23 @@ class CartesianPhase(unittest.TestCase):
         self.assertTrue(segment.failed)
         self.assertEqual(report['reason'],'box_route_invalidated')
         np.testing.assert_array_equal(target,policy.last_target)
+
+    def test_precontact_keeps_fingers_open_until_arm_position_and_motion_settle(self):
+        segment,policy,observation=self.fixture()
+        segment.route['waypoints']=[dict(name='approach',q=[.2,0.]),dict(name='close',q=[.2,.2])]
+        policy.last_target=np.array([.2,0.])
+        measured=[.194,.1985,.1995,.1985,.201,.2005,.2003,.2001]
+        for tick,value in enumerate(measured):
+            policy.t=tick+1;observation.q=np.array([value,0.])
+            target,report=segment.step(policy,observation);policy.last_target=target
+            self.assertEqual(target[1],0.)
+            self.assertEqual(segment.index,1 if tick==len(measured)-1 else 0)
+        self.assertTrue(report['precontact_settling']['ready'])
+        self.assertEqual(report['precontact_settling']['settled_policy_ticks'],3)
+        policy.t+=1;observation.q=policy.last_target.copy()
+        target,report=segment.step(policy,observation)
+        self.assertEqual(report['stage'],'close')
+        self.assertGreater(target[1],0.)
 
     def test_moved_box_cannot_authorize_opening_at_old_drop_point(self):
         for shift,valid in ((.12,False),(.02,True)):
@@ -56,6 +91,107 @@ class CartesianPhase(unittest.TestCase):
 
 
 class TrialLift(unittest.TestCase):
+    def test_loaded_nodes_keep_rate_load_gate_and_single_phase_age(self):
+        for name in ('transport_raise','transport'):
+            with self.subTest(stage=name):
+                segment,policy,observation=CartesianPhase().fixture()
+                segment.route.update(loaded_phase_arm_step=.015,waypoints=[dict(name=name,q=[1.7,0.],cartesian_nodes=[[.4,0.],[1.7,0.]])])
+                pose=np.eye(4)
+                for tick in range(5):
+                    pose[2,3]=tick*.01
+                    segment.witness.update(tick,dict(center=[0,0,tick*.01],tick=tick),pose)
+                policy.robot.pose=lambda named:pose
+                saw_second=False
+                for tick in range(5,110):
+                    policy.t=tick+1
+                    target,report=segment.step(policy,observation,dict(center=[0,0,.04],tick=tick))
+                    self.assertLessEqual(abs(target[0]-policy.last_target[0]),.015+1e-9)
+                    saw_second=saw_second or report['cartesian_node']==1
+                    policy.last_target=target;observation.q=target.copy()
+                    if segment.failed:break
+                self.assertTrue(saw_second)
+                self.assertEqual(report['reason'],'bounded_phase_progress_exhausted')
+                self.assertLessEqual(tick,105)
+                missing,policy,observation=CartesianPhase().fixture()
+                missing.route.update(loaded_phase_arm_step=.015,waypoints=[dict(name=name,q=[.4,0.],cartesian_nodes=[[.2,0.],[.4,0.]])])
+                target,report=missing.step(policy,observation)
+                np.testing.assert_array_equal(target,policy.last_target)
+                self.assertFalse(report['held_witness'])
+                policy.B=None;policy.t+=1
+                target,report=missing.step(policy,observation)
+                self.assertTrue(missing.failed)
+                self.assertEqual(report['reason'],'box_route_invalidated')
+
+    def test_slower_transport_preserves_current_load_gate_and_phase_deadline(self):
+        segment,policy,observation=CartesianPhase().fixture()
+        segment.route.update(transport_arm_step=.015,waypoints=[dict(name='transport',q=[1.,0.])])
+        pose=np.eye(4)
+        for tick in range(5):
+            pose[2,3]=tick*.01
+            segment.witness.update(tick,dict(center=[0,0,tick*.01],tick=tick),pose)
+        policy.robot.pose=lambda named:pose
+        policy.t=6
+        target,report=segment.step(policy,observation,dict(center=[0,0,.04],tick=5))
+        self.assertTrue(report['held_witness'])
+        self.assertAlmostEqual(target[0],.015)
+        policy.last_target=target;observation.q=target.copy()
+        for tick in range(6,17):
+            policy.t=tick+1
+            target,report=segment.step(policy,observation)
+            np.testing.assert_array_equal(target,policy.last_target)
+        self.assertTrue(segment.failed)
+        self.assertEqual(report['reason'],'load_observation_expired')
+        stalled,policy,observation=CartesianPhase().fixture()
+        stalled.route.update(transport_arm_step=.015,waypoints=[dict(name='transport',q=[1.,0.])])
+        for tick in range(5):
+            pose[2,3]=tick*.01
+            stalled.witness.update(tick,dict(center=[0,0,tick*.01],tick=tick),pose)
+        policy.robot.pose=lambda named:pose
+        for tick in range(5,110):
+            policy.t=tick+1
+            target,report=stalled.step(policy,observation,dict(center=[0,0,.04],tick=tick))
+            policy.last_target=target
+            if stalled.failed:break
+        self.assertTrue(stalled.failed)
+        self.assertEqual(report['reason'],'bounded_phase_progress_exhausted')
+        self.assertLessEqual(tick,105)
+
+    def test_closure_nodes_cannot_claim_full_closure_at_an_intermediate_goal(self):
+        segment,policy,observation=CartesianPhase().fixture()
+        segment.route['waypoints']=[dict(name='close',q=[0.,.4],cartesian_nodes=[[0.,.12],[0.,.24],[0.,.4]]),dict(name='trial_lift',q=[.3,.4])]
+        seen=set();last_close=None
+        for tick in range(60):
+            policy.t=tick+1
+            target,report=segment.step(policy,observation)
+            if report['stage']=='close':
+                seen.add(report['cartesian_node']);last_close=report
+                if report['cartesian_node']<2:
+                    self.assertFalse(report['closure']['command_complete'])
+                    self.assertFalse(report['closure']['measured_complete'])
+                    self.assertFalse(report['phase_complete'])
+                    self.assertGreater(report['closure']['measured_hand_error_rad'],.025)
+            policy.last_target=target;observation.q=target.copy()
+            if segment.index==1:break
+        self.assertEqual(seen,{0,1,2})
+        self.assertEqual(segment.index,1)
+        self.assertTrue(last_close['closure']['measured_complete'])
+        self.assertEqual(last_close['closure']['settled_policy_ticks'],3)
+        self.assertFalse(segment.held)
+
+    def test_closure_node_stall_keeps_original_phase_timeout(self):
+        segment,policy,observation=CartesianPhase().fixture()
+        segment.route['waypoints']=[dict(name='close',q=[0.,.4],cartesian_nodes=[[0.,.12],[0.,.4]]),dict(name='trial_lift',q=[.3,.4])]
+        for tick in range(110):
+            policy.t=tick+1
+            target,report=segment.step(policy,observation);policy.last_target=target
+            observation.q=np.minimum(target,[0.,.12])
+            if segment.failed:break
+        self.assertTrue(segment.failed)
+        self.assertEqual(segment.index,0)
+        self.assertEqual(segment.node_index,1)
+        self.assertLessEqual(tick,100)
+        self.assertFalse(report['closure']['measured_complete'])
+
     def test_release_needs_current_load_and_does_not_recheck_after_opening(self):
         segment,policy,observation=CartesianPhase().fixture()
         segment.route['waypoints']=[dict(name='release',q=[0.,0.]),dict(name='withdraw',q=[.1,0.])]

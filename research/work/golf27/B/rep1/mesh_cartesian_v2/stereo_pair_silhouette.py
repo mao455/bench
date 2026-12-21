@@ -27,18 +27,46 @@ def same_image_identity(a,b):
     return any(np.linalg.norm(np.asarray(x['pixel'][:2])-y['pixel'][:2])<=3. for x in a['overhead'] for y in b['overhead'])
 
 
+def retain_stereo_horizontal(proposals):
+    """Use stereo for horizontal position and the admitted support for height.
+
+    Projecting a noisy stereo height onto a plane along a slanted camera ray
+    also moves horizontal position. Keep these two measurements separate;
+    the caller still requires current wrist agreement and three-frame stability.
+    """
+    result=[]
+    for item in proposals:
+        center=np.asarray(item['center'],float).copy()
+        triangulated=np.asarray(item['triangulated_center'],float)
+        if center.shape!=(3,) or triangulated.shape!=(3,) or not np.isfinite(triangulated).all():continue
+        center[:2]=triangulated[:2]
+        result.append(dict(item,center=center.tolist(),bearing_supported_center=item['center'],
+            source='current_stereo_horizontal_with_registered_support_height'))
+    return result
+
+
+def refined_circles(image):
+    """Use observed closed contours for fine localization before the 3D gates.
+
+    A Hough proposal can identify a patch without locating its full silhouette.
+    If its rim match fails it cannot supply a fine stereo center. The coarse
+    observer retains its proposal-based search independently.
+    """
+    return [dict(edge,source='current_closed_edge_refinement') for edge in edge_circles(image)]
+
+
 class Observer:
     def observe(self,obs,geometry,names,tick,calibration,anchor,radius=.021):
         if calibration is None or anchor is None:return [],dict(domain='unknown',reason='missing_calibration_or_current_search_prior')
         reg=calibration['pooled'];R=np.array(reg['rotation']);T=effective_translation(reg,ORIGIN);support=float(calibration['plane_corrected'][2]);poses=geometry.poses(dict(zip(names,map(float,obs.q))))
-        left=circles(obs.rgb['cam_stereo_left']);right=circles(obs.rgb['cam_stereo_right']);checks=[];out=[]
+        left=refined_circles(obs.rgb['cam_stereo_left']);right=refined_circles(obs.rgb['cam_stereo_right']);checks=[];out=[]
         for a in left:
             for b in right:
                 fit=triangulate(a['pixel'],b['pixel'])
                 if fit is None:continue
                 camera,size=fit;world=R@(ROT@camera+ORIGIN)+T;C=base(world);height=float(world[2]-support);support_error=abs(height-radius)
                 if np.linalg.norm(C)>1.1 or np.linalg.norm(C[:2]-np.asarray(anchor)[:2])>.15:continue
-                check=dict(left_pixel=a['pixel'],right_pixel=b['pixel'],center_height_m=height,support_error_m=support_error,visual_radius_m=size,accepted=support_error<=.012)
+                check=dict(left_pixel=a['pixel'],right_pixel=b['pixel'],left_source=a['source'],right_source=b['source'],center_height_m=height,support_error_m=support_error,visual_radius_m=size,accepted=support_error<=.012)
                 checks.append(check)
                 if not check['accepted']:continue
                 gap=float('inf')

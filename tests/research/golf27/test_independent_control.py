@@ -120,6 +120,38 @@ class IndependentControl(unittest.TestCase):
         self.assertIsNone(p.mesh)
         self.assertTrue(all(np.array_equal(x,q) for x in issued))
 
+    def test_two_consistent_current_frames_keep_view_for_third_confirmation(self):
+        p=self.policy;p.reset();p.t=372;p.second_started=320;p.coarse_route=True;p.last_target=self.layout.initial_target.copy()
+        p.B=np.array([1.,1.,0.]);p.refinement_started=360
+        p.refinement_history=[None,np.array([.401,.300,.021])]
+        p.mesh=SimpleNamespace(active=True,index=0,route={'center':[.4,.3,.02],'box':p.B.tolist(),'table_z_m':-1,'waypoints':[{'name':'approach'}]})
+        detection=[{'center':[.401,.300,.021]}]
+        with patch.object(controller,'held_observe',return_value=(detection,{})),patch.object(controller,'plan',return_value=(None,{'reason':'finite_route_search_failed'})) as planner,patch.object(controller,'view_plan') as viewer,patch.object(p.routes.geometry,'check',return_value={'intersections':[]}),contextlib.redirect_stdout(io.StringIO()):
+            issued=p.act(Obs(p.last_target.copy(),self.rgb,''))[0]
+            np.testing.assert_array_equal(issued,p.last_target)
+            self.assertFalse(p.refinement_view_attempted);self.assertEqual(planner.call_count,0)
+            p.t+=1;p.act(Obs(p.last_target.copy(),self.rgb,''))
+        self.assertEqual(planner.call_count,1);self.assertEqual(viewer.call_count,0)
+
+    def test_fractional_stereo_circle_centers_follow_current_image_edges(self):
+        import cv2
+        from stereo_pair_silhouette import refined_circles,triangulate
+        centers=[];pixels=[];scale=8
+        for center in ((348.7,177.6),(318.3,177.8)):
+            image=np.empty((480*scale,640*scale,3),np.uint8);image[:]=[30,130,160]
+            integer_center=tuple(round(value*scale) for value in center)
+            cv2.circle(image,integer_center,round(5.5*scale),(185,185,185),-1,lineType=cv2.LINE_AA)
+            image=cv2.resize(image,(640,480),interpolation=cv2.INTER_AREA)
+            expected=(np.array(integer_center)+.5)/scale-.5
+            found=refined_circles(image)
+            matches=[item for item in found if np.linalg.norm(np.asarray(item['pixel'][:2])-expected)<.35]
+            self.assertEqual(len(matches),1)
+            centers.append(expected);pixels.append(matches[0]['pixel'])
+        position,_=triangulate(*pixels)
+        self.assertLess(abs((pixels[0][0]-pixels[1][0])/(centers[0][0]-centers[1][0])-1),.01)
+        self.assertTrue(np.isfinite(position).all())
+        self.assertEqual(refined_circles(np.full((480,640,3),180,np.uint8)),[])
+
     def test_three_current_refinements_are_serializable_before_replanning(self):
         p=self.policy;p.reset();p.t=372;p.second_started=320;p.coarse_route=True;p.last_target=self.layout.initial_target.copy()
         p.B=np.array([1.,1.,0.])
@@ -260,6 +292,211 @@ class IndependentControl(unittest.TestCase):
         for parameters in ({'grasp_objective':'unknown'},{'grasp_index':2},{'unknown':1}):
             with self.assertRaises(ValueError):policy.configure(parameters)
 
+    def test_partial_rim_measures_current_pixels_and_abstains_without_edges(self):
+        import cv2,held_sphere
+        anchor=np.array([289.,244.])
+        centers=[]
+        for x in (282,288):
+            image=np.full((480,640,3),190,np.uint8)
+            cv2.circle(image,(x,244),25,(90,95,90),-1)
+            cv2.rectangle(image,(x+10,212),(x+33,275),(155,155,155),-1)
+            found=held_sphere.partial_rims(image,anchor,25.)
+            self.assertTrue(found)
+            best=min(found,key=lambda row:(-row['coverage'],row['residual_px']))
+            self.assertGreaterEqual(best['coverage'],.5)
+            self.assertGreaterEqual(sum(count>=8 for count in best['quadrants']),3)
+            self.assertLess(abs(best['pixel'][0]-x),2.)
+            self.assertLess(abs(best['pixel'][2]-25),2.)
+            centers.append(best['pixel'][0])
+        self.assertGreater(centers[1]-centers[0],4.)
+        blank=np.full((480,640,3),190,np.uint8)
+        self.assertEqual(held_sphere.partial_rims(blank,anchor,25.),[])
+        cv2.line(blank,(280,180),(280,300),(70,70,70),4)
+        self.assertEqual(held_sphere.partial_rims(blank,anchor,25.),[])
+
+    def test_synchronized_closure_keeps_endpoints_and_reduces_midpoint_gap_imbalance(self):
+        self.recorded_policy()
+        import mesh_arm_route,trimesh
+        policy=self.policy;layout=self.layout
+        policy.configure(dict(grasp_index=1,grasp_objective='support',support_depth_fraction=.3,closure_mode='surface_sync'))
+        grasp=mesh_arm_route.support_shapes(policy.robot,policy.routes.geometry,layout,policy.mesh_grasp)[0]
+        opening=layout.initial_target.astype(float).copy();closed=opening.copy()
+        for name,value in grasp['open_hand'].items():opening[layout.names.index(name)]=value
+        for name,value in grasp['closed_hand'].items():closed[layout.names.index(name)]=value
+        nodes,report=mesh_arm_route.synchronized_closure(policy.robot,policy.routes.geometry,layout,opening,closed,grasp)
+        self.assertEqual(len(nodes),4);np.testing.assert_array_equal(nodes[-1],closed)
+        self.assertTrue(report['endpoint_identical'])
+        unchanged=[index for index in range(len(layout.names)) if not any(layout.names[index].startswith(f'right_finger{finger}_joint') for finger in grasp['fingers'])]
+        for node in nodes:
+            np.testing.assert_array_equal(node[unchanged],opening[unchanged])
+            self.assertTrue(np.all(node>=np.minimum(opening,closed)-1e-12))
+            self.assertTrue(np.all(node<=np.maximum(opening,closed)+1e-12))
+        palm=policy.robot.pose(dict(zip(layout.names,opening)));center=palm[:3,:3]@grasp['center_local_m']+palm[:3,3]
+        def gaps(q):
+            values=[]
+            for finger in grasp['fingers']:
+                link=f'right_finger{finger}_tip_link';index=policy.routes.geometry.names.index(link)
+                mesh=trimesh.Trimesh(*policy.routes.geometry.meshes[index],process=False)
+                pose=policy.robot.pose(dict(zip(layout.names,q)),link)
+                _,distance,_=trimesh.proximity.closest_point(mesh,(pose[:3,:3].T@(center-pose[:3,3]))[None,:]);values.append(float(distance[0]-grasp['radius_m']))
+            return np.asarray(values)
+        self.assertLess(np.ptp(gaps(nodes[1])),np.ptp(gaps((opening+closed)/2)))
+        for mode in ('unknown',None,True):
+            with self.assertRaises(ValueError):policy.configure(dict(closure_mode=mode))
+
+    def test_transport_rate_is_bounded_and_included_in_route_time(self):
+        self.recorded_policy()
+        import mesh_arm_route
+        policy=self.policy;layout=self.layout
+        policy.configure(dict(transport_arm_step=.015))
+        self.assertEqual(policy.mesh_grasp['transport_arm_step'],.015)
+        start=layout.initial_target.astype(float).copy();goal=start.copy()
+        goal[layout.names.index(layout.groups['right_arm'][0])]+=.9
+        self.assertEqual(mesh_arm_route.phase_ticks(start,goal,layout,'transport',.015),60)
+        self.assertEqual(mesh_arm_route.phase_ticks(start,goal,layout,'trial_lift',.015),23)
+        for invalid in (0.,.009,.041,float('inf'),float('nan'),True,None):
+            with self.assertRaises(ValueError):policy.configure(dict(transport_arm_step=invalid))
+        policy.configure(dict(transport_route='box_visible'))
+        self.assertEqual(policy.mesh_grasp['transport_route'],'box_visible')
+        for invalid in ('unknown',True,None):
+            with self.assertRaises(ValueError):policy.configure(dict(transport_route=invalid))
+
+    def test_support_preload_closes_both_nominal_surfaces_with_bounded_joints(self):
+        self.recorded_policy()
+        import mesh_arm_route
+        policy=self.policy
+        policy.configure(dict(grasp_index=0,grasp_objective='support',support_preload_m=.004))
+        candidates=mesh_arm_route.support_shapes(policy.robot,policy.routes.geometry,self.layout,policy.mesh_grasp)
+        self.assertTrue(candidates)
+        for candidate in candidates:
+            quality=candidate['grasp_quality']
+            self.assertFalse(quality['force_certificate'])
+            self.assertEqual({row['finger'] for row in quality['nominal_surfaces']},{1,2})
+            self.assertTrue(all(row['gap_m']<-.002 for row in quality['nominal_surfaces']))
+            for name,value in candidate['closed_hand'].items():
+                index=self.layout.names.index(name)
+                self.assertGreaterEqual(value,self.layout.lower[index]+.08-1e-6)
+                self.assertLessEqual(value,self.layout.upper[index]-.08+1e-6)
+            self.assertTrue(all(row['nominal_gap_m']>=.008 for row in quality['opposing_preposition']['fingers'].values()))
+        for value in (-.001,.0061,float('nan'),True):
+            with self.assertRaises(ValueError):policy.configure(dict(grasp_objective='support',support_preload_m=value))
+        with self.assertRaises(ValueError):policy.configure(dict(grasp_objective='travel',support_preload_m=.004))
+
+    def test_three_finger_preshape_also_positions_original_nearest_finger(self):
+        self.recorded_policy()
+        import mesh_arm_route
+        policy=self.policy;policy.configure(dict(grasp_index=1,grasp_objective='support',support_preload_m=0.))
+        candidates=mesh_arm_route.support_shapes(policy.robot,policy.routes.geometry,self.layout,policy.mesh_grasp)
+        selected=next(item for item in candidates if abs(item['grasp_quality']['depth_m']-.0063)<1e-8)
+        report=selected['grasp_quality']['opposing_preposition']
+        self.assertEqual(set(report['fingers']),{'1','2','3'})
+        nearest=report['fingers'][str(report['original_nearest_finger'])]
+        self.assertGreater(nearest['fraction'],0.)
+        self.assertGreaterEqual(nearest['nominal_gap_m'],.008)
+        self.assertLess(nearest['nominal_gap_m'],.010)
+
+    def test_fine_stereo_requires_measured_contours_even_when_hough_is_plausible(self):
+        import stereo_pair_silhouette as stereo
+        proposal=dict(pixel=[349.5,175.5,4.6])
+        rim=dict(pixel=[348.46,178.21,5.17],source='closed_edge_ellipse')
+        with patch.object(stereo,'circles',return_value=[proposal]),patch.object(stereo,'edge_circles',return_value=[]):
+            self.assertEqual(stereo.refined_circles(self.rgb['cam_stereo_left']),[])
+        with patch.object(stereo,'circles',return_value=[proposal]),patch.object(stereo,'edge_circles',return_value=[rim]):
+            found=stereo.refined_circles(self.rgb['cam_stereo_left'])
+        self.assertEqual(found[0]['pixel'],rim['pixel'])
+        self.assertEqual(found[0]['source'],'current_closed_edge_refinement')
+        self.assertEqual(rim['source'],'closed_edge_ellipse')
+
+    def test_fixed_support_depth_preserves_shape_and_cannot_fall_back_to_other_depth(self):
+        self.recorded_policy()
+        import mesh_arm_route
+        policy=self.policy
+        policy.configure(dict(grasp_index=1,grasp_objective='support',support_preload_m=.0015))
+        full=mesh_arm_route.support_shapes(policy.robot,policy.routes.geometry,self.layout,policy.mesh_grasp)
+        original=next(item for item in full if abs(item['grasp_quality']['depth_m']-.0063)<1e-8)
+        policy.configure(dict(grasp_index=1,grasp_objective='support',support_preload_m=.0015,support_depth_fraction=.3))
+        fixed=mesh_arm_route.support_shapes(policy.robot,policy.routes.geometry,self.layout,policy.mesh_grasp)
+        self.assertEqual(len(fixed),1)
+        for key in ('closed_hand','open_hand','center_local_m','grasp_quality'):
+            self.assertEqual(fixed[0][key],original[key])
+        with patch.object(mesh_arm_route,'_plan_route',return_value=(None,dict(reason='original_path_rejected'))) as planner:
+            route,report=mesh_arm_route.plan(policy.robot,policy.routes.geometry,self.layout,self.layout.initial_target,
+                [.4,.3,.021],[1,1,0],policy.mesh_grasp,600)
+        self.assertIsNone(route)
+        self.assertEqual(planner.call_count,1)
+        policy.configure(dict(grasp_index=1,grasp_objective='support',support_preload_m=.0015,support_depth_fraction=.35))
+        intermediate=mesh_arm_route.support_shapes(policy.robot,policy.routes.geometry,self.layout,policy.mesh_grasp)
+        self.assertEqual(len(intermediate),1)
+        self.assertAlmostEqual(intermediate[0]['grasp_quality']['depth_m'],.00735)
+        self.assertEqual(policy.parameters['support_depth_fraction'],.35)
+        for value in (-.1,.1,.36,.5,float('nan'),True,'0.3'):
+            with self.assertRaises(ValueError):policy.configure(dict(grasp_objective='support',support_depth_fraction=value))
+        with self.assertRaises(ValueError):policy.configure(dict(grasp_objective='travel',support_depth_fraction=.3))
+
+    def test_staged_opening_reserves_target_motion_for_every_finger_link(self):
+        self.recorded_policy()
+        import mesh_arm_route
+        policy=self.policy;parameters=dict(grasp_index=1,grasp_objective='support',support_preload_m=.0015,support_depth_fraction=.35)
+        policy.configure(parameters)
+        original=mesh_arm_route.support_shapes(policy.robot,policy.routes.geometry,self.layout,policy.mesh_grasp)[0]
+        policy.configure(dict(parameters,transport_route='box_visible'))
+        selected=mesh_arm_route.support_shapes(policy.robot,policy.routes.geometry,self.layout,policy.mesh_grasp)[0]
+        for key in ('closed_hand','center_local_m'):
+            self.assertEqual(selected[key],original[key])
+        self.assertEqual(selected['precontact_target_clearance_m'],.0085)
+        q=self.layout.initial_target.astype(float).copy()
+        for name,value in selected['open_hand'].items():q[self.layout.names.index(name)]=value
+        pose=policy.robot.pose(dict(zip(self.layout.names,q)))
+        center=pose[:3,:3]@selected['center_local_m']+pose[:3,3]
+        shifts=[np.array([.003*np.cos(angle),.003*np.sin(angle),z])
+                for angle in np.linspace(0.,2*np.pi,8,endpoint=False) for z in (-.0015,.0015)]
+        for finger in selected['fingers']:
+            self.assertTrue(mesh_arm_route.finger_clearance(policy.routes.geometry,self.layout,q,center,.021+.0085,finger))
+            for shift in shifts:
+                self.assertTrue(mesh_arm_route.finger_clearance(policy.routes.geometry,self.layout,q,center+shift,.021+.005,finger))
+
+    def test_stereo_horizontal_retention_keeps_current_identity_and_support_screens(self):
+        from stereo_pair_silhouette import retain_stereo_horizontal
+        from multi_view_gate import select
+        proposal=dict(center=[.69,.41,.03],triangulated_center=[.70,.40,.02],pair_check=dict(accepted=True))
+        alternate=retain_stereo_horizontal([proposal])
+        self.assertEqual(proposal['center'],[.69,.41,.03])
+        self.assertEqual(alternate[0]['center'],[.70,.40,.03])
+        self.assertEqual(alternate[0]['pair_check'],proposal['pair_check'])
+        self.assertFalse(retain_stereo_horizontal([dict(proposal,triangulated_center=[float('nan'),0.,0.])]))
+        wrist=[dict(center=[.71,.40,.03])]
+        self.assertIsNotNone(select(alternate,wrist,20,20,20)[0])
+        self.assertIsNone(select(alternate,wrist,20,20,19)[0])
+        self.assertIsNone(select(alternate,[dict(center=[.73,.40,.03])],20,20,20)[0])
+        self.policy.configure(dict(refinement_mode='stereo_anchor'))
+        self.assertEqual(self.policy.parameters['refinement_mode'],'stereo_anchor')
+
+    def test_observation_route_rejects_hidden_capture_even_when_motion_is_clear(self):
+        import mesh_arm_route
+        p=self.policy;p.configure(dict(grasp_index=0,grasp_objective='travel',entry_route='observe'))
+        q=self.layout.initial_target.copy()
+        with patch.object(mesh_arm_route,'solutions',return_value=([(q,{})],[])),patch.object(mesh_arm_route,'clear',return_value=(True,{})),patch.object(mesh_arm_route,'segment',return_value=(True,{})),patch.object(mesh_arm_route,'box_visibility',return_value=[5,0]):
+            route,report=mesh_arm_route._plan_route(p.robot,p.routes.geometry,self.layout,q,[.4,.3,.021],[.6,.1,.15],p.mesh_grasp,800)
+        self.assertIsNone(route)
+        self.assertEqual(report['endpoint_candidates'],0)
+        self.assertTrue(any(item.get('reason')=='capture_blocks_all_nominal_stereo_box_rays' for row in report['records'] for item in row['rejections']))
+
+    def test_open_approach_rejects_target_crossing_without_blocking_intended_closure(self):
+        import mesh_arm_route
+        policy=self.policy;policy.configure(dict(grasp_index=0,grasp_objective='travel'))
+        q=self.layout.initial_target.copy();checks=[]
+        def target_crossing(*args,**kwargs):
+            checks.append(kwargs)
+            return (False,dict(reason='coarse_target_clearance')) if kwargs.get('avoid_center') is not None else (True,{})
+        with patch.object(mesh_arm_route,'solutions',return_value=([(q,{})],[])),patch.object(mesh_arm_route,'clear',return_value=(True,{})),patch.object(mesh_arm_route,'fit_local',return_value=(q,{})),patch.object(mesh_arm_route,'segment',side_effect=target_crossing),patch.object(mesh_arm_route,'drop_clear',return_value=(True,{})),patch.object(mesh_arm_route,'box_visibility',return_value=[5,5]):
+            route,report=mesh_arm_route._plan_route(policy.robot,policy.routes.geometry,self.layout,q,[.4,.3,.021],[1.,1.,0.],policy.mesh_grasp,800)
+        self.assertIsNone(route)
+        self.assertGreater(report['endpoint_candidates'],0) # Closing contact is allowed.
+        self.assertTrue(any(row.get('reason')=='finite_visible_approach_IK_missed' for row in report['records']))
+        target_checks=[check for check in checks if check.get('avoid_center') is not None]
+        self.assertTrue(target_checks)
+        self.assertTrue(all(abs(check['avoid_radius']-.026)<1e-9 for check in target_checks))
+
     def test_nominal_container_visibility_distinguishes_blocked_camera_rays(self):
         from mesh_arm_route import box_visibility,segment
         vertices=np.array([[-2.,-2.,.45],[2.,-2.,.45],[2.,2.,.55],[-2.,2.,.55]])
@@ -281,6 +518,16 @@ class IndependentControl(unittest.TestCase):
         overhead,paired=box_visibility(geometry,self.layout,measured,box)
         self.assertEqual(overhead,5)
         self.assertLess(paired,5)
+
+    def test_observation_prediction_counts_slow_final_approach(self):
+        import mesh_arm_route
+        start=self.layout.initial_target.copy();goal=start.copy()
+        goal[self.layout.names.index(self.layout.groups['right_arm'][0])]+=.30
+        with patch.object(mesh_arm_route,'box_visibility',return_value=[5,0]):
+            ordinary=mesh_arm_route.observation_path(None,self.layout,start,[goal],[.6,.1,.15])
+            slow=mesh_arm_route.observation_path(None,self.layout,start,[goal],[.6,.1,.15],final_stage='approach')
+        self.assertGreaterEqual(slow['occluded_motion_ticks'],20.)
+        self.assertGreater(slow['occluded_motion_ticks'],ordinary['occluded_motion_ticks']*2)
 
     def test_orange_cloth_does_not_select_yellow_tennis(self):
         from vision import orange
@@ -416,6 +663,32 @@ class IndependentControl(unittest.TestCase):
         good,report=segment(self.policy.routes.geometry,self.layout,q,q,route['table_z_m'],np.array(route['box']),avoid_center=palm,avoid_radius=.06)
         self.assertFalse(good);self.assertEqual(report['reason'],'coarse_target_clearance')
 
+    def test_registration_samples_face_interiors_without_changing_coarse_model(self):
+        from support_registration import model_vertices
+        vertices=np.array([[0.,0.,0.],[1.,0.,0.],[1.,1.,0.],[0.,1.,0.]])
+        geometry=SimpleNamespace(meshes=[(vertices.copy(),np.array([[0,1,2],[0,2,3]]))])
+        np.testing.assert_array_equal(model_vertices(geometry,0),vertices)
+        dense=model_vertices(geometry,0,dense=True)
+        self.assertLess(np.linalg.norm(dense-[.5,.5,0.],axis=1).min(),.02)
+        self.assertTrue(np.all(dense>=0));self.assertTrue(np.all(dense<=1))
+        self.assertTrue(np.all(dense[:,2]==0))
+        fresh=SimpleNamespace(meshes=geometry.meshes)
+        np.testing.assert_array_equal(dense,model_vertices(fresh,0,dense=True))
+        np.testing.assert_array_equal(model_vertices(geometry,0),vertices)
+        np.testing.assert_array_equal(geometry.meshes[0][0],vertices)
+
+    def test_rigid_surface_sampling_starts_only_after_first_ball_handoff(self):
+        import support_source
+        p=self.policy;source=p.support_source;p.t=100;p.mode='retain';p.radius=.05
+        obs=Obs(self.layout.initial_target.copy(),self.rgb,'')
+        for started in (None,90):
+            p.second_started=started;source.attempted=None;source.observed=50
+            source.surface.last_surface=object()
+            with patch.object(source.surface,'detect'),patch.object(support_source,'register_consensus',return_value={'available':False}) as register:
+                source.choose(p,obs,None,[])
+            self.assertEqual(register.call_args.kwargs['dense'],started is not None)
+            self.assertEqual(source.observed,50)
+
     def test_missing_calibration_is_resampled_after_handoff(self):
         p=self.policy;p.reset();p.second_started=300;p.t=320;p.last_target=self.layout.initial_target.copy()
         with patch.object(p.support_source,'choose',return_value=(None,{})) as choose,patch.object(p,'entry_observation',return_value=(None,{})),patch.object(p.routes.geometry,'check',return_value={'intersections':[]}),contextlib.redirect_stdout(io.StringIO()):
@@ -546,7 +819,7 @@ class IndependentControl(unittest.TestCase):
         policy.mesh=controller.Segment(route,349,policy.mesh_grasp)
         policy.actor=NoActor(np.ones((20,len(self.layout.names))))
         with patch.object(controller,'held_observe',return_value=([dict(center=[.4,.3,.02])],{})),patch.object(controller,'plan',return_value=(route,{})) as planner,patch.object(policy,'event') as event:
-            for tick in range(350,356):
+            for tick in range(350,357):
                 policy.t=tick
                 policy.act(Obs(policy.last_target.copy(),self.rgb,''))
         self.assertEqual(planner.call_count,1)
@@ -554,6 +827,87 @@ class IndependentControl(unittest.TestCase):
         self.assertEqual(policy.mesh.index,1)
         self.assertEqual(policy.actor.calls,0)
         self.assertTrue(any(call.kwargs.get('phase_complete') for call in event.call_args_list))
+        settling=[call.kwargs['precontact_settling'] for call in event.call_args_list if call.kwargs.get('precontact_settling')]
+        self.assertEqual(settling[-1]['settled_policy_ticks'],3)
+
+    def test_staged_refinement_holds_until_complete_current_route(self):
+        policy=self.policy;policy.configure(dict(transport_route='box_visible'));policy.reset()
+        policy.t=350;policy.second_started=300;policy.B=np.array([1.,1.,0.])
+        q=self.layout.initial_target.copy();policy.last_target=q.copy();policy.coarse_route=True
+        route=dict(center=[.4,.3,.02],entry_q=q.tolist(),box=[1.,1.,0.],table_z_m=-1.,estimated_policy_ticks=100,
+            waypoints=[dict(name='approach',q=q.tolist()),dict(name='close',q=q.tolist())])
+        policy.mesh=controller.Segment(route,349,policy.mesh_grasp)
+        policy.refinement_history=[np.array(route['center'])]*2
+        coarse=policy.mesh;pending=dict(route=route,tick=349)
+        with patch.object(controller,'held_observe',return_value=([dict(center=route['center'])],{})), \
+                patch.object(controller,'plan_stage',side_effect=[(None,dict(planning_pending=True),pending),(route,{},None)]) as planner, \
+                patch.object(policy,'event'):
+            first=policy.act(Obs(q.copy(),self.rgb,''))
+            self.assertIs(policy.mesh,coarse)
+            self.assertTrue(policy.coarse_route)
+            self.assertEqual(policy.control_report['owner'],'independent_reobserve')
+            self.assertEqual(policy.control_report['reason'],'complete_route_required_before_manipulation')
+            np.testing.assert_array_equal(first[0],q)
+            policy.t+=1
+            policy.act(Obs(q.copy(),self.rgb,''))
+        self.assertEqual(planner.call_count,2)
+        self.assertIsNone(policy.pending_route)
+        self.assertIsNot(policy.mesh,coarse)
+        self.assertFalse(policy.coarse_route)
+        self.assertEqual(policy.mesh.index,0)
+
+    def test_staged_direct_entry_completes_same_attempt_on_next_tick(self):
+        policy=self.policy;policy.configure(dict(transport_route='box_visible'));policy.reset()
+        policy.t=350;policy.second_started=300;policy.B=np.array([1.,1.,0.])
+        q=self.layout.initial_target.copy();policy.last_target=q.copy()
+        route=dict(center=[.4,.3,.02],entry_q=q.tolist(),box=[1.,1.,0.],table_z_m=-1.,estimated_policy_ticks=100,
+            waypoints=[dict(name='approach',q=q.tolist()),dict(name='close',q=q.tolist())])
+        pending=dict(route=route,tick=349)
+        with patch.object(policy,'entry_observation',return_value=(dict(center=route['center']),{})) as observe, \
+                patch.object(controller,'plan_stage',side_effect=[(None,dict(planning_pending=True),pending),(route,{},None)]) as planner, \
+                patch.object(controller.Segment,'step',return_value=(q,dict(status='checked'))) as step,patch.object(policy,'event'):
+            policy.act(Obs(q.copy(),self.rgb,''))
+            self.assertIsNone(policy.mesh)
+            self.assertEqual(policy.second_attempts,1)
+            step.assert_not_called()
+            policy.t+=1
+            policy.act(Obs(q.copy(),self.rgb,''))
+        self.assertEqual(planner.call_count,2)
+        self.assertEqual(observe.call_args.args[1],route['center'])
+        self.assertEqual(policy.second_attempts,1)
+        self.assertIsNone(policy.pending_route)
+        self.assertIsNotNone(policy.mesh)
+        self.assertEqual(step.call_count,1)
+
+    def test_pending_route_is_revoked_by_missing_environment_or_reset(self):
+        policy=self.policy;policy.configure(dict(transport_route='box_visible'));policy.reset()
+        policy.t=350;policy.second_started=300;policy.B=np.array([1.,1.,0.])
+        q=self.layout.initial_target.copy();policy.last_target=q.copy()
+        policy.pending_route=dict(route={},tick=348)
+        with patch.object(policy,'environment_current',return_value=False),patch.object(controller,'plan_stage') as planner,patch.object(policy,'event'):
+            policy.act(Obs(q.copy(),self.rgb,''))
+        self.assertIsNone(policy.pending_route)
+        planner.assert_not_called()
+        policy.pending_route=dict(route={},tick=348)
+        policy.reset()
+        self.assertIsNone(policy.pending_route)
+
+    def test_pending_refinement_requires_current_target_even_if_median_stays(self):
+        policy=self.policy;policy.configure(dict(transport_route='box_visible'));policy.reset()
+        policy.t=350;policy.second_started=300;policy.B=np.array([1.,1.,0.])
+        q=self.layout.initial_target.copy();policy.last_target=q.copy();policy.coarse_route=True
+        route=dict(center=[.4,.3,.02],entry_q=q.tolist(),box=[1.,1.,0.],table_z_m=-1.,estimated_policy_ticks=100,
+            waypoints=[dict(name='approach',q=q.tolist())])
+        policy.mesh=controller.Segment(route,348,policy.mesh_grasp)
+        policy.refinement_history=[np.array(route['center'])]*2
+        policy.pending_route=dict(route=route,tick=348)
+        with patch.object(controller,'held_observe',return_value=([dict(center=[.407,.3,.02])],{})), \
+                patch.object(controller,'plan_stage') as planner,patch.object(policy,'event'):
+            policy.act(Obs(q.copy(),self.rgb,''))
+        planner.assert_not_called()
+        self.assertIsNone(policy.pending_route)
+        self.assertEqual(policy.failure_reason,'staged_target_reobservation_failed')
+        self.assertEqual(policy.recovery_count,1)
 
     def test_current_wrist_retention_survives_overhead_occlusion(self):
         policy=self.policy;policy.reset();policy.t=501;policy.C=np.array([.6,.1,.075]);policy.radius=.05
@@ -761,6 +1115,28 @@ class IndependentControl(unittest.TestCase):
         memory.update(dict(observed=15,calibration=calibration),56)
         self.assertIsNone(memory.calibration)
         self.assertEqual(memory.acquired_tick,15)
+
+    def test_calibration_cluster_uses_all_three_transforms_without_reducing_uncertainty(self):
+        import copy
+        from scipy.spatial.transform import Rotation
+        from calibration_memory import fuse_calibrations
+        from registration_transform import effective_translation
+        from stereo_surface import ORIGIN
+        sources=[]
+        for angle,height,shift,residual in ((-.002,.751,-.002,5.),(0.,.752,0.,6.),(.002,.756,.003,7.)):
+            rotation=Rotation.from_euler('z',angle).as_matrix()
+            sources.append(dict(available=True,plane_corrected=[0.,0.,height],uncertainty_m=.008,
+                pooled=dict(rotation=rotation.tolist(),translation_m=[shift,0.,0.],
+                    median_robot_fit_mm=residual,table_scatter_mm=3.,plane_original=[0.,0.,height])))
+        before=copy.deepcopy(sources)
+        fused=fuse_calibrations(sources)
+        np.testing.assert_allclose(fused['pooled']['rotation'],np.eye(3),atol=1e-12)
+        np.testing.assert_allclose(effective_translation(fused['pooled'],ORIGIN),
+            np.mean([effective_translation(item['pooled'],ORIGIN) for item in sources],axis=0),atol=1e-12)
+        self.assertAlmostEqual(fused['plane_corrected'][2],(.751+.752+.756)/3)
+        self.assertEqual(fused['uncertainty_m'],.008)
+        self.assertEqual(fused['pooled']['median_robot_fit_mm'],7.)
+        self.assertEqual(sources,before)
 
     def test_container_projection_requires_current_boundary_and_support(self):
         from stereo_surface import StereoSurface

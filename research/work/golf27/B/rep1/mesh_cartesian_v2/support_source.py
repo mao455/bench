@@ -10,7 +10,7 @@ class SupportSource:
   tick=p.t-1
   if self.attempted is None or tick-self.attempted>=5:
    self.attempted=tick;self.surface.detect(obs.rgb['cam_stereo_left'],obs.rgb['cam_stereo_right'])
-   self.calibration=dict(available=False,reason='stereo_support_unavailable') if self.surface.last_surface is None else register_consensus(p.routes.geometry,p.layout.names,obs.q,self.surface.last_surface,BASE_R,BASE_T,ORIGIN)
+   self.calibration=dict(available=False,reason='stereo_support_unavailable') if self.surface.last_surface is None else register_consensus(p.routes.geometry,p.layout.names,obs.q,self.surface.last_surface,BASE_R,BASE_T,ORIGIN,dense=getattr(p,'second_started',None) is not None)
    if self.calibration.get('available'):self.plane=np.asarray(self.calibration['plane_corrected']);self.observed=tick
   age=None if self.observed is None else tick-self.observed
   rejected=[]

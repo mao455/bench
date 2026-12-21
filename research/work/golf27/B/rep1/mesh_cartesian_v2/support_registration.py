@@ -3,14 +3,31 @@ import numpy as np
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
-def register_surface(G,names,q,surface,base_R,base_T,camera_origin):
+def model_vertices(G,index,dense=False):
+ """Sample the nominal rigid surface independently of authored vertex density."""
+ vertices,faces=G.meshes[index]
+ coarse=vertices[::max(1,len(vertices)//700)]
+ if not dense:return coarse
+ cache=getattr(G,'registration_surface_points',None)
+ if cache is None:G.registration_surface_points={};cache=G.registration_surface_points
+ if index not in cache:
+  triangles=vertices[faces]
+  areas=np.linalg.norm(np.cross(triangles[:,1]-triangles[:,0],triangles[:,2]-triangles[:,0]),axis=1)
+  if not np.isfinite(areas).all() or areas.sum()<=0:return coarse
+  rng=np.random.default_rng(0);count=4096
+  ids=rng.choice(len(faces),size=count,p=areas/areas.sum());u=rng.random((count,2));r=np.sqrt(u[:,0])
+  weights=np.c_[1-r,r*(1-u[:,1]),r*u[:,1]]
+  cache[index]=np.concatenate((coarse,np.einsum('ni,nij->nj',weights,triangles[ids])))
+ return cache[index]
+
+def register_surface(G,names,q,surface,base_R,base_T,camera_origin,dense=False):
  world,valid,height,hsv,plane=surface
  # Rigid arms provide known, measured-q calibration geometry. Exclude fingers,
  # objects, and points near the estimated support where membership is ambiguous.
  poses=G.poses(dict(zip(names,map(float,q))));cloud=[]
- for name,(v,_) in zip(G.names,G.meshes):
+ for index,name in enumerate(G.names):
   if name.startswith(('right_finger','left_finger','right_palm','left_palm')):continue
-  T=poses[name];v=v[::max(1,len(v)//700)];w=(v@T[:3,:3].T+T[:3,3])@base_R.T+base_T
+  T=poses[name];v=model_vertices(G,index,dense);w=(v@T[:3,:3].T+T[:3,3])@base_R.T+base_T
   z=w[:,2]-w[:,:2]@plane[:2]-plane[2];cloud.append(w[z>.07])
  model=np.concatenate(cloud);tree=cKDTree(model)
  mask=valid&(height>.07)&(hsv[:,:,1]<150);pts=world[mask][::3]
@@ -37,14 +54,14 @@ def usable_registration(report):
     return dict(usable=not reasons,reasons=reasons,uncertainty_m=.008,clearance_m=.002,scope='engineering screen frozen after 20 development layouts; not a worst-case accuracy bound')
 
 
-def register_consensus(G,names,q,surface,base_R,base_T,camera_origin):
- pooled=register_surface(G,names,q,surface,base_R,base_T,camera_origin)
+def register_consensus(G,names,q,surface,base_R,base_T,camera_origin,dense=False):
+ pooled=register_surface(G,names,q,surface,base_R,base_T,camera_origin,dense=dense)
  if not pooled.get('available'):return dict(available=False,reason='pooled_registration_unavailable',pooled=pooled)
  world,valid,height,hsv,plane=surface;poses=G.poses(dict(zip(names,map(float,q))));clouds={s:[] for s in ['R_arm','L_arm']}
- for name,(vertices,_) in zip(G.names,G.meshes):
+ for index,name in enumerate(G.names):
   side='L_arm' if name.startswith('L_arm') else 'R_arm' if name in {'base_link_inertia','shoulder_link','upper_arm_link','forearm_link','wrist_1_link','wrist_2_link','wrist_3_link','r_arm_flange'} else None
   if side is None:continue
-  T=poses[name];v=vertices[::max(1,len(vertices)//700)];v=(v@T[:3,:3].T+T[:3,3])@base_R.T+base_T;z=v[:,2]-v[:,:2]@plane[:2]-plane[2];clouds[side].append(v[z>.10])
+  T=poses[name];v=model_vertices(G,index,dense);v=(v@T[:3,:3].T+T[:3,3])@base_R.T+base_T;z=v[:,2]-v[:,:2]@plane[:2]-plane[2];clouds[side].append(v[z>.10])
  R=np.asarray(pooled['rotation']);origin=np.asarray(camera_origin);pts=world[valid&(height>.10)&(hsv[:,:,1]<150)][::3];aligned=(pts-origin)@R.T+origin;table=world[valid&(abs(height)<.008)][::20];leveled=(table-origin)@R.T+origin;fits=[]
  for side,pieces in clouds.items():
   model=np.concatenate(pieces) if pieces else np.zeros((0,3))

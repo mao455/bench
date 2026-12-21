@@ -29,6 +29,7 @@ class Policy(Hold):
         self.stereo_box_dimensions=None
         self.stereo_box_shape=None
         self.box_structure=None
+        self.box_failure_images=0
         self.box_view_target=None;self.box_reobservations=0
     def event(self,event,**kw):
         record=dict(skill_event=event,tick=self.t-1,seconds=(self.t-1)/20,mode=self.mode,
@@ -131,8 +132,20 @@ class Policy(Hold):
                         self.stereo_box_shape=dict(dimensions_m=self.stereo_box_dimensions.tolist(),axes_xy=stereo_found['axes_xy'])
                 self.box_source=found.get('source','current_stereo_identity_tracking' if historical else 'current_cross_view_container')
             else:self.box_anchor_samples=[]
+            report.update(rigid_structure_available=self.box_structure is not None,
+                overhead_border_support=[] if overhead is None else list(map(float,overhead.get('border_support',[]))),
+                direct_border_support=[] if self.box_tracker.current_direct is None else list(map(float,self.box_tracker.current_direct.get('border_support',[]))))
             self.event('container_observation',accepted=found is not None,source=self.box_source,
                 reference_is_history=historical,report=report,confirmed_tick=self.box_seen)
+            if found is None and self.mode in ('second_transport_raise','second_transport') and self.box_failure_images<2:
+                import base64,cv2,hashlib
+                images={}
+                for name in ('cam_overhead','cam_stereo_left','cam_stereo_right'):
+                    rgb=obs.rgb[name]
+                    encoded,png=cv2.imencode('.png',cv2.cvtColor(rgb,cv2.COLOR_RGB2BGR))
+                    if encoded:images[name]=dict(png_base64=base64.b64encode(png).decode('ascii'),rgb_sha256=hashlib.sha256(rgb.tobytes()).hexdigest())
+                self.box_failure_images+=1
+                self.event('container_visibility_frame',images=images,scope='current legal RGB only; bounded diagnostic logging, never a policy input')
         if self.box_seen is None or tick-self.box_seen>10:self.B=None
         return overhead
     def wrist_observations(self,obs,q,support_z=None):

@@ -7,8 +7,57 @@ Mount jitter remains unknown and is propagated as an uncertainty component.
 import cv2,fcl
 import numpy as np
 from scipy.spatial.transform import Rotation
+from scipy.optimize import least_squares
 from chromatic_circles import neutral_contours,texture_circles
 from wrist_support import sphere_from_contour
+
+
+def partial_rims(image,pixel,expected_radius):
+    """Fit current outward image edges when fingers split the closed contour.
+
+    The cavity provides finite search proposals only. Every fit needs at least
+    half a circumference of observed edges, distributed over three quadrants.
+    The measured cone, core-robot and relative-cavity checks remain downstream.
+    """
+    gray=cv2.GaussianBlur(cv2.cvtColor(image,cv2.COLOR_RGB2GRAY),(3,3),.5).astype(float)
+    gx=cv2.Sobel(gray,cv2.CV_64F,1,0);gy=cv2.Sobel(gray,cv2.CV_64F,0,1)
+    theta=np.linspace(0,2*np.pi,96,endpoint=False);directions=np.c_[np.cos(theta),np.sin(theta)]
+    candidates=[np.r_[pixel+[dx,dy],expected_radius+dr]
+        for dx in (-8.,-4.,0.,4.,8.) for dy in (-8.,-4.,0.,4.,8.) for dr in (-2.,0.,2.)]
+    circles=cv2.HoughCircles(gray.astype(np.uint8),cv2.HOUGH_GRADIENT,1,4,param1=70,param2=12,
+        minRadius=max(10,int(expected_radius*.6)),maxRadius=min(60,int(expected_radius*1.5)))
+    if circles is not None:
+        nearby=sorted((v for v in circles[0] if np.linalg.norm(v[:2]-pixel)<55),key=lambda v:np.linalg.norm(v[:2]-pixel))[:32]
+        candidates.extend(np.asarray(v,float) for v in nearby)
+    out=[];height,width=image.shape[:2]
+    for initial in candidates:
+        fitted=np.asarray(initial,float);best_fit=None
+        for _ in range(3):
+            choices=fitted[:2]+directions[:,None,:]*(fitted[2]+np.linspace(-3,3,13))[None,:,None]
+            px=np.rint(choices[:,:,0]).astype(int);py=np.rint(choices[:,:,1]).astype(int)
+            if px.min()<2 or px.max()>=width-2 or py.min()<2 or py.max()>=height-2:break
+            dot=gx[py,px]*directions[:,None,0]+gy[py,px]*directions[:,None,1]
+            magnitude=np.hypot(gx[py,px],gy[py,px]);valid=(dot>25)&(dot>.75*magnitude)
+            selected=np.argmax(np.where(valid,dot,0),axis=1);keep=np.any(valid,axis=1)
+            points=choices[np.arange(len(directions)),selected]
+            if keep.sum()<45:break
+            fit=least_squares(lambda c:np.linalg.norm(points[keep]-c[:2],axis=1)-c[2],fitted,
+                bounds=([initial[0]-4,initial[1]-4,max(7,initial[2]-4)],
+                    [initial[0]+4,initial[1]+4,initial[2]+4]),loss='huber',f_scale=1.,max_nfev=30)
+            fitted=fit.x
+            if keep.sum()<48:continue
+            quadrants=[int(keep[j*24:(j+1)*24].sum()) for j in range(4)]
+            if sum(count>=8 for count in quadrants)<3:continue
+            residual=float(np.quantile(abs(np.linalg.norm(points[keep]-fitted[:2],axis=1)-fitted[2]),.9))
+            if residual>1.5:continue
+            row=dict(pixel=fitted.tolist(),boundary=points[keep].astype(np.float32).reshape(-1,1,2),
+                coverage=float(keep.mean()),quadrants=quadrants,residual_px=residual)
+            if best_fit is None or (row['coverage'],-row['residual_px'])>(best_fit['coverage'],-best_fit['residual_px']):best_fit=row
+        if best_fit is None:continue
+        fitted=np.asarray(best_fit['pixel'])
+        if any(np.linalg.norm(fitted[:2]-item['pixel'][:2])<1 and abs(fitted[2]-item['pixel'][2])<1 for item in out):continue
+        out.append(best_fit)
+    return out
 
 
 def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021,supported=False):
@@ -18,14 +67,24 @@ def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021,supporte
         texture=texture_circles(image,with_boundary=True)
         contours.extend(np.asarray(d['boundary_pixels'],np.int32).reshape(-1,1,2) for d in texture)
         edge_reports['measured_texture_rims']=len(texture)
-    for contour in contours:
+    candidates=[(contour,None) for contour in contours]
+    if not supported:
+        local=T[:3,:3].T@(np.asarray(anchor)-T[:3,3]);distance=float(np.linalg.norm(local))
+        if local[2]>.03 and .07<distance<1.2:
+            pixel=cv2.fisheye.projectPoints(local.reshape(1,1,3),np.zeros(3),np.zeros(3),K,D)[0].reshape(2)
+            expected_radius=radius/distance*K[0,0]
+            if np.isfinite(pixel).all() and 10<=expected_radius<=45:
+                rims=partial_rims(image,pixel,expected_radius)
+                candidates.extend((rim['boundary'],{key:value for key,value in rim.items() if key!='boundary'}) for rim in rims)
+                edge_reports['measured_partial_rims']=len(rims)
+    for contour,partial in candidates:
         if len(contour)<12:continue
         area=cv2.contourArea(contour)
         if not 25<area<7000:continue
         x,y,w,h=cv2.boundingRect(contour)
         if min(w,h)<5 or max(w,h)/min(w,h)>2.5 or x<3 or y<3 or x+w>=637 or y+h>=477:continue
         if area/(w*h)<.45:continue
-        mask=np.zeros(image.shape[:2],np.uint8);cv2.drawContours(mask,[contour],-1,255,-1);values=hsv[mask>0]
+        mask=np.zeros(image.shape[:2],np.uint8);cv2.drawContours(mask,[np.rint(contour).astype(np.int32)],-1,255,-1);values=hsv[mask>0]
         if np.median(values[:,1])>105 or np.median(values[:,2])<90:continue
         fit=sphere_from_contour(contour,K,D,radius)
         if fit is None or fit['angular_residual_rad']>.010 or not .07<fit['range_m']<1.2:continue
@@ -42,6 +101,7 @@ def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021,supporte
             C=T[:3,3]+distance*ray;support_error=0.
         prior_distance=float(np.linalg.norm(C[:2]-np.asarray(anchor)[:2]));accepted=support_error<=.025 and prior_distance<=.15
         report=dict(pixel_bounds=[x,y,w,h],support_error_m=support_error,anchor_distance_m=prior_distance,angular_residual_rad=fit['angular_residual_rad'],accepted=bool(accepted));checks.append(report)
+        if partial is not None:report['partial_rim']=partial
         if not accepted:continue
         gap=float('inf')
         for i,name in enumerate(geometry.names):
@@ -57,7 +117,8 @@ def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021,supporte
         if np.linalg.norm(C-np.asarray(anchor))>.035:report.update(accepted=False,reason='not_current_capture_cavity');continue
         angular_error=max(fit['angular_residual_rad'],1.5/float(K[0,0]));range_error=float(radius*abs(np.cos(fit['angular_radius_rad']))/np.sin(fit['angular_radius_rad'])**2*angular_error)
         hypotheses.append(dict(center=C.tolist(),radius=radius,source='current_wrist_bearing_supported_sphere' if supported else 'nominal_wrist_fisheye_sphere',support_error_m=support_error,angular_residual_rad=fit['angular_residual_rad'],range_m=fit['range_m'],mount_uncertainty_m=float(mount_uncertainty),silhouette_range_uncertainty_m=range_error,uncertainty_m=range_error+float(mount_uncertainty),robot_gap_m=gap,pixel_bounds=[x,y,w,h],score=fit['angular_residual_rad']))
-    hypotheses.sort(key=lambda r:r['score']);unique=[]
+        if partial is not None:hypotheses[-1].update(source='current_partial_wrist_silhouette',partial_rim=partial,score=-partial['coverage']+fit['angular_residual_rad'])
+    hypotheses.sort(key=lambda r:('partial_rim' in r,r['score']));unique=[]
     for r in hypotheses:
         if not any(np.linalg.norm(np.array(r['center'])-x['center'])<.012 for x in unique):unique.append(r)
     return unique,dict(reason='unique_current_wrist_sphere' if len(unique)==1 else 'ambiguous_or_unobserved',checks=checks,edge_proposals=edge_reports,scope='known sphere radius and nominal camera mount; 5mm/axis and1deg/axis randomization unobserved, no actual extrinsics or object truth')

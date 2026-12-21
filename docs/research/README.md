@@ -1,6 +1,6 @@
 # 研究框架
 
-现役说明见 [golf27](golf27/README.md)。本轮仅离线重构，新增实验额度为零。`python -m b2d.lab.golf27` 显示帮助；`python -m b2d.lab.golf27 current --session independent-20261220` 只读已封存账本。`current --publish` 仅原子更新公开摘要，不写旧本机 CURRENT、收据、账本或结果。旧命令不构成授权。
+现役说明见 [golf27](golf27/README.md)。当前为 G100 后获准的连续仿真研究；固定截止和剩余额度见本轮独立收据与[当前状态](golf27/published/AUTO_CURRENT.md)。旧离线重构与已封存会话不授予新运行权限。`python -m b2d.lab.golf27` 显示帮助；`python -m b2d.lab.golf27 current --session independent-20261220` 只读已封存账本。`current --publish` 仅原子更新公开摘要，不写旧本机 CURRENT、收据、账本或结果。旧命令不构成授权。
 
 ## 调用与控制权
 

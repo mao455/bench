@@ -1,7 +1,7 @@
 """Measured waypoint ownership, bounded progress, and explicit holding handoff."""
 import numpy as np
 from tracking_guard import checked
-from mesh_arm_route import clear,segment,drop_clear
+from mesh_arm_route import clear,segment,drop_clear,APPROACH_ARM_STEP
 from path_progress import advance
 
 class LiftWitness:
@@ -73,6 +73,10 @@ class Segment:
         self.close_response_count=0
         self.close_response_counts={}
         self.close_settled_count=0
+        self.close_node_settled_count=0
+        self.close_node_index=None
+        self.approach_arm_previous=None
+        self.approach_settled_count=0
         self.unknown_load_age=0
         self.validated_box=np.asarray(route['box'],float).copy()
 
@@ -134,6 +138,13 @@ class Segment:
         hand=[names.index(joint) for joint in p.layout.groups['right_hand']]
         limit=np.full(len(measured),.08)
         limit[arms]=.04
+        if name=='approach' and any(stage['name']=='close' for stage in self.route['waypoints']):
+            # Slow the final open-hand descent before contact. This remains
+            # inside the original slew limit and all measured/path guards.
+            limit[arms]=APPROACH_ARM_STEP
+        if name=='transport':limit[arms]=self.route.get('transport_arm_step',.04)
+        if name in ('transport_raise','transport') and 'loaded_phase_arm_step' in self.route:
+            limit[arms]=self.route['loaded_phase_arm_step']
         tracking=np.full(len(measured),.12)
         tracking[arms]=.08
         if getattr(self,'line_index',None)!=(self.index,node):
@@ -169,23 +180,45 @@ class Segment:
             measured_hand_error_rad=measured_hand_error)
         if name=='close':
             if self.close_start is None:self.close_start=measured.copy()
+            final_goal=np.asarray(stage['q'],float)
+            final_node=not nodes or node==len(nodes)-1
+            final_hand_error=float(np.max(abs(measured[hand]-final_goal[hand])))
+            if self.close_node_index!=node:
+                self.close_node_index=node;self.close_node_settled_count=0
+            self.close_node_settled_count=self.close_node_settled_count+1 if measured_hand_error<.025 else 0
             fingers=self.grasp.get('fingers')
             groups={str(finger):[index for index in hand if names[index].startswith(f'right_finger{finger}_')] for finger in fingers} if fingers else {names[index]:[index] for index in hand}
             for finger,indices in groups.items():
-                direction=np.sign(goal[indices]-self.close_start[indices])
+                direction=np.sign(final_goal[indices]-self.close_start[indices])
                 moved=bool(indices) and bool(np.any((measured[indices]-self.close_start[indices])*direction>.03))
                 self.close_response_counts[finger]=self.close_response_counts.get(finger,0)+1 if moved else 0
             self.close_response_count=min(self.close_response_counts.values(),default=0)
-            self.close_settled_count=self.close_settled_count+1 if measured_hand_error<.025 else 0
-            closure=dict(command_complete=bool(np.max(abs(target[hand]-goal[hand]))<.025),
+            self.close_settled_count=self.close_settled_count+1 if final_node and final_hand_error<.025 else 0
+            closure=dict(command_complete=bool(final_node and np.max(abs(target[hand]-final_goal[hand]))<.025),
                 response='measured_closure' if self.close_response_count>=3 else 'blocked_or_following_unknown',
                 response_ticks=self.close_response_count,finger_response_policy_ticks=dict(self.close_response_counts),
                 force_measured=False,measured_complete=bool(self.close_settled_count>=3),
-                measured_hand_error_rad=measured_hand_error,settled_policy_ticks=self.close_settled_count)
-        arm_arrived=float(np.max(abs(measured[arms]-goal[arms])))<.025
+                measured_hand_error_rad=final_hand_error,settled_policy_ticks=self.close_settled_count)
+            if nodes:closure.update(node_hand_error_rad=measured_hand_error,node_settled_policy_ticks=self.close_node_settled_count,final_node=final_node)
+        measured_arm_error=float(np.max(abs(measured[arms]-goal[arms])))
+        arm_arrived=measured_arm_error<.025
         hand_arrived=float(np.max(abs(measured[hand]-goal[hand])))<.12
         arrived=arm_arrived and hand_arrived
-        if name=='close':arrived=arm_arrived and closure['command_complete'] and closure['measured_complete'] and self.age>=10 and self.close_response_count>=3
+        precontact_settling=None
+        if name=='approach' and any(stage['name']=='close' for stage in self.route['waypoints']):
+            motion=None if self.approach_arm_previous is None else float(np.max(abs(measured[arms]-self.approach_arm_previous)))
+            self.approach_arm_previous=measured[arms].copy()
+            settled=measured_arm_error<.002 and motion is not None and motion<.001
+            self.approach_settled_count=self.approach_settled_count+1 if settled else 0
+            arrived=arrived and self.approach_settled_count>=3 and self.line_fraction>=1.-1e-9
+            precontact_settling=dict(measured_arm_error_rad=measured_arm_error,
+                measured_arm_motion_rad=motion,settled_policy_ticks=self.approach_settled_count,
+                ready=self.approach_settled_count>=3,
+                scope='hold the open hand until measured arm settling; original phase deadline and path guards unchanged')
+        if name=='close':
+            if nodes and not final_node:
+                arrived=arm_arrived and self.close_node_settled_count>=3 and self.line_fraction>=1.-1e-9
+            else:arrived=arm_arrived and closure['command_complete'] and closure['measured_complete'] and self.age>=10 and self.close_response_count>=3
         if name=='trial_lift':arrived=arm_arrived and self.held
         needs_load=name in ('transport_raise','transport') or (name=='release' and not self.release_authorized)
         if needs_load and not self.held:
@@ -208,7 +241,7 @@ class Segment:
             self.active=False;self.failed=True
             self.failure_reason='observed_empty_lift' if name=='trial_lift' and holding['state']=='not_held' else 'bounded_phase_progress_exhausted'
         return target,dict(stage=name,status='finished' if self.finished else 'aborted' if self.failed else 'executing',
-            holding=holding,held_witness=self.held,closure=closure,grasp_observation=grasp_observation,reason=self.failure_reason,
+            holding=holding,held_witness=self.held,closure=closure,precontact_settling=precontact_settling,grasp_observation=grasp_observation,reason=self.failure_reason,
             stage_age=self.age,total_age=self.total_age,original_M_samples=samples,
             current_measured_compliant=current_compliant,measured_arm_arrived=arm_arrived,
             measured_hand_arrived=hand_arrived,phase_complete=phase_complete,

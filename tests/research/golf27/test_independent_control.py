@@ -159,6 +159,25 @@ class IndependentControl(unittest.TestCase):
         self.assertEqual(p.recovery_count,1)
         self.assertFalse(p.second_failed)
 
+    def test_cross_view_refinement_uses_current_stereo_and_preserves_disagreement_gate(self):
+        policy=self.policy;policy.reset();policy.configure({'refinement_mode':'cross_view'})
+        policy.second_started=320;policy.coarse_route=True;policy.B=np.array([1.,1.,0.])
+        policy.last_target=self.layout.initial_target.copy()
+        policy.mesh_memory.calibration={'plane_corrected':[0,0,.75]};policy.mesh_memory.acquired_tick=371
+        policy.mesh=SimpleNamespace(active=True,index=0,route=dict(center=[.4,.3,-.02],box=policy.B.tolist(),
+            table_z_m=-1,waypoints=[dict(name='approach')]))
+        current=[dict(center=[.4,.3,.021])]
+        def wrist(*args,**kwargs):
+            np.testing.assert_allclose(args[5],current[0]['center'])
+            return [dict(center=[.43,.3,.021])],{}
+        with patch.object(policy.mesh_stereo,'observe',return_value=(current,{})),patch.object(controller,'held_observe',side_effect=wrist),patch.object(controller,'plan') as planner,patch.object(policy,'event'):
+            for tick in range(372,375):
+                policy.t=tick
+                policy.act(Obs(policy.last_target.copy(),self.rgb,''))
+        planner.assert_not_called()
+        self.assertEqual(policy.refinement_history,[None,None,None])
+        self.assertTrue(policy.coarse_route)
+
     def test_measured_view_recovery_keeps_object_and_phase_guards(self):
         self.recorded_policy()
         from mesh_arm_route import segment,minimum_ticks
@@ -175,14 +194,25 @@ class IndependentControl(unittest.TestCase):
         after=p.robot.pose(dict(zip(p.layout.names,goal)))[:3,3]
         self.assertLess(np.linalg.norm(after-center),np.linalg.norm(before-center))
         from cartesian_route import view_plan
+        from mesh_arm_route import box_visibility
         fresh,report=view_plan(p.robot,p.routes.geometry,p.layout,q,np.asarray(route['box']),
             route['table_z_m'],p.mesh_wrist_prior,600,center=center,lateral=True)
         self.assertIsNotNone(fresh,report)
         endpoint=np.asarray(fresh['waypoints'][0]['q'])
-        self.assertGreaterEqual(p.robot.pose(dict(zip(p.layout.names,endpoint)))[2,3],before[2]-.004)
-        accepted,report=segment(p.routes.geometry,p.layout,q,endpoint,route['table_z_m'],
+        after=p.robot.pose(dict(zip(p.layout.names,endpoint)))[:3,3]
+        expected_height=max(route['table_z_m']+.28,route['box'][2]+.12)
+        self.assertGreaterEqual(after[2],expected_height-.004)
+        self.assertLess(np.linalg.norm(after-center),np.linalg.norm(before-center))
+        prediction=fresh['observation_prediction']
+        actual_visibility=box_visibility(p.routes.geometry,p.layout,endpoint,np.asarray(route['box']))
+        self.assertEqual(prediction['endpoint_visible'],actual_visibility)
+        self.assertGreaterEqual(prediction['endpoint_visible'][0],2)
+        self.assertGreaterEqual(prediction['endpoint_visible'][1],4)
+        self.assertGreaterEqual(prediction['minimum_visible'][1],4)
+        accepted,check=segment(p.routes.geometry,p.layout,q,endpoint,route['table_z_m'],
             np.asarray(route['box']),avoid_center=center,avoid_radius=.061)
-        self.assertTrue(accepted,report)
+        self.assertTrue(accepted,check)
+        self.assertLessEqual(minimum_ticks(q,endpoint,p.layout)+10,100)
 
     def test_contact_first_route_keeps_phase_and_full_path_guards(self):
         self.recorded_policy()
@@ -809,6 +839,25 @@ class IndependentControl(unittest.TestCase):
             policy.t=22;policy.observe_box(observation)
         self.assertIsNone(policy.box_structure)
         self.assertEqual(policy.box_seen,16)
+
+    def test_fresh_complete_outline_recovers_from_fragment_flow_without_shape_relaxation(self):
+        policy=self.policy;policy.reset();observation=Obs(self.layout.initial_target.copy(),self.rgb,'')
+        surface=policy.stereo_box;surface.last_surface=(None,None,None,None,np.array([0.,0.,.75]))
+        complete=dict(corners=[[420.,120.],[600.,120.],[600.,240.],[420.,240.]],border_support=[1.]*4,source='current_direct_rim')
+        projected=surface.project_box(complete,.15)
+        policy.box_anchor=projected['center'].copy();policy.B=policy.box_anchor.copy();policy.box_seen=95
+        policy.box_structure=dict(rim=.15,dimensions=projected['dimensions_m'].copy(),tick=5)
+        fragment=dict(complete,border_support=[1.,.2,1.,.5])
+        policy.box_tracker.current_direct=complete
+        with patch.object(surface,'box',return_value=(None,dict(candidates=[],matched=0))),patch.object(policy.box_tracker,'update',return_value=fragment),patch.object(policy,'event'):
+            policy.t=101;policy.observe_box(observation)
+            self.assertEqual(policy.box_seen,100)
+            np.testing.assert_allclose(policy.B,projected['center'])
+            policy.box_tracker.current_direct=dict(complete,corners=(np.asarray(complete['corners'])+[60.,0.]).tolist())
+            policy.t=107;policy.observe_box(observation)
+            self.assertEqual(policy.box_seen,100)
+            policy.t=113;policy.observe_box(observation)
+            self.assertIsNone(policy.B)
 
     def test_overhead_fallback_cannot_erase_identity_conflict(self):
         observation=Obs(self.layout.initial_target.copy(),self.rgb,'')

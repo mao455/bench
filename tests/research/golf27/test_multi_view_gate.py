@@ -11,4 +11,15 @@ class CurrentViews(unittest.TestCase):
         candidates=[{'center':[.7,.4,0.]},{'center':[.8,.4,0.]}];v,_=m.select(candidates,candidates,20,20,20);self.assertIsNone(v)
     def test_single_current_agreement_keeps_stereo_coordinates(self):
         a={'center':[.7,.4,0.]};b={'center':[.706,.4,0.]};v,r=m.select([a],[b],20,20,20);self.assertEqual(v['center'],a['center']);self.assertTrue(r['shared_support_calibration'])
+    def test_fusion_preserves_current_identity_gate(self):
+        stereo={'center':[.7,.4,.02]};wrist={'center':[.716,.4,.02]}
+        fused,report=m.select([stereo],[wrist],20,20,20,fuse=True)
+        self.assertAlmostEqual(fused['center'][0],.708)
+        self.assertEqual(fused['stereo_center'],stereo['center'])
+        self.assertEqual(fused['wrist_center'],wrist['center'])
+        self.assertTrue(report['shared_support_calibration'])
+        stale,_=m.select([stereo],[wrist],20,19,20,fuse=True)
+        self.assertIsNone(stale)
+        conflicting,_=m.select([stereo],[{'center':[.73,.4,.02]}],20,20,20,fuse=True)
+        self.assertIsNone(conflicting)
 if __name__=='__main__':unittest.main()

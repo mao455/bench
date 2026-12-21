@@ -72,6 +72,7 @@ class Segment:
         self.close_start=None
         self.close_response_count=0
         self.close_response_counts={}
+        self.close_settled_count=0
         self.unknown_load_age=0
         self.validated_box=np.asarray(route['box'],float).copy()
 
@@ -150,8 +151,9 @@ class Segment:
         if not valid or not boundary or not current_compliant or self.total_age>self.route['estimated_policy_ticks']+70:
             self.active=False;self.failed=True;self.failure_reason=why if not boundary else 'measured_limit_or_total_deadline'
             return last.copy(),dict(stage=name,status='aborted',reason=self.failure_reason,changed=False)
+        measured_hand_error=float(np.max(abs(measured[hand]-goal[hand])))
         grasp_observation=dict(status='unknown',support='unknown',escape_resistance='unknown',force_measured=False,
-            measured_hand_goal_error_rad=float(np.max(abs(measured[hand]-goal[hand]))),
+            measured_hand_goal_error_rad=measured_hand_error,
             interpretation='following error can also reflect object obstruction; it is not a holding criterion')
         if detection is not None and detection.get('tick')==tick and self.grasp.get('center_local_m') is not None:
             predicted=pose[:3,:3]@np.asarray(self.grasp['center_local_m'])+pose[:3,3]
@@ -163,7 +165,8 @@ class Segment:
                     interpretation='template alignment and measured following only; actual finger-surface support remains unverified')
         if detection is not None and detection.get('tick')==tick:self.last_visual=tick
         self.unknown_load_age=self.unknown_load_age+1 if holding['state']=='unknown' else 0
-        closure=dict(command_complete=False,response='not_triggered',force_measured=False)
+        closure=dict(command_complete=False,response='not_triggered',force_measured=False,measured_complete=False,
+            measured_hand_error_rad=measured_hand_error)
         if name=='close':
             if self.close_start is None:self.close_start=measured.copy()
             fingers=self.grasp.get('fingers')
@@ -173,13 +176,16 @@ class Segment:
                 moved=bool(indices) and bool(np.any((measured[indices]-self.close_start[indices])*direction>.03))
                 self.close_response_counts[finger]=self.close_response_counts.get(finger,0)+1 if moved else 0
             self.close_response_count=min(self.close_response_counts.values(),default=0)
+            self.close_settled_count=self.close_settled_count+1 if measured_hand_error<.025 else 0
             closure=dict(command_complete=bool(np.max(abs(target[hand]-goal[hand]))<.025),
                 response='measured_closure' if self.close_response_count>=3 else 'blocked_or_following_unknown',
-                response_ticks=self.close_response_count,finger_response_policy_ticks=dict(self.close_response_counts),force_measured=False)
+                response_ticks=self.close_response_count,finger_response_policy_ticks=dict(self.close_response_counts),
+                force_measured=False,measured_complete=bool(self.close_settled_count>=3),
+                measured_hand_error_rad=measured_hand_error,settled_policy_ticks=self.close_settled_count)
         arm_arrived=float(np.max(abs(measured[arms]-goal[arms])))<.025
         hand_arrived=float(np.max(abs(measured[hand]-goal[hand])))<.12
         arrived=arm_arrived and hand_arrived
-        if name=='close':arrived=arm_arrived and closure['command_complete'] and self.age>=10 and self.close_response_count>=3
+        if name=='close':arrived=arm_arrived and closure['command_complete'] and closure['measured_complete'] and self.age>=10 and self.close_response_count>=3
         if name=='trial_lift':arrived=arm_arrived and self.held
         needs_load=name in ('transport_raise','transport') or (name=='release' and not self.release_authorized)
         if needs_load and not self.held:

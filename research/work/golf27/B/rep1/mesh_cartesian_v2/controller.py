@@ -27,14 +27,21 @@ class Policy(FirstBall):
         super().__init__(layout)
 
     def configure(self,parameters):
-        if set(parameters)-{'grasp_index','grasp_objective'}:raise ValueError('Unsupported control parameter')
+        if set(parameters)-{'grasp_index','grasp_objective','refinement_mode','entry_route'}:raise ValueError('Unsupported control parameter')
         index=parameters.get('grasp_index',0)
         if type(index) is not int or not 0<=index<len(self.grasps):raise ValueError('Invalid grasp index')
         objective=parameters.get('grasp_objective','travel')
         if objective not in ('travel','support'):raise ValueError('Invalid grasp objective')
         self.parameters={'grasp_index':index,'grasp_objective':objective}
+        if 'refinement_mode' in parameters:
+            if parameters['refinement_mode'] not in ('wrist','cross_view'):raise ValueError('Invalid refinement mode')
+            self.parameters['refinement_mode']=parameters['refinement_mode']
         self.mesh_grasp=copy.deepcopy(self.grasps[index])
         self.mesh_grasp['objective']=objective
+        if 'entry_route' in parameters:
+            if parameters['entry_route'] not in ('direct','observe'):raise ValueError('Invalid entry route')
+            self.parameters['entry_route']=parameters['entry_route']
+            self.mesh_grasp['entry_route']=parameters['entry_route']
 
     def reset(self):
         super().reset()
@@ -249,7 +256,17 @@ class Policy(FirstBall):
                 anchor=np.array(self.mesh.route['center'])
                 calibration=self.mesh_memory.calibration
                 table_z=anchor[2]-self.mesh_grasp['radius_m'] if calibration is None else float(calibration['plane_corrected'][2]-.75)
-                found,report=held_observe(obs,self.robot,self.routes.geometry,self.layout.names,self.mesh_wrist_prior,anchor,table_z,supported=True)
+                cross_view=self.parameters.get('refinement_mode','wrist')=='cross_view'
+                refinement_anchor=anchor
+                if cross_view:
+                    stereo,stereo_report=self.mesh_stereo.observe(obs,self.routes.geometry,self.layout.names,self.t-1,calibration,anchor)
+                    if len(stereo)==1:refinement_anchor=np.asarray(stereo[0]['center'])
+                found,report=held_observe(obs,self.robot,self.routes.geometry,self.layout.names,self.mesh_wrist_prior,refinement_anchor,table_z,supported=True)
+                if cross_view:
+                    combined,agreement=select(stereo,found,self.t-1,self.t-1,self.t-1,fuse=True)
+                    report=dict(wrist=report,stereo=stereo_report,agreement=agreement,
+                        refinement_reference='current_unique_stereo' if len(stereo)==1 else 'coarse_identity_history')
+                    found=[] if combined is None else [combined]
                 candidate=None
                 if len(found)==1:
                     candidate=np.array(found[0]['center'],float)

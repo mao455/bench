@@ -115,9 +115,55 @@ def fit_local(robot,layout,seed,template,position,orientation):
     return q.copy(),dict(position_error_m=float(np.linalg.norm(error[:3])),orientation_error_rad=float(np.linalg.norm(error[3:6])/.12),nfev=int(result.nfev))
 
 
-def connect(geometry,layout,a,b,table,box,deadline):
+def observation_path(geometry,layout,start,nodes,box):
+    previous=np.asarray(start);occluded=0.;longest=0.;minimum_visible=5
+    for endpoint in nodes:
+        endpoint=np.asarray(endpoint);ticks=minimum_ticks(previous,endpoint,layout)
+        samples=max(2,min(41,ticks+1));interval=ticks/(samples-1)
+        for fraction in np.linspace(0,1,samples):
+            visible=box_visibility(geometry,layout,previous+fraction*(endpoint-previous),box)[1]
+            minimum_visible=min(minimum_visible,visible)
+            occluded=occluded+interval if visible<4 else 0.
+            longest=max(longest,occluded)
+        previous=endpoint
+    return dict(occluded_motion_ticks=longest,minimum_visible_samples=minimum_visible,
+        scope='nominal simultaneous stereo rays at minimum travel time; overhead alone cannot establish a stereo container observation; current RGB and safety guards remain required')
+
+
+def connect(geometry,layout,a,b,table,box,deadline,observe=False):
     """At most one geometric detour, retaining the 100-tick phase contract."""
     arm=[layout.names.index(n) for n in layout.groups['right_arm']]
+    if observe:
+        baseline=observation_path(geometry,layout,a,[b],box)
+        best_score=(int(np.ceil(baseline['occluded_motion_ticks'])),-baseline['minimum_visible_samples'],minimum_ticks(a,b,layout))
+        best=None;tested=0
+        groups=[*itertools.combinations(arm,2),*((index,) for index in arm)]
+        for indices in groups:
+            for fraction in (.5,.25,.75):
+                for offsets in itertools.product((-.8,.8,-1.2,1.2,-.4,.4),repeat=len(indices)):
+                    if time.monotonic()>deadline:break
+                    tested+=1;middle=a+fraction*(b-a);middle[list(indices)]+=offsets
+                    if np.any(middle[arm]<layout.lower[arm]+.08) or np.any(middle[arm]>layout.upper[arm]-.08):continue
+                    ticks=minimum_ticks(a,middle,layout)+minimum_ticks(middle,b,layout)+4
+                    if ticks+8>100:continue
+                    good,_=clear(geometry,layout,middle,table,box)
+                    if not good:continue
+                    prediction=observation_path(geometry,layout,a,[middle,b],box)
+                    score=(int(np.ceil(prediction['occluded_motion_ticks'])),-prediction['minimum_visible_samples'],ticks)
+                    if score>=best_score:continue
+                    first,first_report=segment(geometry,layout,a,middle,table,box)
+                    if not first:continue
+                    second,second_report=segment(geometry,layout,middle,b,table,box)
+                    if not second:continue
+                    best_score=score
+                    best=([middle.tolist(),b.tolist()],dict(reason='checked_observation_connection',minimum_policy_ticks=ticks,
+                        phase_limit_ticks=100,paths=[first_report,second_report],baseline=baseline,observation_prediction=prediction))
+                if time.monotonic()>deadline or best_score[0]<=5:break
+            if time.monotonic()>deadline or best_score[0]<=5:break
+        if best is not None:
+            best[1]['tested_connections']=tested
+            return best
+        return None,dict(reason='finite_observation_connection_search_missed',baseline=baseline,tested_connections=tested)
     for fraction in (.5,.25,.75):
         for magnitude in (.2,.4,.6,.8):
             for index in arm:
@@ -236,6 +282,9 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
     Geometry ranks feasibility and travel; only visual comotion can accept holding.
     """
     begin=time.monotonic();start=np.asarray(measured,float);C=np.asarray(center,float)
+    observation_deadline=begin+seconds
+    observe=grasp.get('entry_route','direct')=='observe'
+    if observe:seconds*=.65
     if box is None or not np.isfinite(C).all():return None,dict(reason='missing_current_target_or_box')
     B=np.asarray(box,float);table=float(C[2]-grasp['radius_m']);local=np.array(grasp['center_local_m']);original=np.array(grasp['orientation']);records=[]
     if not np.isfinite(B).all():return None,dict(reason='missing_current_box')
@@ -318,29 +367,32 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
                     waypoints=[dict(name=name,q=q.tolist()) for name,q in commands],orientation=R.tolist(),
                     center=C.tolist(),box=B.tolist(),table_z_m=table,estimated_policy_ticks=total)
                 if entry_nodes:route['waypoints'][1]['cartesian_nodes']=entry_nodes
-                previous=start;occluded=0.;longest=0.;minimum_visible=5
-                for endpoint in [shaped,*([np.asarray(node) for node in entry_nodes] if entry_nodes else [above]),capture]:
-                    ticks=minimum_ticks(previous,endpoint,layout)
-                    samples=max(2,min(41,ticks+1));interval=ticks/(samples-1)
-                    for fraction in np.linspace(0,1,samples):
-                        visible=box_visibility(geometry,layout,previous+fraction*(endpoint-previous),B)[1]
-                        minimum_visible=min(minimum_visible,visible)
-                        occluded=occluded+interval if visible<4 else 0.
-                        longest=max(longest,occluded)
-                    previous=endpoint
-                observation=dict(occluded_motion_ticks=longest,minimum_visible_samples=minimum_visible,
-                    scope='nominal simultaneous stereo rays at minimum travel time; overhead alone cannot establish a stereo container observation; current RGB and safety guards remain required')
+                observation=observation_path(geometry,layout,start,[shaped,*(entry_nodes if entry_nodes else [above]),capture],B)
                 route['observation_prediction']=observation;row['observation_prediction']=observation
                 report=dict(reason='nominal_complete_segment',records=records,elapsed_s=time.monotonic()-begin,
                     ranking='shorter nominal container occlusion, then visibility margin and travel within hard-feasible endpoints',
                     travel_cost_policy_ticks=int(cost),observation_prediction=observation,grasp_quality=route['grasp_quality'],
                     endpoint_candidates=len(endpoints),drop=witness,transport_checks=[item for _,item in checks])
-                score=(longest,-minimum_visible,cost)
+                score=(observation['occluded_motion_ticks'],-observation['minimum_visible_samples'],cost)
                 if selected_score is None or score<selected_score:selected=(route,report);selected_score=score
                 completed_endpoint=True
                 break
             if completed_endpoint:break
     if selected is not None:
+        if observe and selected[0]['observation_prediction']['occluded_motion_ticks']>5:
+            route,report=selected;stages=route['waypoints']
+            entry_start=np.asarray(stages[0]['q']);entry_end=np.asarray(stages[1]['q'])
+            nodes,connection=connect(geometry,layout,entry_start,entry_end,table,B,observation_deadline,observe=True)
+            report['observation_connection']=connection
+            if nodes is not None:
+                prediction=observation_path(geometry,layout,start,[entry_start,*nodes,stages[2]['q']],B)
+                old_nodes=stages[1].get('cartesian_nodes',[stages[1]['q']]);previous=entry_start;old_ticks=0
+                for node in old_nodes:old_ticks+=minimum_ticks(previous,np.asarray(node),layout)+2;previous=np.asarray(node)
+                if 'cartesian_nodes' not in stages[1]:old_ticks-=2
+                total=route['estimated_policy_ticks']+connection['minimum_policy_ticks']-old_ticks
+                if prediction['occluded_motion_ticks']<route['observation_prediction']['occluded_motion_ticks'] and total<=remaining_ticks:
+                    stages[1]['cartesian_nodes']=nodes;route['estimated_policy_ticks']=total
+                    route['observation_prediction']=prediction;report['observation_prediction']=prediction
         selected[1]['elapsed_s']=time.monotonic()-begin
         return selected
     return None,dict(reason='finite_contact_first_search_no_admitted_route',records=records,endpoint_candidates=len(endpoints),elapsed_s=time.monotonic()-begin,search_timed_out=bool(time.monotonic()-begin>seconds))

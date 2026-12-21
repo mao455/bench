@@ -1,12 +1,31 @@
 # golf27 入口与历史恢复
 
-旧额度已封存。最近诊断任务的状态入口：`python -m b2d.lab.golf27 current --session diagnostic-20261220-125735`，只读、不登记、不派发。执行需用户明确授权和独立收据，固定原始截止。带有效 `B2D_GOLF27_AUTHORIZATION_ID` 的 `register <plan>` 登记下一小批，`resume` 仅执行已登记卡，`review <batch>` 复盘；状态页与旧命令不授予运行权限。
+当前为 G093–G100 异常恢复后的停止态：8 局已收割，5 完整、3 截断，固定截止已过，账面余量不可执行。状态入口见 [AUTO_CURRENT](published/AUTO_CURRENT.md)，逐局结论与仅离线改动见 [FINAL_REPORT](published/FINAL_REPORT.md) 和 [METHOD_TREE](published/METHOD_TREE.md)。本地只读使用 `.envs/policy/bin/python -B -m b2d.lab.golf27 current --session "$SESSION"`，其中 SESSION 由协调者从既有记录指定，不创建新记录；只有更新公开状态时追加 `--publish`；发布前移除生成文本中的私有标识/路径。禁止以旧命令登记或恢复实验。
 
 获准的开发诊断复跑使用同一入口：收据 `diagnostic_sources` 与计划 slot 的 `diagnostic_source` 绑定原卡相对路径及 SHA256。仅接受本研究已占用的 paired 原卡，核对原快照、Full 种子和原登记归属；新卡、新快照、新计费记录保留 `parent`，不使用硬件重试豁免、不解除旧占用。普通布局仍由 `next_layout` 分配。`research-v3-diagnostic-development-replay` 只增加此研发例外，诊断复跑永不计独立验证，仍须有当次明确授权，所有输入、物理、分区边界和评分不变。
 
 唯一现役控制目录为 `research/work/golf27/B/rep1/mesh_cartesian_v2/`。`controller.py` 直接继承独立 `first_ball.py`，完全不加载 ACT。两指/三指用同一实现的 `{"grasp_index": 0}` / `{"grasp_index": 1}` 选择，均未晋级。三、四球尚无已验证衔接，不宣称解决 Full。
 
 修改参数：在执行输入里改 `grasp_index`，不复制源码。`grasp_objective=travel` 保留原手型对照；`support` 在同一规划函数内拟合必要指面，先排同一扰动下的同时到面与对向比例，再排最坏间隙、对向和高度，包含各指独立误差及拇指滞后。在整段硬约束成立的路线间，优先减少双目共同观察的名义遮挡，再比较行程；单路头顶可见不能代替双目箱位。几何采样比例不是成功率或承载证书。尝试实质新算法：原目录增加必要的差异函数，复用观测、FK、保护和执行；更新方法树中的父节点与可反驳预测。撤回失败实现：从默认调用链删除，保留其 Git 提交和原执行快照。上述操作均不自动授权物理试验。
+本轮参数 `refinement_mode=wrist|cross_view` 默认 wrist；cross_view 使用当前唯一双目锚点和腕图一致性，冲突仍拒绝。`entry_route=direct|observe` 默认 direct；observe 仅在原整段及预算检查内尝试名义观察连接。最新侧向取景与闭合收敛不代表已验证物理收益，不能因这些参数恢复已过截止的研究。
+
+## 架构概览
+
+### 研究编排
+
+研究链是“用户任务 → 协调者 C → 独立研究者 → 必要时独立复核”。C 保留授权、截止、连续额度、交接、恢复和最终交付责任；研究者可在同一问题上连续读证据、改方法和推进多批，不因批次完成自动换人。跨会话只传代码、原始证据、方法树和短交接，不传旧对话；下一任可以直接质疑旧结论。`$bench-research-memory` 只约束如何提炼和复核研究经验，不产生运行权限。
+
+### 实验执行
+
+`b2d/lab/golf27/state.py::register_plan` 校验授权、方法身份、`chosen_plan`、证据哈希、候选源码、参数、布局和可继承反例，并为每局冻结独立快照与绑定。`b2d/lab/golf27/runner.py::execute` 再核对框架锁、快照、官方资产、分区、登记和连续时钟，创建独立运行目录并通过 `b2d/lab/service.py` 启动控制服务；`b2d/lab/golf27/auto.py::resume` 只持有一个串行 worker，遇到活进程先等待，结束后调用 `review.harvest` 补齐审计，不能重复派发。`review.py` 将官方评分、几何/关节审计、结果卡和方法历史分别落盘；中断只补缺失项。开发复跑必须继续核对 `diagnostic_source`、原卡、原 Full seed、执行版本和布局来源，且永远不是独立验证。
+
+### 在线控制
+
+服务层只接受严格形状的五路 RGB 与运行时关节观测，按运行时关节名打包动作；`research/work/golf27/B/rep1/mesh_cartesian_v2/controller.py::Policy.act` 继承 `first_ball.py`，不导入、不查询、不回退到 ACT。控制顺序是合法观测与校准 → 首球留箱 → 二球当前视角定位 → 有限 IK/整段碰撞路线 → 保护后发令 → 实测闭合响应 → 试抬的当前视觉/运动见证 → 运输 → 当前箱位下释放与撤手。`cartesian_skill.py::LiftWitness` 只证明有界视觉/运动共动，不测力、不等同严格成绩；`controller.py::issue` 和路线检查失败就停止或回到有界重观测。真实在线输入与离线审计真值分离，后者不得回流控制、奖励或标签。每项结果明确区分已实际执行、仅离线验证、未知和未实现，局部完成不等于 Full。
+
+### 记忆分工
+
+原轨迹卡、运行清单、审计记录、不可变快照和 `auto_history` 留在原位置，作为可追溯证据；`published/METHOD_TREE.md` 保存现行方法、适用域、反证和不超过六行的短交接，`published/FINAL_REPORT.md` 保存结果与失败，`published/AUTO_CURRENT.md` 继续由现有生成路径更新，Git 保存历史。长期经验只在有新证据且改变后续判断时精简更新，最多一次一条，不能替代授权、检查或控制器规则。
 
 ## 退役与恢复
 

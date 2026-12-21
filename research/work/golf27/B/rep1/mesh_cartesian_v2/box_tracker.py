@@ -3,7 +3,7 @@ import cv2,numpy as np
 from vision import box,base,F
 from line_box import detect as line_box
 class BoxTracker:
- def __init__(self):self.gray=None;self.points=None;self.corners=None;self.last=None;self.misses=0
+ def __init__(self):self.gray=None;self.points=None;self.corners=None;self.last=None;self.misses=0;self.current_direct=None
  def update(self,image,ball=None):
   gray=cv2.cvtColor(image,cv2.COLOR_RGB2GRAY);hsv=cv2.cvtColor(image,cv2.COLOR_RGB2HSV);line,_=line_box(image);direct=dict(corners=line['corners'],source='paired_rim_lines_with_interior_texture_test') if line is not None else box(image,ball);flow=None
   if self.gray is not None and self.points is not None and len(self.points)>=6:
@@ -40,6 +40,8 @@ class BoxTracker:
     columns=np.clip(np.rint(pixels[:,0]).astype(int),0,gray.shape[1]-1);rows=np.clip(np.rint(pixels[:,1]).astype(int),0,gray.shape[0]-1)
     border.append(float(np.mean(distance[rows,columns]<3.5)))
    return border
+  self.current_direct=None if direct is None else dict(corners=np.asarray(direct['corners'],float).tolist(),
+   border_support=boundary(np.asarray(direct['corners'],float)),source=direct.get('source','current_direct_box_detection'))
   if flow is not None:
    chosen=flow;source='current_rgb_box_flow'
   if direct is not None:

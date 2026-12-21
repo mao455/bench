@@ -6,6 +6,6 @@ mechanism: independent first-ball and golf control; no ACT loaded or queried
 output: named absolute float32 [1,D]
 P0: false
 first400_changed: true
-runtime_parameters: [grasp_index, grasp_objective]
+runtime_parameters: [grasp_index, grasp_objective, refinement_mode, entry_route]
 model_resources:
 - data/dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf

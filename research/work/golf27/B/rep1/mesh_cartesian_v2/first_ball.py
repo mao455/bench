@@ -95,10 +95,17 @@ class Policy(Hold):
                 consistent=len(self.box_anchor_samples)>=2 and max(np.linalg.norm(np.asarray(found['center'])-previous) for previous in self.box_anchor_samples[-2:])<.035
             projected_fallback=False
             if self.box_structure is not None and historical and stereo_status=='missing':
-                projected=self.stereo_box.project_box(overhead,self.box_structure['rim'])
-                if projected is not None and np.max(abs(projected['dimensions_m']-self.box_structure['dimensions']))<=.04:
-                    found=projected;projected_fallback=True
-                    report=dict(report,projection='current_rim_and_support',structure_tick=self.box_structure['tick'])
+                projections=[]
+                for outline in (overhead,self.box_tracker.current_direct):
+                    if outline is None:continue
+                    projected=self.stereo_box.project_box(outline,self.box_structure['rim'])
+                    if projected is None or np.max(abs(projected['dimensions_m']-self.box_structure['dimensions']))>.04:continue
+                    if np.linalg.norm(projected['center'][:2]-self.box_anchor[:2])>.04:continue
+                    projected=dict(projected,outline_source=outline.get('source','unknown'))
+                    if not any(np.linalg.norm(projected['center']-item['center'])<.01 for item in projections):projections.append(projected)
+                if len(projections)==1:
+                    found=projections[0];projected_fallback=True
+                    report=dict(report,projection='current_rim_and_support',outline_source=found['outline_source'],structure_tick=self.box_structure['tick'])
             if found is not None:
                 dimensions=np.asarray(found.get('dimensions_m',[]))
                 previous_dimensions=self.box_structure['dimensions'] if projected_fallback else (self.stereo_box_dimensions if self.stereo_box_dimensions is not None else self.box_dimensions)

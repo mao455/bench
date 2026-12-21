@@ -152,6 +152,13 @@ class TrialLift(unittest.TestCase):
         for tick in range(14,18):
             policy.t=tick+1;observation.q=np.array([0.,.16,.12,0.])
             target,report=segment.step(policy,observation);policy.last_target=target
+        self.assertEqual(segment.index,0)
+        self.assertEqual(report['closure']['response'],'measured_closure')
+        self.assertFalse(report['closure']['measured_complete'])
+        for tick in range(18,21):
+            policy.t=tick+1;observation.q=np.array([0.,.19,.19,0.])
+            target,report=segment.step(policy,observation);policy.last_target=target
+            self.assertEqual(segment.index,1 if tick==20 else 0)
         self.assertEqual(segment.index,1)
         self.assertFalse(segment.held)
 

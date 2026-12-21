@@ -3,6 +3,8 @@ import numpy as np
 from tracking_guard import checked
 from mesh_arm_route import clear,segment,drop_clear,APPROACH_ARM_STEP
 from path_progress import advance
+from mesh_arm_route import synchronized_closure
+from joint_equivalents import minimum_ticks
 
 class LiftWitness:
     def __init__(self,origin):
@@ -75,10 +77,76 @@ class Segment:
         self.close_settled_count=0
         self.close_node_settled_count=0
         self.close_node_index=None
+        self.current_closure_history=[]
+        self.current_closure_ready=False
+        self.current_closure_report=None
         self.approach_arm_previous=None
         self.approach_settled_count=0
         self.unknown_load_age=0
         self.validated_box=np.asarray(route['box'],float).copy()
+
+    def prepare_current_closure(self,p,measured,last,detection,tick):
+        """One current visual timing fit inside the existing closure phase."""
+        if detection is None or detection.get('tick')!=tick:
+            self.current_closure_history=[]
+            return False,dict(reason='current_closure_observation_missing')
+        center=np.asarray(detection.get('center'),float)
+        if center.shape!=(3,) or not np.isfinite(center).all():
+            self.current_closure_history=[]
+            return False,dict(reason='current_closure_observation_invalid')
+        palm=p.robot.pose(dict(zip(p.layout.names,measured)))
+        anchor=palm[:3,:3]@np.asarray(self.grasp['center_local_m'])+palm[:3,3]
+        if np.linalg.norm(center-anchor)>.005:
+            self.current_closure_history=[]
+            return False,dict(reason='current_closure_outside_nominal_domain')
+        if self.current_closure_history and self.current_closure_history[-1][0]!=tick-1:
+            self.current_closure_history=[]
+        self.current_closure_history.append((tick,center.copy()))
+        self.current_closure_history=self.current_closure_history[-3:]
+        if len(self.current_closure_history)<3 or max(np.linalg.norm(value-center) for _,value in self.current_closure_history)>.003:
+            return False,dict(reason='current_closure_observation_unstable',frames=len(self.current_closure_history))
+        stage=self.route['waypoints'][self.index];closed=np.asarray(stage['q'],float)
+        arms=[p.layout.names.index(name) for group in ('left_arm','right_arm') for name in p.layout.groups[group]]
+        if np.max(abs(measured[arms]-closed[arms]))>=.002:
+            return False,dict(reason='current_closure_arm_not_settled')
+        center=np.median([value for _,value in self.current_closure_history],axis=0)
+        endpoint_mode=self.grasp.get('closure_mode')=='current_surface_endpoint'
+        if endpoint_mode:
+            from current_endpoint import prepare_endpoint_route
+            revised,endpoint_report=prepare_endpoint_route(p,self.route,self.index,last,center)
+            if revised is None:return None,endpoint_report
+            nodes=[np.asarray(node) for node in revised['waypoints'][self.index]['cartesian_nodes']]
+            report=dict(endpoint_report['timing'],endpoint_update=endpoint_report)
+        else:
+            nodes,report=synchronized_closure(p.robot,p.routes.geometry,p.layout,last,closed,self.grasp,center=center,absolute_gaps=True)
+            revised=dict(self.route,waypoints=[dict(value) for value in self.route['waypoints']])
+            revised['waypoints'][self.index]['cartesian_nodes']=[node.tolist() for node in nodes]
+        previous=last;checks=[];ticks=8
+        for target in nodes:
+            ticks+=minimum_ticks(previous,target,p.layout)+3
+            valid,path=segment(p.routes.geometry,p.layout,previous,target,self.route['table_z_m'],p.B)
+            checks.append(path)
+            if not valid:return None,dict(reason='current_closure_path_rejected',paths=checks)
+            previous=target
+        from loaded_visibility import route_ticks
+        estimate=route_ticks(revised,p.layout)
+        remaining=dict(revised,entry_q=measured.tolist(),waypoints=revised['waypoints'][self.index:])
+        remaining_ticks=route_ticks(remaining,p.layout)
+        # Consume the existing total/phase allowances; neither clock is reset.
+        if (ticks+self.age>100 or estimate is None or remaining_ticks is None
+                or remaining_ticks+self.total_age>self.route['estimated_policy_ticks']+70
+                or remaining_ticks>1190-tick):
+            return None,dict(reason='current_closure_budget_rejected',phase_ticks=ticks,phase_age=self.age,
+                             total_ticks=estimate,remaining_ticks=remaining_ticks)
+        self.route=revised
+        if endpoint_mode:
+            self.grasp=revised['grasp']
+            p.mesh_grasp=self.grasp
+            self.validated_box=np.full(3,np.nan)
+        self.current_closure_ready=True
+        self.current_closure_report=dict(report,source_ticks=[value[0] for value in self.current_closure_history],
+                                         phase_ticks=ticks,phase_age=self.age,paths=checks)
+        return True,self.current_closure_report
 
     def check_box(self,p,measured,box):
         if box is None or np.shape(box)!=(3,) or not np.isfinite(box).all():
@@ -134,6 +202,20 @@ class Segment:
             if name=='release':self.release_authorized=False
             return measured.copy(),dict(stage=name,status='aborted',reason=self.failure_reason,
                 box=box_report,holding=holding,held_witness=self.held,changed=bool(np.max(abs(measured-last))>1e-7))
+        if name=='close' and self.grasp.get('closure_mode') in ('current_surface_sync','current_surface_endpoint') and not self.current_closure_ready:
+            ready,preparation=self.prepare_current_closure(p,measured,last,detection,tick)
+            if ready is not True:
+                valid,pairs,samples=checked(p.routes.geometry,names,measured,last)
+                boundary,why=clear(p.routes.geometry,p.layout,last,self.route['table_z_m'],box)
+                if (ready is None or not valid or not boundary or self.age>100
+                        or self.total_age>self.route['estimated_policy_ticks']+70):
+                    self.active=False;self.failed=True
+                    self.failure_reason=preparation['reason'] if ready is None else 'current_closure_hold_or_deadline_rejected'
+                return last.copy(),dict(stage=name,status='aborted' if self.failed else 'waiting',
+                    reason=self.failure_reason,current_closure=preparation,stage_age=self.age,total_age=self.total_age,
+                    holding=holding,held_witness=self.held,changed=False)
+            stage=self.route['waypoints'][self.index]
+            nodes=stage['cartesian_nodes'];goal=np.asarray(nodes[0]);node=0
         arms=[names.index(joint) for group in ('right_arm','left_arm') for joint in p.layout.groups[group]]
         hand=[names.index(joint) for joint in p.layout.groups['right_hand']]
         limit=np.full(len(measured),.08)
@@ -241,6 +323,7 @@ class Segment:
             self.active=False;self.failed=True
             self.failure_reason='observed_empty_lift' if name=='trial_lift' and holding['state']=='not_held' else 'bounded_phase_progress_exhausted'
         return target,dict(stage=name,status='finished' if self.finished else 'aborted' if self.failed else 'executing',
+            current_closure=self.current_closure_report if name=='close' else None,
             holding=holding,held_witness=self.held,closure=closure,precontact_settling=precontact_settling,grasp_observation=grasp_observation,reason=self.failure_reason,
             stage_age=self.age,total_age=self.total_age,original_M_samples=samples,
             current_measured_compliant=current_compliant,measured_arm_arrived=arm_arrived,

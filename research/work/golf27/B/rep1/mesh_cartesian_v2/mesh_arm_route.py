@@ -351,7 +351,7 @@ def _base_plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,s
         shape_candidates=[item['grasp_quality'] for item in candidates],elapsed_s=time.monotonic()-begin)
 
 
-def synchronized_closure(robot,geometry,layout,opening,closed,grasp):
+def synchronized_closure(robot,geometry,layout,opening,closed,grasp,center=None,absolute_gaps=False):
     """Four bounded finger nodes with equal normalized nominal gap reduction.
 
     The opening, endpoint and palm are unchanged. Sampled gaps describe public
@@ -359,7 +359,7 @@ def synchronized_closure(robot,geometry,layout,opening,closed,grasp):
     """
     opening=np.asarray(opening,float);closed=np.asarray(closed,float)
     palm=robot.pose(dict(zip(layout.names,opening)))
-    center=palm[:3,:3]@np.asarray(grasp['center_local_m'])+palm[:3,3]
+    center=palm[:3,:3]@np.asarray(grasp['center_local_m'])+palm[:3,3] if center is None else np.asarray(center,float)
     progress=np.linspace(0.,1.,101);curves={};indices={}
     for finger in grasp['fingers']:
         link=f'right_finger{finger}_tip_link';index=geometry.names.index(link)
@@ -372,17 +372,18 @@ def synchronized_closure(robot,geometry,layout,opening,closed,grasp):
             gaps.append(float(distance[0]-grasp['radius_m']))
         curves[finger]=np.asarray(gaps)
     nodes=[];reports=[];previous={finger:0 for finger in grasp['fingers']}
-    for fraction in (.25,.5,.75,1.):
+    for node_index,fraction in enumerate((.25,.5,.75,1.)):
         target=opening.copy();row=dict(fraction=fraction,finger_progress={},nominal_gaps_m={})
         for finger,values in curves.items():
-            desired=(1.-fraction)*values[0]+fraction*values[-1]
+            desired=(.006,.003,.001,0.)[node_index] if absolute_gaps else (1.-fraction)*values[0]+fraction*values[-1]
             index=100 if fraction==1. else previous[finger]+int(np.argmin(abs(values[previous[finger]:]-desired)))
             previous[finger]=index;u=progress[index];ids=indices[finger]
             target[ids]=opening[ids]+u*(closed[ids]-opening[ids])
             row['finger_progress'][str(finger)]=float(u);row['nominal_gaps_m'][str(finger)]=float(values[index])
         if fraction==1.:target=closed.copy()
         nodes.append(target);reports.append(row)
-    return nodes,dict(scope='equal normalized nominal surface-gap travel; not measured contact or force',
+    return nodes,dict(scope='equal absolute current visual surface gaps; not contact or force' if absolute_gaps else 'equal normalized nominal surface-gap travel; not measured contact or force',
+        current_center_m=center.tolist(),absolute_gap_targets_m=[.006,.003,.001] if absolute_gaps else None,
         fractions=reports,endpoint_identical=bool(np.array_equal(nodes[-1],closed)))
 
 
@@ -414,7 +415,7 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
     shaped=hand_target(start,'open_hand');valid,check=admitted(start,shaped)
     if not valid:return None,dict(reason='measured_pose_preshape_rejected',path=check)
     hand_nodes=None;closure_report=None
-    if grasp.get('closure_mode','linear')=='surface_sync':
+    if grasp.get('closure_mode','linear') in ('surface_sync','current_surface_sync','current_surface_endpoint'):
         hand_nodes,closure_report=synchronized_closure(robot,geometry,layout,shaped,hand_target(shaped,'closed_hand'),grasp)
     away=C[:2]-B[:2];offset=(-original@local)[:2];base_yaw=float(np.arctan2(away[1],away[0])-np.arctan2(offset[1],offset[0]))
     angles=sorted(np.linspace(-np.pi,np.pi,32,endpoint=False),key=lambda y:abs(np.arctan2(np.sin(y-base_yaw),np.cos(y-base_yaw))))

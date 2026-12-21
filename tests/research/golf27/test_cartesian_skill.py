@@ -90,6 +90,117 @@ class CartesianPhase(unittest.TestCase):
                 self.assertEqual(segment.route['box'],[0,0,0])
 
 
+class CurrentClosure(unittest.TestCase):
+    def fixture(self):
+        segment,policy,observation=CartesianPhase().fixture()
+        segment.grasp=dict(closure_mode='current_surface_sync',center_local_m=[0.,0.,0.],radius_m=.021)
+        segment.route['entry_q']=[0.,0.]
+        segment.route['waypoints']=[dict(name='close',q=[0.,.2],cartesian_nodes=[[0.,.1],[0.,.2]]),dict(name='trial_lift',q=[.1,.2])]
+        return segment,policy,observation
+
+    def test_three_current_frames_required_and_endpoint_keeps_original_convergence(self):
+        from unittest.mock import patch
+        segment,policy,observation=self.fixture()
+        nodes=[np.array([0.,value]) for value in (.05,.10,.15,.2)]
+        with patch.object(module,'synchronized_closure',return_value=(nodes,{})) as fit:
+            for tick in range(3):
+                policy.t=tick+1
+                target,report=segment.step(policy,observation,dict(tick=tick,center=[.001*tick,0.,0.]))
+                if tick<2:
+                    np.testing.assert_array_equal(target,policy.last_target)
+                    fit.assert_not_called()
+                else:
+                    fit.assert_called_once()
+                    self.assertEqual(report['stage'],'close')
+                    self.assertFalse(report['closure']['measured_complete'])
+                    self.assertFalse(report['closure']['command_complete'])
+                policy.last_target=target;observation.q=target.copy()
+        self.assertTrue(segment.current_closure_ready)
+        self.assertEqual(segment.current_closure_report['source_ticks'],[0,1,2])
+        self.assertEqual(segment.route['waypoints'][0]['q'],[0.,.2])
+        self.assertEqual(segment.route['waypoints'][0]['cartesian_nodes'][-1],[0.,.2])
+        self.assertEqual(segment.index,0)
+
+    def test_missing_stale_out_of_domain_and_unstable_centers_never_fit(self):
+        from unittest.mock import patch
+        cases=[None,dict(tick=-1,center=[0.,0.,0.]),dict(tick=0,center=[.006,0.,0.]),dict(tick=0,center=[float('nan'),0.,0.])]
+        for detection in cases:
+            segment,policy,observation=self.fixture()
+            with self.subTest(detection=detection),patch.object(module,'synchronized_closure') as fit:
+                target,_=segment.step(policy,observation,detection)
+                fit.assert_not_called();np.testing.assert_array_equal(target,policy.last_target)
+        segment,policy,observation=self.fixture()
+        with patch.object(module,'synchronized_closure') as fit:
+            for tick in range(101):
+                policy.t=tick+1
+                detection=dict(tick=tick,center=[.004*(-1)**tick,0.,0.])
+                target,report=segment.step(policy,observation,detection)
+                np.testing.assert_array_equal(target,policy.last_target)
+                if segment.failed:break
+            fit.assert_not_called()
+        self.assertTrue(segment.failed)
+        self.assertEqual(segment.age,101)
+
+    def test_new_node_collision_or_budget_failure_never_changes_the_route(self):
+        from unittest.mock import patch
+        for valid,nodes in ((False,[np.array([0.,.1]),np.array([0.,.2])]),
+                            (True,[np.array([0.,10.]),np.array([0.,.2])])):
+            segment,policy,observation=self.fixture();before=json.dumps(segment.route)
+            segment.current_closure_history=[(0,np.zeros(3)),(1,np.zeros(3))];segment.age=3
+            with patch.object(module,'synchronized_closure',return_value=(nodes,{})),patch.object(module,'segment',return_value=(valid,{})):
+                ready,report=segment.prepare_current_closure(policy,observation.q,policy.last_target,dict(tick=2,center=[0.,0.,0.]),2)
+            self.assertIsNone(ready)
+            self.assertEqual(json.dumps(segment.route),before)
+            self.assertFalse(segment.current_closure_ready)
+
+    def test_endpoint_rejection_is_atomic_and_does_not_reset_clock(self):
+        from unittest.mock import patch
+        import current_endpoint
+        segment,policy,observation=self.fixture()
+        segment.grasp['closure_mode']='current_surface_endpoint'
+        segment.route['grasp']=segment.grasp
+        policy.mesh_grasp=segment.grasp
+        before=json.dumps(segment.route)
+        segment.current_closure_history=[(0,np.zeros(3)),(1,np.zeros(3))]
+        segment.age=3;segment.total_age=17
+        with patch.object(current_endpoint,'prepare_endpoint_route',return_value=(None,dict(reason='future_path_rejected'))):
+            ready,report=segment.prepare_current_closure(policy,observation.q,policy.last_target,dict(tick=2,center=[0,0,0]),2)
+        self.assertIsNone(ready)
+        self.assertEqual(report['reason'],'future_path_rejected')
+        self.assertEqual(json.dumps(segment.route),before)
+        self.assertIs(policy.mesh_grasp,segment.grasp)
+        self.assertEqual((segment.age,segment.total_age),(3,17))
+        self.assertFalse(segment.current_closure_ready)
+
+    def test_endpoint_commit_changes_lift_hand_and_keeps_measured_convergence(self):
+        import copy
+        from unittest.mock import patch
+        import current_endpoint
+        segment,policy,observation=self.fixture()
+        segment.grasp['closure_mode']='current_surface_endpoint'
+        segment.route['grasp']=segment.grasp
+        revised=copy.deepcopy(segment.route)
+        revised['grasp']['center_local_m']=[.001,0.,0.]
+        revised['waypoints'][0].update(q=[0.,.28],cartesian_nodes=[[0.,.08],[0.,.16],[0.,.24],[0.,.28]])
+        revised['waypoints'][1]['q']=[.1,.28]
+        allowance=segment.route['estimated_policy_ticks']
+        with patch.object(current_endpoint,'prepare_endpoint_route',return_value=(revised,dict(timing={}))) as fit:
+            for tick in range(3):
+                policy.t=tick+1
+                target,report=segment.step(policy,observation,dict(tick=tick,center=[.001,0.,0.]))
+                if tick<2:fit.assert_not_called()
+                policy.last_target=target;observation.q=target.copy()
+        fit.assert_called_once()
+        self.assertEqual(segment.index,0)
+        self.assertEqual(segment.age,3)
+        self.assertEqual(segment.route['estimated_policy_ticks'],allowance)
+        self.assertEqual(segment.route['waypoints'][1]['q'],[.1,.28])
+        self.assertIs(policy.mesh_grasp,segment.grasp)
+        self.assertFalse(report['closure']['measured_complete'])
+        self.assertAlmostEqual(report['closure']['measured_hand_error_rad'],.28)
+        self.assertTrue(np.isnan(segment.validated_box).all())
+
+
 class TrialLift(unittest.TestCase):
     def test_loaded_nodes_keep_rate_load_gate_and_single_phase_age(self):
         for name in ('transport_raise','transport'):

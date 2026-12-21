@@ -51,7 +51,8 @@ class Policy(FirstBall):
             self.parameters['transport_arm_step']=float(step)
             self.mesh_grasp['transport_arm_step']=float(step)
         if 'closure_mode' in parameters:
-            if parameters['closure_mode'] not in ('linear','surface_sync'):raise ValueError('Invalid closure mode')
+            if parameters['closure_mode'] not in ('linear','surface_sync','current_surface_sync','current_surface_endpoint'):raise ValueError('Invalid closure mode')
+            if parameters['closure_mode']=='current_surface_endpoint' and objective!='support':raise ValueError('Current endpoint fitting requires a support grasp')
             self.parameters['closure_mode']=parameters['closure_mode']
             self.mesh_grasp['closure_mode']=parameters['closure_mode']
         if 'support_preload_m' in parameters:

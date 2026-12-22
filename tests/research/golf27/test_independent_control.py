@@ -1292,6 +1292,33 @@ class IndependentControl(unittest.TestCase):
         self.assertAlmostEqual(command[arm],0.)
         np.testing.assert_allclose(guard.call_args.args[3],command)
 
+    def test_occluded_golf_needs_paired_arcs_and_unique_overhead_match(self):
+        import cv2
+        import next_ball as nb
+        def arc(u):
+            im=np.full((480,640,3),[174,129,70],np.uint8)
+            cv2.circle(im,(u,190),5,(135,150,150),-1)
+            cv2.rectangle(im,(u-7,192),(u+7,201),(242,132,15),-1)
+            return im
+        left,right=arc(440),arc(408)
+        cal=dict(pooled=dict(rotation=np.eye(3)))
+        point,_=nb.triangulate([440,190,5],[408,190,5])
+        world=nb.ROT@point+nb.ORIGIN
+        scale=nb.F/(1.8-world[2])
+        uv=np.rint([320+world[0]*scale,240-world[1]*scale]).astype(int)
+        top=np.full_like(left,[174,129,70])
+        cv2.circle(top,tuple(uv),round(.021*scale),(135,150,150),-1)
+        rgb=dict(cam_overhead=top,cam_stereo_left=left,cam_stereo_right=right)
+        box=nb.base(world)+[0.,0.,.11]
+        with patch.object(nb,'effective_translation',return_value=np.zeros(3)):
+            self.assertIsNotNone(nb.occluded_golf(rgb,box,cal))
+            for camera in rgb:
+                self.assertIsNone(nb.occluded_golf(dict(rgb,**{camera:np.zeros_like(top)}),box,cal))
+            self.assertIsNone(nb.occluded_golf(dict(rgb,cam_stereo_right=arc(380)),box,cal))
+            self.assertIsNone(nb.occluded_golf(rgb,box+[.10,0.,0.],cal))
+            with patch.object(nb,'upper_disks',side_effect=lambda im: [[440,190,5]]*2 if im is left else [[408,190,5]]):
+                self.assertIsNone(nb.occluded_golf(rgb,box,cal))
+
     def test_soccer_approach_waits_for_same_frame_reference_and_times_out(self):
         import bimanual
         p=self.policy

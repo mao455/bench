@@ -36,14 +36,19 @@ def hand(layout,q,bend):
 
 def orientation(side,u):
     left=side=='left'
-    yaw=Rotation.from_euler('z',120 if left else 95,degrees=True).as_matrix()
-    tilt=Rotation.from_euler('y',30+10*u if left else 30,degrees=True).as_matrix()
+    yaw=Rotation.from_euler('z',120 if left else 99,degrees=True).as_matrix()
+    tilt=Rotation.from_euler('y',30+10*u if left else 36,degrees=True).as_matrix()
     return yaw@np.diag([-1,1,-1] if left else [1,-1,-1])@tilt
 
 
 def solve_arm(p,q,side,points):
     indices=[p.layout.names.index(n) for n in p.layout.groups[side+'_arm']]
     seeds=[q.copy()]
+    if side=='right':
+        # Search the elbow branch that leaves the stereo rig clear above the ball.
+        outer=q.copy()
+        outer[indices]=[2.,-.8,1.,-1.,5.,-1.]
+        seeds.insert(0,outer)
     for sign in (-1,1):
         for elbow in (1,-1):
             a=q.copy()
@@ -55,7 +60,9 @@ def solve_arm(p,q,side,points):
         start,_=fit_local(p.robot,p.layout,seed,q,points[0][0]-R@LOCAL,R,side)
         if start is None or any(np.max(abs(v-start))<.01 for v in candidates):continue
         candidates.append(start)
-    for start in sorted(candidates,key=lambda v:np.max(abs(v-q))):
+    if side=='left':
+        candidates.sort(key=lambda v:np.max(abs(v-q)))
+    for start in candidates:
         path=[start]
         for target,u in points[1:]:
             R=orientation(side,u)

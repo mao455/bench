@@ -18,6 +18,56 @@ def cool_disks(rgb):
         out.append([m['m10']/area,m['m01']/area,np.sqrt(area/np.pi)])
     return out
 
+def upper_disks(rgb):
+    """Recover a small upper arc over an orange occluder, never a lone colour patch."""
+    r,g,b=[v.astype(float) for v in cv2.split(rgb)]
+    mask=np.uint8((b>r-37)&(b>70))*255
+    out=[]
+    for c in cv2.findContours(mask,cv2.RETR_LIST,cv2.CHAIN_APPROX_SIMPLE)[0]:
+        x,y,w,h=cv2.boundingRect(c)
+        if not (8<=w<=15 and 6<=h<=15 and h>=.48*w and cv2.contourArea(c)>=.35*w*h):continue
+        if min(x,y)<2 or x+w>=638 or y+h+6>=480:continue
+        # Locate the upper edge by columns, including intermediate contour samples.
+        region=mask[y:y+h,x:x+w]>0
+        cols=np.flatnonzero(np.any(region,axis=0))
+        if len(cols)<.85*w:continue
+        top=np.argmax(region[:,cols],axis=0)
+        radius=(w-1)/2
+        predicted=radius-np.sqrt(np.maximum(0.,radius**2-(cols-radius)**2))
+        if np.median(abs(top-predicted))>1.5 or np.quantile(abs(top-predicted),.8)>2.5:continue
+        Y=slice(y+int(radius),y+h+6)
+        X=slice(x,x+w)
+        warm=(r[Y,X]>150)&(g[Y,X]>65)&(r[Y,X]>b[Y,X]+110)&(r[Y,X]>g[Y,X]+30)
+        if warm.sum()<.15*w*w:continue
+        out.append([x+radius,y+radius,radius])
+    return out
+
+
+def occluded_golf(rgb,box,cal):
+    """Require three current views when a retained orange ball hides the lower edge."""
+    left,right,top=rgb['cam_stereo_left'],rgb['cam_stereo_right'],rgb['cam_overhead']
+    reg=cal['pooled']
+    R=np.asarray(reg['rotation'])
+    T=effective_translation(reg,ORIGIN)
+    found=[]
+    for a in upper_disks(left):
+        for b in upper_disks(right):
+            if abs(a[2]-b[2])>1.:continue
+            fit=triangulate(a,b,epipolar_px=1.)
+            if fit is None:continue
+            v,radius=fit
+            if abs(radius-.021)>.004:continue
+            W=R@(ROT@v+ORIGIN)+T
+            C=base(W)
+            if np.linalg.norm(C[:2]-box[:2])>=.07 or not -.165<C[2]-box[2]<-.05:continue
+            depth=1.8-W[2]
+            uv=np.r_[320+F*W[0]/depth,240-F*W[1]/depth]
+            for u,v,r in cool_disks(top):
+                if abs(r*depth/F-.021)<.004 and np.linalg.norm(uv-[u,v])*depth/F<.025:
+                    found.append(C)
+    return found[0] if len(found)==1 else None
+
+
 def retained_golf(rgb,box,cal,confirmed_relative=None):
     """Use three views for delivery. During subsequent open approach only,
     allow current stereo with a previously confirmed box-relative identity.
@@ -44,6 +94,8 @@ def retained_golf(rgb,box,cal,confirmed_relative=None):
                 if confirmed_relative is None or abs(r-.021)>.005 or abs(a[2]-b[2])>1.8:continue
                 if np.linalg.norm(delta-confirmed_relative)>.022:continue
             matches.append(C)
+    if not matches:
+        return occluded_golf(rgb,box,cal)
     return matches[0] if len(matches)==1 else None
 
 

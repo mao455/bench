@@ -2,7 +2,7 @@
 
 [当前结算](published/FINAL_REPORT.md) · [方法与反证](published/METHOD_TREE.md) · [指定账本状态](published/AUTO_CURRENT.md) · [项目约束](../../../AGENTS.md)
 
-顺序为乒乓球、高尔夫球、迷你足球、网球。Full 从正常开局至原生早停或 1,190 策略拍。评判同时看首次稳定入箱顺序、终局保留、原生、严格审计、全程关节和 60 Hz，容差 1e-4 rad。开发复跑不计独立验证。旧会话、公开余额和自动建议不授予执行权。人员安排与总额度按当次用户授权。执行器只支持单 worker 的非学习 paired 仿真。
+截至 G215，G210–215 已收割。G211 前两球完整合规留箱，撤手识别漏判，见[逐局结果](published/FINAL_REPORT.md#g210-起的接手实验)。恢复时同时核对 activity、进程和已扣额，运行中的卡可能暂列中断。
 
 G191–209 已封存，19 局全部收割。G209 合规确认二球，足球进场时箱位过期，终局未知。下次若获授权，结合[实测接续点](published/FINAL_REPORT.md#g209-从过弯到足球进场)与[可选路线](published/METHOD_TREE.md)选题。
 
@@ -54,7 +54,7 @@ S="runs/lab/studies/golf27/sessions/$SESSION"
 
 G209 参数同 G184，现役增加进场区间检查、速度渐变、食指拟合、折点和判持制动。419 号取上段定位与运输选项，换成 `grasp_index=2`、`support_preload_m=0.0016`、`support_depth_fraction=0.2`、`closure_mode=current_chain_endpoint`。这组参数源自[手模搜索](published/FINAL_REPORT.md#固定掌姿和改变掌姿的区别)，实跑 G191 已发生滑落，仅保留作为节时对照。G199 用过的 296 号和单独中指预压已撤掉，旧卡只查原快照。未改默认参数。
 
-[二球执行](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/cartesian_skill.py)从实测闭合进入试抬，只有获得当前共动证据才进入运输。失去证据时停止推进。已有判持参考时，掌内位移超过 10.5 mm 也暂停推进和新释放，仍按原条件判失或超时。释放前核对当前持有、箱位和落球通道，撤手时用[留箱观测](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/next_ball.py)复核实测开手与箱内球。交接后用当前足球三路轮廓和支持定位建立[固定参考](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/soccer_silhouette.py)，避开网球，再进入[双臂路线](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/bimanual.py)。G184、G209 只走到足球开手接近。整指闭合已有二球实跑，新增补弧未见采用。足球三视图固定参考在 G209 第 746 拍建立。足球试抬、运输和释放尚未实跑，释放后确认和第四球交付尚未实现。三帧、失观时限、闭合误差等参数属于相应实现，改法需验证观测与安全性质。正式容差、评分和数据边界不随之改变。
+[二球执行](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/cartesian_skill.py)从实测闭合进入试抬，只有获得当前共动证据才进入运输。失去证据时停止推进。已有判持参考时，掌内位移超过 10.5 mm 也暂停推进和新释放，仍按原条件判失或超时。释放前核对当前持有、箱位和落球通道，撤手时用[留箱观测](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/next_ball.py)复核实测开手与箱内球。交接后用当前足球三路轮廓和支持定位建立[固定参考](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/soccer_silhouette.py)，避开网球，再进入[双臂路线](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/bimanual.py)。G184、G209 只走到足球开手接近。G210 起优先另一右肘逆解，G212 起在整圆无解时用橙色遮挡上方的双目弧与当前顶视圆交叉确认。两项仍待闭环触发。整指闭合已有二球实跑，新增补弧未见采用。足球三视图固定参考在 G209 第 746 拍建立。足球试抬、运输和释放尚未实跑，释放后确认和第四球交付尚未实现。三帧、失观时限、闭合误差等参数属于相应实现，改法需验证观测与安全性质。正式容差、评分和数据边界不随之改变。
 
 在仓库根目录可运行 `env -u B2D_GOLF27_AUTHORIZATION_ID "$P" -B -m unittest discover -s tests/research/golf27 -v`，先检查新增测试无派发和真实登记副作用。完整实验结果与撤回说明集中在上方链接，旧 G101–G130 工作流见[固定版本](https://github.com/mao455/bench/blob/f41eac32cfdfbd39d98146b905fa4f40f9809245/docs/research/golf27/README.md)。
 

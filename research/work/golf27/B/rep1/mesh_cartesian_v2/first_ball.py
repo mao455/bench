@@ -95,6 +95,10 @@ class Policy(Hold):
                 projected=self.stereo_box.project_box(overhead,found['rim_above_support_m'])
                 complete=overhead is not None and len(overhead.get('border_support',[]))==4 and min(overhead['border_support'])>=.6
                 consistent=len(self.box_anchor_samples)>=2 and max(np.linalg.norm(np.asarray(found['center'])-previous) for previous in self.box_anchor_samples[-2:])<.035
+            # Learn a translation only on simultaneous current observations.
+            # Neither a stored offset nor an old outline can refresh the box.
+            offsets=getattr(self,'rim_offsets',None)
+            open_pair=getattr(self,'carry',None)
             projected_fallback=False
             if self.box_structure is not None and historical and stereo_status=='missing':
                 projections=[]
@@ -115,6 +119,15 @@ class Policy(Hold):
                         projections.append(dict(candidate,outline_source=outline['source']))
                 if len(projections)==1:
                     found=projections[0];projected_fallback=True
+                    if (open_pair is not None and len(offsets or [])>=3 and
+                            np.max(abs(found['dimensions_m']-self.box_structure['dimensions']))<.012):
+                        correction=np.median(offsets,axis=0)
+                        agree=np.linalg.norm(offsets-correction,axis=1)<.006
+                        if np.count_nonzero(agree)>=3:
+                            adjusted=np.array(found['center'],float)
+                            adjusted[:2]+=correction
+                            found=dict(found,center=adjusted)
+                            report['rim_offset_xy_m']=correction.tolist()
                     report=dict(report,projection='current_rim_and_support',outline_source=found['outline_source'],structure_tick=self.box_structure['tick'])
             if found is not None:
                 dimensions=np.asarray(found.get('dimensions_m',[]))
@@ -129,6 +142,17 @@ class Policy(Hold):
                         template=cv2.cvtColor(obs.rgb['cam_overhead'],cv2.COLOR_RGB2GRAY),
                         rim=found['rim_above_support_m'],dimensions=np.asarray(projected['dimensions_m']).copy(),tick=tick)
                 center=np.asarray(found['center'],float)
+                direct=self.box_tracker.current_direct
+                if (offsets is not None and open_pair is not None and not projected_fallback
+                        and self.box_structure is not None and self.mode in ('third_open','third_reach')
+                        and not found.get('completed_edges') and direct is not None
+                        and min(direct.get('border_support',[]) or [0])>=.6):
+                    top=self.stereo_box.project_box(direct,self.box_structure['rim'])
+                    if top is not None and np.max(abs(top['dimensions_m']-self.box_structure['dimensions']))<.012:
+                        delta=center[:2]-top['center'][:2]
+                        if np.linalg.norm(delta)<.035:
+                            offsets.append(delta)
+                            del offsets[:-4]
                 if self.box_anchor is not None and np.linalg.norm(center-self.box_anchor)>.035:
                     self.box_anchor_samples=[]
                 self.box_anchor_samples.append(center);self.box_anchor_samples=self.box_anchor_samples[-3:]

@@ -36,9 +36,10 @@ def hand(layout,q,bend):
 
 def orientation(side,u):
     left=side=='left'
-    yaw=Rotation.from_euler('z',120 if left else 99,degrees=True).as_matrix()
-    tilt=Rotation.from_euler('y',30+10*u if left else 36,degrees=True).as_matrix()
-    return yaw@np.diag([-1,1,-1] if left else [1,-1,-1])@tilt
+    yaw=Rotation.from_euler('z',120 if left else 65.37,degrees=True).as_matrix()
+    tilt=Rotation.from_euler('y',30+10*u if left else 34.05,degrees=True).as_matrix()
+    pose=yaw@np.diag([-1,1,-1] if left else [1,-1,-1])@tilt
+    return pose if left else pose@Rotation.from_euler('x',-22.78,degrees=True).as_matrix()
 
 
 def solve_arm(p,q,side,points):
@@ -82,13 +83,17 @@ def plan(p,measured,ball,obstacle,table,box,remaining,deadline):
     C=ball[:3]
     top=C+[0.,0.,.23]
     goal=box+[0.,.015,.138]
-    points=[(C+[0.,0.,h],0.) for h in (0.,.06,.13,.19,.23)]
+    # Reserve descent tracking error above the separate support-plane guard.
+    points=[(C+[0.,0.,h],0.) for h in (.005,.06,.13,.19,.23)]
     points.extend(((1-u)*top+u*goal,u) for u in np.linspace(.1,1.,10))
     paths=[solve_arm(p,q,side,points) for side in SIDES]
     if any(x is None for x in paths):return None,dict(reason='paired_branch_unavailable')
     path=paths[0]+paths[1]-q
     opened=path[-1]
     bend=.215+(.075-ball[3])/.155
+    # Keep the existing small-radius command while increasing opposition
+    # for large apparent silhouettes. Check the resulting full route below.
+    bend=max(.205,bend)
     if not drop_clear(geom,layout,opened,goal,box,ball[3]+.004)[0]:
         return None,dict(reason='drop_clearance')
     entry=path[4]
@@ -165,8 +170,10 @@ class Carry:
         if self.age>110 or tick>=1188:self.stop('third_stage_deadline')
         if inside:self.last_inside=tick
         cal=p.mesh_memory.calibration
-        valid=bool(environment and tick-self.last_inside<=10 and np.linalg.norm(p.B-self.box)<.02
-                   and abs(cal['plane_corrected'][2]-.75-self.table)<.01)
+        box_delta=None if p.B is None else float(np.linalg.norm(p.B-self.box))
+        table_delta=None if cal is None else float(abs(cal['plane_corrected'][2]-.75-self.table))
+        valid=bool(environment and tick-self.last_inside<=10 and box_delta is not None
+                   and box_delta<.02 and table_delta is not None and table_delta<.01)
         if not valid and self.releasing:self.stop('third_release_environment_changed')
         named=dict(zip(p.layout.names,measured))
         palms=[p.robot.pose(named,side+'_palm_link') for side in SIDES]
@@ -217,6 +224,7 @@ class Carry:
         if self.uncertain>10:self.stop('third_evidence_expired')
         p.event('third_control',stage=stage,node=self.index,age=self.age,valid=bool(valid),
                 second_inside=bool(inside),environment_valid=bool(environment),
+                box_delta_m=box_delta,table_delta_m=table_delta,
                 second_age=tick-self.last_inside,soccer_age=tick-self.last_seen,
                 observed=None if centers is None else centers[0].tolist(),
                 raw_center=None if centers is None else centers[1].tolist(),expected=grasp.tolist(),

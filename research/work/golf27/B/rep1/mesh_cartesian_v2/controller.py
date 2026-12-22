@@ -18,7 +18,7 @@ from staged_route import plan_stage, PLANNING_TARGET_CLEARANCE_M
 from vision import orange
 from stereo_surface import retained_orange
 from table_domain import BOUNDS
-from next_ball import retained_golf, Retention, soccer
+from next_ball import retained_golf, Retention, soccer, overhead_identity, still_visible
 import bimanual
 
 
@@ -91,6 +91,9 @@ class Policy(FirstBall):
         self.first_retention_tick=None;self.environment_unknown_since=None
         self.safety_route=None
         self.delivery=Retention()
+        self.golf_opening_started=False
+        self.disk_reference=None
+        self.rim_offsets=[]
         self.third_started=None
         self.third_history=[]
         self.carry=None
@@ -147,7 +150,10 @@ class Policy(FirstBall):
             if self.carry is not None:
                 proposal=proposal.copy()
                 proposal[self.carry.hands]=last[self.carry.hands]
-            elif 0<=index<len(stages) and stages[index]['name'] in ('trial_lift','transport_raise','transport'):
+            elif 0<=index<len(stages) and (
+                    stages[index]['name'] in ('trial_lift','transport_raise','transport')
+                    or (stages[index]['name']=='release' and not self.golf_opening_started
+                        and not getattr(self.mesh,'release_authorized',False))):
                 proposal=proposal.copy()
                 proposal[hand]=last[hand]
             else:
@@ -268,7 +274,11 @@ class Policy(FirstBall):
                 and self.carry.route[self.carry.index][0] in ('open','reach','descend')
                 and len(self.delivery.history)==15):
             golf_reference=np.median([value for _,value in self.delivery.history[-6:]],axis=0)
-        inside=environment_valid and retained_golf(obs.rgb,self.B,cal,golf_reference) is not None
+        observation={}
+        inside=environment_valid and retained_golf(obs.rgb,self.B,cal,golf_reference,report=observation,shape=self.stereo_box_shape) is not None
+        if golf_reference is not None and observation.get('source')=='missing':
+            inside=still_visible(obs.rgb['cam_overhead'],self.B+golf_reference,self.disk_reference)
+            if inside:self.event('open_approach_retention',source='current_overhead_disk')
         if self.mode=='third_observe':
             center=soccer(obs.rgb,cal) if inside else None
             self.third_history=[] if center is None else (self.third_history+[center])[-3:]
@@ -288,6 +298,9 @@ class Policy(FirstBall):
                            obstacle=None if obstacle is None else obstacle.tolist(),
                            nodes=[] if route is None else [[stage,q.tolist()] for stage,q in route])
                 if route is not None:
+                    if len(self.delivery.history)==15:
+                        relative=np.median([v for _,v in self.delivery.history[-6:]],axis=0)
+                        self.disk_reference=overhead_identity(obs.rgb['cam_overhead'],self.B+relative)
                     self.carry=bimanual.Carry(self,route,ball,obstacle,table,self.B,soccer_reference)
                     self.mode='third_open'
                 else:
@@ -329,6 +342,7 @@ class Policy(FirstBall):
         environment_valid=self.environment_current(obs)
         revoked_release=not self.second_failed and not self.second_finished and self.mesh is not None and self.mesh.active and self.mode in ('second_release','second_withdraw') and not environment_valid
         if revoked_release:
+            self.golf_opening_started |= self.mesh.release_authorized
             self.mesh.release_authorized=False
             self.mesh.active=False;self.mesh.failed=True
             self.mesh.failure_reason='release_environment_revalidation_failed'
@@ -456,22 +470,29 @@ class Policy(FirstBall):
             P=self.robot.pose(dict(zip(self.layout.names,map(float,obs.q))))
             anchor=P[:3,:3]@np.asarray(self.mesh_grasp['center_local_m'])+P[:3,3]
             continuation=None
-            if self.mode in ('second_transport_raise','second_transport'):
+            # A change of stage does not open the fingers. Require a fresh
+            # corroborated observation at the last closed-hand transition.
+            at_drop=(self.mode=='second_release' and not self.mesh.release_authorized
+                     and self.mesh.held and self.mesh.witness.last_observed_tick==self.t-2)
+            if self.mode in ('second_transport_raise','second_transport') or at_drop:
                 continuation=continuation_prior(self.mesh.witness,self.t-1,P,self.layout,
                                                 self.mesh_grasp,obs.q,self.last_target)
             found,vision=held_observe(obs,self.robot,self.routes.geometry,self.layout.names,self.mesh_wrist_prior,
                                       anchor,anchor[2]-self.mesh_grasp['radius_m'],continuation=continuation)
+            vision['release_transition_prior']=bool(at_drop and continuation is not None)
             d=found[0] if len(found)==1 else None
             if d:d['tick']=self.t-1
             released=False
             if self.mode=='second_withdraw':
-                release=retained_golf(obs.rgb,self.B,self.mesh_memory.calibration)
+                observation={}
+                release=retained_golf(obs.rgb,self.B,self.mesh_memory.calibration,report=observation,shape=self.stereo_box_shape)
                 hand=[self.layout.names.index(n) for n in self.layout.groups['right_hand']]
                 opened=self.mesh.release_authorized and np.max(abs(np.asarray(obs.q)[hand]-np.asarray(self.mesh.route['waypoints'][self.mesh.index]['q'])[hand]))<.12
                 released=self.delivery.update(self.t-1,release,self.B,opened)
-                self.event('golf_retention',current=None if release is None else release.tolist(),
+                self.event('golf_retention',source=observation.get('source'),current=None if release is None else release.tolist(),
                            measured_open=bool(opened),frames=len(self.delivery.history),ready=released)
             target,report=self.mesh.step(self,obs,d,released)
+            self.golf_opening_started |= bool(report.get('release_authorized'))
             self.event('mesh27_control',**report,vision=vision,candidate_command=target.tolist(),observation_tick=self.t-1)
             return self.issue(obs,target,'independent_view' if self.coarse_route else 'independent_golf',reason=report['status'])
         if self.t-1-self.second_started>160 or (self.second_attempts>=3 and self.pending_route is None):

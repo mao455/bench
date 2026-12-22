@@ -43,7 +43,7 @@ def upper_disks(rgb):
     return out
 
 
-def occluded_golf(rgb,box,cal):
+def occluded_golf(rgb,box,cal,report=None):
     """Require three current views when a retained orange ball hides the lower edge."""
     left,right,top=rgb['cam_stereo_left'],rgb['cam_stereo_right'],rgb['cam_overhead']
     reg=cal['pooled']
@@ -65,10 +65,19 @@ def occluded_golf(rgb,box,cal):
             for u,v,r in cool_disks(top):
                 if abs(r*depth/F-.021)<.004 and np.linalg.norm(uv-[u,v])*depth/F<.025:
                     found.append(C)
+    if len(found)>1 and report is not None:report['source']='ambiguous'
     return found[0] if len(found)==1 else None
 
 
-def retained_golf(rgb,box,cal,confirmed_relative=None):
+def inside_rim(delta,shape):
+    """Projected disk plus a 20 mm margin inside a measured rectangular footprint."""
+    if shape is None:return False
+    axes=np.asarray(shape['axes_xy'])
+    half=np.asarray(shape['dimensions_m'])/2
+    return bool(np.all(abs(axes.T@delta[:2])+.021+.020<half))
+
+
+def retained_golf(rgb,box,cal,confirmed_relative=None,*,report=None,shape=None):
     """Use three views for delivery. During subsequent open approach only,
     allow current stereo with a previously confirmed box-relative identity.
     """
@@ -78,6 +87,7 @@ def retained_golf(rgb,box,cal,confirmed_relative=None):
     R=np.asarray(reg['rotation'])
     T=effective_translation(reg,ORIGIN)
     matches=[]
+    peripheral=False
     for a in left:
         for b in right:
             fit=triangulate(a,b)
@@ -86,16 +96,31 @@ def retained_golf(rgb,box,cal,confirmed_relative=None):
             W=R@(ROT@v+ORIGIN)+T
             C=base(W)
             delta=C-box
-            if np.linalg.norm(delta[:2])>=.07 or not -.165<delta[2]<-.05:continue
+            if not -.165<delta[2]<-.05:continue
+            off_center=np.linalg.norm(delta[:2])>=.07
+            if off_center and not inside_rim(delta,shape):continue
             depth=1.8-W[2]
             uv=np.r_[320+F*W[0]/depth,240-F*W[1]/depth]
             overhead=any(np.linalg.norm(w[:2]-uv)*depth/F<.035 and abs(w[2]*depth/F-.021)<.006 for w in top)
+            if off_center:
+                if abs(r-.021)>.003 or abs(a[2]-b[2])>1. or abs(a[1]-b[1])>1.:continue
+                disks=[w for w in top if np.linalg.norm(w[:2]-uv)*depth/F<.028
+                       and abs(w[2]*depth/F-.021)<.003]
+                if len(disks)!=1:continue
+                u,y,_=disks[0]
+                back=base([(u-320)*depth/F,(240-y)*depth/F,W[2]])
+                if not inside_rim(back-box,shape):continue
+                peripheral=True
             if not overhead:
                 if confirmed_relative is None or abs(r-.021)>.005 or abs(a[2]-b[2])>1.8:continue
                 if np.linalg.norm(delta-confirmed_relative)>.022:continue
             matches.append(C)
     if not matches:
-        return occluded_golf(rgb,box,cal)
+        value=occluded_golf(rgb,box,cal,report)
+        if report is not None:report.setdefault('source','missing')
+        if value is not None and report is not None:report['source']='paired_upper_arc'
+        return value
+    if report is not None:report['source']=('rim_interior' if peripheral else 'disk') if len(matches)==1 else 'ambiguous'
     return matches[0] if len(matches)==1 else None
 
 
@@ -160,3 +185,21 @@ def soccer(rgb,cal):
                 if abs(a[1]-b[1])>3 or abs(a[0]-b[0]-.12*k)>3:continue
                 out.append(np.r_[base(point),radius])
     return out[0] if len(out)==1 else None
+
+
+def overhead_identity(image,center):
+    """Only for an already confirmed stationary golf ball during open approach."""
+    from vision import world
+    W=world(center)
+    scale=F/(1.8-W[2])
+    xy=np.array([320+scale*W[0],240-scale*W[1]])
+    near=[v for v in cool_disks(image)
+          if abs(v[2]/scale-.021)<.004 and np.linalg.norm(v[:2]-xy)<.035*scale]
+    return np.asarray(near[0]) if len(near)==1 else None
+
+
+def still_visible(image,center,reference):
+    if reference is None:return False
+    disk=overhead_identity(image,center)
+    return bool(disk is not None and np.linalg.norm(disk[:2]-reference[:2])<=2.
+                and abs(disk[2]-reference[2])<=1.)

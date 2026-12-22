@@ -1292,6 +1292,26 @@ class IndependentControl(unittest.TestCase):
         self.assertAlmostEqual(command[arm],0.)
         np.testing.assert_allclose(guard.call_args.args[3],command)
 
+    def test_failed_release_brakes_with_grip_until_opening_begins(self):
+        p=self.policy
+        p.B=np.array([1.,1.,.1])
+        q=self.layout.initial_target.copy()
+        finger=self.layout.names.index('right_finger2_joint1')
+        arm=self.layout.names.index('right_arm_joint_0')
+        q[finger]=.18
+        p.last_target=q.copy()
+        p.last_target[finger]=.215
+        p.last_target[arm]=.02
+        p.mesh=SimpleNamespace(index=0,release_authorized=False,
+            route=dict(table_z_m=-1.,waypoints=[dict(name='release')]))
+        with patch.object(controller,'checked_segment',return_value=(True,dict())) as guard:
+            for opened in (False,True):
+                p.golf_opening_started=opened
+                command=p.issue(Obs(q,self.rgb,''),q,'independent_terminal',hold_measured=True)[0]
+                self.assertAlmostEqual(command[finger],.18 if opened else .215)
+                self.assertAlmostEqual(command[arm],0.)
+                np.testing.assert_allclose(guard.call_args.args[3],command)
+
     def test_occluded_golf_needs_paired_arcs_and_unique_overhead_match(self):
         import cv2
         import next_ball as nb
@@ -1701,6 +1721,75 @@ class IndependentControl(unittest.TestCase):
             self.assertEqual(policy.box_seen,100)
             policy.t=113;policy.observe_box(observation)
             self.assertIsNone(policy.B)
+
+    def test_peripheral_disk_needs_margin_inside_both_rotated_walls(self):
+        import next_ball as nb
+        shape=dict(axes_xy=[[0.,1.],[-1.,0.]],dimensions_m=[.36,.26])
+        self.assertTrue(nb.inside_rim(np.array([.084,.11,-.10]),shape))
+        self.assertFalse(nb.inside_rim(np.array([.095,.11,-.10]),shape))
+        self.assertFalse(nb.inside_rim(np.array([.084,-.15,-.10]),shape))
+        self.assertFalse(nb.inside_rim(np.array([.084,.11,-.10]),None))
+
+    def test_ambiguous_stereo_never_uses_current_disk_alone(self):
+        p=self.policy
+        p.t=752
+        p.third_started=730
+        p.B=np.array([.45,.25,.15])
+        obs=Obs(self.layout.initial_target.copy(),self.rgb,'')
+        p.mode='third_reach'
+        p.carry=SimpleNamespace(finished=False,index=0,route=[('reach',obs.q)],step=lambda *args:None)
+        p.delivery.history=[(700+t,np.array([.01,.05,-.11])) for t in range(15)]
+        for source in ('ambiguous','missing'):
+            def observe(*args,report,**kwargs):
+                report['source']=source
+                return None
+            with patch.object(controller,'retained_golf',side_effect=observe), \
+                 patch.object(controller,'still_visible',return_value=False) as disk,patch.object(p,'issue'):
+                p.observe_third(obs,True)
+                self.assertEqual(disk.called,source=='missing')
+
+    def test_registered_rim_preserves_motion_and_needs_current_outline(self):
+        p=self.policy
+        observation=Obs(self.layout.initial_target.copy(),self.rgb,'')
+        center=np.array([.65,.12,.16])
+        dims=np.array([.28,.24])
+        p.box_structure=dict(rim=.15,dimensions=dims,tick=0)
+        p.mode='third_reach'
+        p.carry=object()
+        rim=dict(center=center,corners=[[0,0],[1,0],[1,1],[0,1]],border_support=[1.]*4)
+        p.box_tracker.current_direct=rim
+        stereo=dict(center=center,dimensions_m=dims,rim_above_support_m=.15)
+        top=dict(center=center-[.023,0,0],dimensions_m=dims,source='current_rim')
+        def see(t):
+            p.t=t+1
+            p.observe_box(observation)
+        with patch.object(p.stereo_box,'box',return_value=(stereo,dict(matched=1))) as box, \
+             patch.object(p.stereo_box,'project_box',return_value=top) as project, \
+             patch.object(p.box_tracker,'update',return_value=rim),patch.object(p,'event'):
+            for t in (1,6,11):see(t)
+            self.assertEqual(len(p.rim_offsets),3)
+            box.return_value=(None,dict(matched=0))
+            see(16);see(21)
+            np.testing.assert_allclose(p.B,center)
+            top['center']=top['center']+[.029,0,0]
+            see(26);see(31)
+            self.assertGreater(np.linalg.norm(p.B-center),.02)
+            project.return_value=None
+            see(36);see(46)
+            self.assertEqual(p.box_seen,31)
+            self.assertIsNone(p.B)
+
+    def test_confirmed_overhead_disk_rejects_shift_absence_and_ambiguity(self):
+        import next_ball as nb
+        from vision import base
+        xyz=base([0.,0.,.8])
+        disk=np.array([320.,240.,nb.F*.021])
+        with patch.object(nb,'cool_disks',return_value=[disk]) as detect:
+            self.assertTrue(nb.still_visible(None,xyz,disk))
+            self.assertFalse(nb.still_visible(None,xyz,None))
+            for obs in ([disk+[4.,0.,0.]],[],[disk,disk+[1.,1.,0.]]):
+                detect.return_value=obs
+                self.assertFalse(nb.still_visible(None,xyz,disk))
 
     def test_overhead_fallback_cannot_erase_identity_conflict(self):
         observation=Obs(self.layout.initial_target.copy(),self.rgb,'')

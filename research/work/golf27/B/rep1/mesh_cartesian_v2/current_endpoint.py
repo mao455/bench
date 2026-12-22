@@ -72,75 +72,91 @@ def fit_endpoint(p, closed, grasp, center, deadline, opening, table_z):
                 max_nfev=30, diff_step=1e-3)
         # Recover opposing tip undercut lost when fitting near a mesh face change.
         # All starts use the same planned joint margin and table checks.
-        if finger in (1,2):
-            palm = p.robot.pose(dict(zip(p.layout.names, original)))
-            def support_residual(values):
-                observed,_,direction=surface(values)
-                lateral = float(palm[:3,1] @ direction) * (grasp['radius_m']+observed[0])
-                edge = min(0., lateral-.008) if finger==1 else 0.
-                return np.r_[2.*(observed[0]-target_gap),observed[1]+depth,1.4*edge,
-                             5.*np.minimum(0.,swept_gap(values)-margin),
-                             .001*(values-initial)]
-            limits=(np.maximum(p.layout.lower[ids]+.08,initial-.35),
-                    np.minimum(p.layout.upper[ids]-.08,initial+.35))
-            offsets=([.06,0.,-.05,-.05],[0.,.03,-.09,.09],[.12,.08,.06,-.08],[-.08,.08,.12,.08])
-            if finger==2:offsets=([0.,-.12,.15,-.13],[.05,.1,-.2,.16],[0.,-.1,-.18,.3])
-            for offset in offsets:
-                test=least_squares(support_residual,np.clip(initial+offset,*limits),
-                                   bounds=limits,max_nfev=32,diff_step=.001,gtol=1e-9)
-                if (np.linalg.norm(support_residual(test.x))<np.linalg.norm(support_residual(fit.x))
-                        and surface(test.x)[1]>=.5):
-                    fit=test
-        # A proximal phalanx can push the ball out before a tip arrives.
-        # Limit its inward travel relative to the commanded tip preload.
-        others = {}
-        for suffix in ('link3','link4'):
-            name = f'right_finger{finger}_{suffix}'
-            j = p.routes.geometry.names.index(name)
-            others[name] = trimesh.Trimesh(*p.routes.geometry.meshes[j], process=False)
+        # A shallow index seat can allow lateral roll during the first turn.
+        # Retry only that finger, with a soft target in palm coordinates.
+        original_lateral = None
+        for retry in (False, True):
+            if finger in (1,2):
+                palm = p.robot.pose(dict(zip(p.layout.names, original)))
+                def support_residual(values):
+                    observed,_,direction=surface(values)
+                    lateral = float(palm[:3,1] @ direction) * (grasp['radius_m']+observed[0])
+                    edge = min(0., lateral-.008) if finger==1 else min(0.,lateral-.005) if retry else 0.
+                    return np.r_[2.*(observed[0]-target_gap),observed[1]+depth,1.4*edge,
+                                 5.*np.minimum(0.,swept_gap(values)-margin),
+                                 .001*(values-initial)]
+                limits=(np.maximum(p.layout.lower[ids]+.08,initial-.35),
+                        np.minimum(p.layout.upper[ids]-.08,initial+.35))
+                offsets=([.06,0.,-.05,-.05],[0.,.03,-.09,.09],[.12,.08,.06,-.08],[-.08,.08,.12,.08])
+                if finger==2:offsets=([0.,-.12,.15,-.13],[.05,.1,-.2,.16],[0.,-.1,-.18,.3])
+                for offset in offsets:
+                    test=least_squares(support_residual,np.clip(initial+offset,*limits),
+                                       bounds=limits,max_nfev=32,diff_step=.001,gtol=1e-9)
+                    if (np.linalg.norm(support_residual(test.x))<np.linalg.norm(support_residual(fit.x))
+                            and surface(test.x)[1]>=.5):
+                        fit=test
+            # A proximal phalanx can push the ball out before a tip arrives.
+            # Limit its inward travel relative to the commanded tip preload.
+            others = {}
+            for suffix in ('link3','link4'):
+                name = f'right_finger{finger}_{suffix}'
+                j = p.routes.geometry.names.index(name)
+                others[name] = trimesh.Trimesh(*p.routes.geometry.meshes[j], process=False)
 
-        def chain_gaps(values):
-            q = fitted.copy()
-            q[ids] = values
-            named = dict(zip(p.layout.names, q))
-            result = []
-            for name, shape in others.items():
-                pose = p.robot.pose(named, name)
-                local = pose[:3, :3].T @ (center - pose[:3, 3])
-                _, distances, _ = trimesh.proximity.closest_point(shape, local[None, :])
-                result.append(distances[0] - grasp['radius_m'])
-            return np.asarray(result)
+            def chain_gaps(values):
+                q = fitted.copy()
+                q[ids] = values
+                named = dict(zip(p.layout.names, q))
+                result = []
+                for name, shape in others.items():
+                    pose = p.robot.pose(named, name)
+                    local = pose[:3, :3].T @ (center - pose[:3, 3])
+                    _, distances, _ = trimesh.proximity.closest_point(shape, local[None, :])
+                    result.append(distances[0] - grasp['radius_m'])
+                return np.asarray(result)
 
-        prior_gaps = chain_gaps(fit.x)
-        if min(prior_gaps) < target_gap - .001:
-            seed = fit.x.copy()
-            def combined(values):
-                obs, _, _ = surface(values)
-                return np.r_[2.*(obs[0]-target_gap), obs[1]+depth,
-                             1.5*np.minimum(0., chain_gaps(values)-target_gap),
-                             5.*np.minimum(0., swept_gap(values)-margin),
-                             .001*(values-seed)]
-            fit = least_squares(combined, seed,
-                bounds=(np.maximum(p.layout.lower[ids]+.08, initial-.35),
-                        np.minimum(p.layout.upper[ids]-.08, initial+.35)),
-                max_nfev=40, diff_step=1e-4, gtol=1e-9)
-            # A proximal index contact can displace the intended lower tip.
-            # Retry the combined residual from the existing index starts.
-            if finger==2 or (finger==3 and surface(fit.x)[1]<.5):
-                low=np.maximum(p.layout.lower[ids]+.08,initial-.35)
-                high=np.minimum(p.layout.upper[ids]-.08,initial+.35)
-                starts=offsets if finger==2 else ([.1,-.1,-.17,.1],[-.14,.12,.2,.1],[0.,.05,.1,-.2])
-                for shift in starts:
-                    alt=least_squares(combined,np.clip(initial+shift,low,high),bounds=(low,high),
-                                      max_nfev=40,diff_step=1e-4,gtol=1e-9)
-                    if surface(alt.x)[1]>=.5 and (surface(fit.x)[1]<.5 or
-                            np.linalg.norm(combined(alt.x))<np.linalg.norm(combined(fit.x))):
-                        fit=alt
+            prior_gaps = chain_gaps(fit.x)
+            if min(prior_gaps) < target_gap - .001:
+                seed = fit.x.copy()
+                def combined(values):
+                    obs, _, direction = surface(values)
+                    extra = []
+                    if retry:
+                        side = float(palm[:3,1] @ direction)*(grasp['radius_m']+obs[0])
+                        extra = [1.4*min(0.,side-.005)]
+                    return np.r_[2.*(obs[0]-target_gap), obs[1]+depth,
+                                 extra,
+                                 1.5*np.minimum(0., chain_gaps(values)-target_gap),
+                                 5.*np.minimum(0., swept_gap(values)-margin),
+                                 .001*(values-seed)]
+                fit = least_squares(combined, seed,
+                    bounds=(np.maximum(p.layout.lower[ids]+.08, initial-.35),
+                            np.minimum(p.layout.upper[ids]-.08, initial+.35)),
+                    max_nfev=40, diff_step=1e-4, gtol=1e-9)
+                # A proximal index contact can displace the intended lower tip.
+                # Retry the combined residual from the existing index starts.
+                if finger==2 or (finger==3 and surface(fit.x)[1]<.5):
+                    low=np.maximum(p.layout.lower[ids]+.08,initial-.35)
+                    high=np.minimum(p.layout.upper[ids]-.08,initial+.35)
+                    starts=offsets if finger==2 else ([.1,-.1,-.17,.1],[-.14,.12,.2,.1],[0.,.05,.1,-.2])
+                    for shift in starts:
+                        alt=least_squares(combined,np.clip(initial+shift,low,high),bounds=(low,high),
+                                          max_nfev=40,diff_step=1e-4,gtol=1e-9)
+                        if surface(alt.x)[1]>=.5 and (surface(fit.x)[1]<.5 or
+                                np.linalg.norm(combined(alt.x))<np.linalg.norm(combined(fit.x))):
+                            fit=alt
+            if finger != 2 or retry:
+                break
+            observed, _, direction = surface(fit.x)
+            original_lateral = float(palm[:3,1] @ direction)*(grasp['radius_m']+observed[0])
+            if original_lateral >= .0035 or grasp.get('fingers') != [1,2,3]:
+                break
         if not np.isfinite(fit.x).all():
             return None, dict(reason='current_endpoint_nonfinite')
         before, _, _ = surface(initial)
         after, alignment, direction = surface(fit.x)
-        reports.append(dict(finger=finger, original_gap_height_m=before.tolist(),
+        reports.append(dict(finger=finger, lateral_retry=retry, initial_lateral_m=original_lateral,
+                            original_gap_height_m=before.tolist(),
                             chain_before_m=prior_gaps.tolist(), chain_after_m=chain_gaps(fit.x).tolist(),
                             initial_sweep_m=raw_gap, fitted_sweep_m=float(swept_gap(fit.x).min()),
                             fitted_gap_height_m=after.tolist(), normal_alignment=alignment, palm_lateral_m=float(p.robot.pose(dict(zip(p.layout.names, original)))[:3,1]@direction)*(grasp["radius_m"]+after[0]),

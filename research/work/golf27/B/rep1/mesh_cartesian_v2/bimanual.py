@@ -6,6 +6,7 @@ from scipy.spatial.transform import Rotation
 from joint_equivalents import minimum_ticks
 from mesh_arm_route import segment, fit_local, drop_clear
 from vision import base, F
+from soccer_silhouette import in_hands, supported_reference
 
 LOCAL=np.array([.092,0.,.195])
 SIDES=('left','right')
@@ -122,38 +123,10 @@ def plan(p,measured,ball,obstacle,table,box,remaining,deadline):
     return None,fail
 
 
-def in_hands(rgb,cal,expected,radius):
-    """Intersect current rays. No support plane or assumed hand height in the fit."""
-    from next_ball import large_ball, ROT, ORIGIN, effective_translation, SF
-    top,left,right=[large_ball(rgb['cam_'+n],n=='overhead') for n in ('overhead','stereo_left','stereo_right')]
-    reg=cal['pooled']
-    R=np.asarray(reg['rotation'])
-    origin=R@ORIGIN+effective_translation(reg,ORIGIN)
-    optical=R@ROT
-    out=[]
-    for a in top:
-        for b in left:
-            for c in right:
-                if abs(b[1]-c[1])>3 or abs(b[2]-c[2])>4 or not 15<b[0]-c[0]<90:continue
-                rays=[np.r_[a[0]-320,240-a[1],-F],
-                      optical@np.r_[b[0]-320,b[1]-240,SF],
-                      optical@np.r_[c[0]-320,c[1]-240,SF]]
-                eyes=np.array([[0,0,1.8],origin,origin+.12*optical[:,0]])
-                mats=[np.eye(3)-np.outer(d,d)/(d@d) for d in rays]
-                if np.linalg.cond(sum(mats))>100:continue
-                center=np.linalg.solve(sum(mats),sum(m@v for m,v in zip(mats,eyes)))
-                if max(np.linalg.norm(m@(center-v)) for m,v in zip(mats,eyes))>.012:continue
-                depths=[1.8-center[2],optical[:,2]@(center-origin)]
-                if min(depths)<=.1:continue
-                sizes=[a[2]*depths[0]/F,b[2]*depths[1]/SF,c[2]*depths[1]/SF]
-                if max(abs(y-radius) for y in sizes)>.014:continue
-                if np.linalg.norm(base(center)-expected)<.035:out.append(base(center))
-    return out[0] if len(out)==1 else None
-
-
 class Carry:
     """A checked approach, a short trial and a load-gated two-arm carry."""
-    def __init__(self,p,route,ball,obstacle,table,box):
+    def __init__(self,p,route,ball,obstacle,table,box,reference):
+        self.reference=reference
         self.route=route
         self.ball=ball
         self.obstacle=obstacle
@@ -196,38 +169,41 @@ class Carry:
         for side in SIDES:
             fingers=[[p.layout.names.index(f'{side}_finger{f}_joint{j}') for j in (1,2,3,4)] for f in (2,3,4,5)]
             response.append(int(np.sum(np.linalg.norm((last-measured)[fingers],axis=1)>.003)))
-        observe=stage in ('close','trial','carry','release')
-        current=None
+        centers=None
         if valid and not self.releasing:
-            if observe:
-                current=in_hands(obs.rgb,cal,grasp,self.ball[3])
+            if stage in ('close','trial','carry','release'):
+                centers=in_hands(obs.rgb,cal,grasp,self.ball[3],self.reference)
             elif stage=='descend':
-                from next_ball import soccer
-                x=soccer(obs.rgb,cal)
-                if x is not None and np.linalg.norm(x[:3]-self.ball[:3])<.016:self.last_seen=tick
+                position=in_hands(obs.rgb,cal,self.ball[:3],self.ball[3],self.reference)
+                if position is not None and np.linalg.norm(position[0]-self.ball[:3])<.016:
+                    self.last_seen=tick
                 valid=tick-self.last_seen<=4
-        if current is None or (self.tracks and self.tracks[-1][0]!=tick-1):
+        if centers is None or (self.tracks and self.tracks[-1][0]!=tick-1):
             self.tracks=[]
-        if current is not None:
-            self.tracks=(self.tracks+[(tick,current,grasp)])[-5:]
-        stable=len(self.tracks)>=3 and all(np.linalg.norm(x-g-current+grasp)<.016 for _,x,g in self.tracks[-3:])
+        if centers is not None:
+            centers=np.asarray(centers)
+            self.tracks=(self.tracks+[(tick,centers,grasp)])[-3:]
+        # Both the support-referenced and uncorrected centers must move with the hands.
+        stable=len(self.tracks)==3 and all(
+            np.max(np.linalg.norm(x-g-centers+grasp,axis=1))<.016 for _,x,g in self.tracks)
         loaded=False
         if stage in ('trial','carry','release') and not self.releasing:
             if self.origin is None:self.stop('unverified_closure')
             elif stable and min(response)>=1 and np.linalg.norm(estimated[0]-estimated[1])<.025:
                 base_ball,base_grasp=self.origin
-                rise=current[2]-base_ball[2]
-                hand_rise=grasp[2]-base_grasp[2]
-                relative=np.linalg.norm((current-grasp)-(base_ball-base_grasp))
-                loaded=bool(rise>=.03 and hand_rise>=.035 and relative<.022)
+                displacement=centers-base_ball
+                motion=grasp-base_grasp
+                relative=np.linalg.norm(displacement-motion,axis=1)
+                loaded=bool(min(displacement[:,2])>=.03 and motion[2]>=.035 and max(relative)<.022)
                 if stage=='trial' and loaded:self.acquired=True
         if stage=='carry':valid=valid and self.acquired and loaded
         if stage=='release' and not self.releasing:
             valid=valid and inside and self.acquired and loaded
             if valid:
-                valid=(np.linalg.norm(current[:2]-p.B[:2])<.035 and
-                       current[2]>p.B[2]+self.ball[3]+.025 and
-                       drop_clear(p.routes.geometry,p.layout,goal,current,p.B,self.ball[3]+.004)[0])
+                valid=all(np.linalg.norm(center[:2]-p.B[:2])<.035 and
+                          center[2]>p.B[2]+self.ball[3]+.025 and
+                          drop_clear(p.routes.geometry,p.layout,goal,center,p.B,self.ball[3]+.004)[0]
+                          for center in centers)
                 if valid:self.releasing=True
         if stage=='close' and not self.tracks:valid=False
         self.uncertain=0 if valid else self.uncertain+1
@@ -235,9 +211,12 @@ class Carry:
         p.event('third_control',stage=stage,node=self.index,age=self.age,valid=bool(valid),
                 second_inside=bool(inside),environment_valid=bool(environment),
                 second_age=tick-self.last_inside,soccer_age=tick-self.last_seen,
-                observed=None if current is None else current.tolist(),expected=grasp.tolist(),
+                observed=None if centers is None else centers[0].tolist(),
+                raw_center=None if centers is None else centers[1].tolist(),expected=grasp.tolist(),
                 responses=response,held=loaded,release=self.releasing,reason=self.reason)
-        if self.finished or not valid:return None
+        if self.finished or not valid:
+            self.settled=0
+            return None
         error=goal-last
         step=.02 if stage in ('descend','trial','carry') else .04
         ratio=max(1.,np.max(abs(error[self.arms]))/step,np.max(abs(error[self.hands]))/.06)
@@ -249,7 +228,7 @@ class Carry:
         if stage=='trial':ready=ready and loaded
         self.settled=self.settled+1 if ready else 0
         if self.settled>=(3 if stage in ('close','trial','release') else 1):
-            if stage=='close':self.origin=(current.copy(),grasp.copy())
+            if stage=='close':self.origin=(centers.copy(),grasp.copy())
             if self.index==len(self.route)-1:self.stop('third_release_unconfirmed')
             else:self.index+=1
             self.age=self.settled=0

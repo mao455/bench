@@ -4,6 +4,8 @@
 
 顺序为乒乓球、高尔夫球、迷你足球、网球。Full 从正常开局至原生早停或 1,190 策略拍。评判同时看首次稳定入箱顺序、终局保留、原生、严格审计、全程关节和 60 Hz，容差 1e-4 rad。开发复跑不计独立验证。旧会话、公开余额和自动建议不授予执行权。人员安排与总额度按当次用户授权。执行器只支持单 worker 的非学习 paired 仿真。
 
+G191–209 已封存，19 局全部收割。G209 合规确认二球，足球进场时箱位过期，终局未知。下次若获授权，结合[实测接续点](published/FINAL_REPORT.md#g209-从过弯到足球进场)与[可选路线](published/METHOD_TREE.md)选题。
+
 ## 从仓库根目录操作
 
 `SESSION` 仅在本机从当次有效收据取值，公开页已脱敏。查询封存账本可单独指定历史会话。无参数只显示帮助，未指定会话和环境变量的 `current` 读最早的旧根账本。
@@ -33,24 +35,26 @@ S="runs/lab/studies/golf27/sessions/$SESSION"
 - [state.py](../../../b2d/lab/golf27/state.py) 校验身份、原起止时间、协议、分区、证据及候选哈希。计划写明机制、选择、替代方法、可推翻预测、候选参数和 slots。每局预占 1,190 拍，失败不退款。原 paired 分区已满时，只有获准的 [development_replay](../../../configs/research/protocol.yaml) 可用。收据和 slot 同时绑定原卡相对路径和 SHA256，验原快照、Full 种子和原登记。不得用复跑卡接力或借其他分区。
 - [准入](../../../b2d/lab/golf27/stop_policy.py) 取最早截止。每局上限 900 秒时，登记 n 局至少余 960n + 180 秒，[派发](../../../b2d/lab/golf27/runner.py)单局至少 1,020 秒。另留研究结算和同步时间。每次决策调用仍受上游 RPC 超时约束。
 - 中断先对照 `batches/`、`experiments.jsonl`、`results.jsonl`、`timeline.jsonl`、时钟、租约与按创建时间匹配的存活 PID。未完成登记只用原计划补齐。已有驱动只监看。驱动退出后，[resume](../../../b2d/lab/golf27/auto.py) 会等存活进程，已有运行目录只收割。检查孤立子进程及原单局时限。不得重开收据、重发或改状态补全成绩。
-- `cards/` 绑定参数、原来源、运行和真实快照。按卡取 `runs/lab/runs/<run_id>/` 下的 manifest、policy.log、audit/decisions.jsonl、audit/action_trace.jsonl 和原生结果。决策日志含保护后发令，动作轨迹含各物理步实测记录。独立评审看会话内 `records/`、`signals/`、`series/`、`batch_reviews/` 和 `auto_history/`。本轮单局分析见会话根目录对应批次的 `G*_manual_review.json` 和 `evidence/lift_G<卡号数字>.json`。终局不全时保留未知，自动建议不决定派发。
+- `cards/` 绑定参数、原来源、运行和真实快照。按卡取 `runs/lab/runs/<run_id>/` 下的 manifest、policy.log、audit/decisions.jsonl、audit/action_trace.jsonl 和原生结果。决策日志含保护后发令，动作轨迹含各物理步实测记录。独立评审看会话内 `records/`、`signals/`、`series/`、`batch_reviews/` 和 `auto_history/`。G131–209 单局分析见会话根目录对应批次的 `G*_manual_review.json` 和 `evidence/lift_G<卡号数字>.json`。终局不全时保留未知，自动建议不决定派发。
 
 ## 观测和动作
 
 [唯一现役控制器](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/controller.py) 继承同目录 `first_ball.py`。策略服务按实际具名布局提供五路 RGB、实测 q、原指令和公开模型，允许因果历史和自发命令。当前不加载 ACT，不使用学习。审计真值、接触、种子和布局不能流入在线控制、奖励或标签。决策为 20 Hz、K=1、绝对关节目标，最终指令经过关节、碰撞及路径保护。负载未知不得运输或授权释放。
 
-参数名在 [candidate.yaml](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/candidate.yaml)，值域和默认值看 `Policy.configure`，实际值以卡及快照 binding 为准。下列是已用选项，新的假设可修改现役实现并重验保障。
+参数名在 [candidate.yaml](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/candidate.yaml)，值域和默认值看 `Policy.configure`，实际值以卡及快照 binding 为准。下列为当前选项。新假设可修改现役实现并重验保障。
 
 |环节|参数与实现|
 |---|---|
-|手型|`grasp_index` 0/1 选择两指或三指。`grasp_objective` 选 travel 或 support，后者可用 `support_preload_m` 与 `support_depth_fraction`。几何可行性不能证明施力|
-|定位|`entry_route` 选 direct 或 observe，`refinement_mode` 选 wrist、cross_view 或 stereo_anchor。后者使用双目水平位置、已观测支持面和腕图身份复核|
-|闭合|`closure_mode` 选 linear、surface_sync、current_surface_sync 或 current_surface_endpoint。最后一种按当前腕图重拟合必要手指，并复核剩余路线。发令、实测、持球单独判读|
-|运输|`transport_route` 选 direct 或 box_visible。`transport_arm_step` 单位 rad/拍。后者分两次调用，第二次必须重观测。图搜索只产生候选，执行前复核整段。在线还须当前箱位、支持、首球与负载证据|
+|手型|[`grasp_index`](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/mesh_nominal_grasps.json) 0 为两指，1 为原三指，2 为 419 号三指初值，须用 support 重拟合。`grasp_objective` 选 travel 或 support，后者可用 `support_preload_m` 与 `support_depth_fraction`。几何可行性不能证明施力|
+|定位|`entry_route` 选 direct 或 observe，`refinement_mode` 选 wrist、cross_view 或 stereo_anchor。后者使用双目水平位置、已观测支持面和腕图身份复核。二球开手进场还查[跨臂区间间隙](published/FINAL_REPORT.md#跨入口的路线发令和余时)|
+|闭合|`closure_mode` 选 linear、surface_sync、current_surface_sync、current_surface_endpoint 或 current_chain_endpoint。后两种均需 support，按当前腕图重拟合必要手指并复核剩余路线。最后一种在复测后按整指最近面定时，末段手指限 0.045 rad/拍。发令、实测、持球单独判读|
+|运输|`transport_route` 选 direct 或 box_visible。`transport_arm_step` 单位 rad/拍。后者分两次调用，第二次必须重观测。图搜索只产生候选，执行前复核整段。当前箱位可见路线先试等偏航的两个折点，运输速度渐变最多 7 拍。开手下降和试抬最多 3 拍。在线还须当前箱位、支持、首球与负载证据|
 
-本轮 G155、G173、G184 使用相同的三指参数组合，预压分别为 1.75、2.00、1.65 mm。其余参数为 `grasp_index=1`、`grasp_objective=support`、`support_depth_fraction=0.35`、`entry_route=observe`、`refinement_mode=stereo_anchor`、`closure_mode=current_surface_endpoint`、`transport_route=box_visible`、`transport_arm_step=0.017`。预压在卡上以 m 计。版本间另有代码差异，不能只换预压复原旧卡。G189–190 的测距融合已撤回，原版本仅由快照恢复。
+历史完整交付 G155、G173、G184 使用相同的三指参数组合，预压分别为 1.75、2.00、1.65 mm。其余参数为 `grasp_index=1`、`grasp_objective=support`、`support_depth_fraction=0.35`、`entry_route=observe`、`refinement_mode=stereo_anchor`、`closure_mode=current_surface_endpoint`、`transport_route=box_visible`、`transport_arm_step=0.017`。预压在卡上以 m 计。版本间另有代码差异，不能只换预压复原旧卡。G189–190 的测距融合已撤回，原版本仅由快照恢复。
 
-[二球执行](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/cartesian_skill.py)从实测闭合进入试抬，只有获得当前共动证据才进入运输。失去证据时停止推进。释放前核对当前持有、箱位和落球通道，撤手时用[留箱观测](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/next_ball.py)复核实测开手与箱内球。交接后定位足球、避开网球，再进入[双臂路线](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/bimanual.py)。实际仅走到开手进场。足球试抬、运输和释放尚未实跑，释放后确认和第四球交付尚未实现。三帧、失观时限、闭合误差等参数属于相应实现，改法需验证观测与安全性质。正式容差、评分和数据边界不随之改变。
+G209 参数同 G184，现役增加进场区间检查、速度渐变、食指拟合、折点和判持制动。419 号取上段定位与运输选项，换成 `grasp_index=2`、`support_preload_m=0.0016`、`support_depth_fraction=0.2`、`closure_mode=current_chain_endpoint`。这组参数源自[手模搜索](published/FINAL_REPORT.md#固定掌姿和改变掌姿的区别)，实跑 G191 已发生滑落，仅保留作为节时对照。G199 用过的 296 号和单独中指预压已撤掉，旧卡只查原快照。未改默认参数。
+
+[二球执行](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/cartesian_skill.py)从实测闭合进入试抬，只有获得当前共动证据才进入运输。失去证据时停止推进。已有判持参考时，掌内位移超过 10.5 mm 也暂停推进和新释放，仍按原条件判失或超时。释放前核对当前持有、箱位和落球通道，撤手时用[留箱观测](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/next_ball.py)复核实测开手与箱内球。交接后用当前足球三路轮廓和支持定位建立[固定参考](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/soccer_silhouette.py)，避开网球，再进入[双臂路线](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/bimanual.py)。G184、G209 只走到足球开手接近。整指闭合已有二球实跑，新增补弧未见采用。足球三视图固定参考在 G209 第 746 拍建立。足球试抬、运输和释放尚未实跑，释放后确认和第四球交付尚未实现。三帧、失观时限、闭合误差等参数属于相应实现，改法需验证观测与安全性质。正式容差、评分和数据边界不随之改变。
 
 在仓库根目录可运行 `env -u B2D_GOLF27_AUTHORIZATION_ID "$P" -B -m unittest discover -s tests/research/golf27 -v`，先检查新增测试无派发和真实登记副作用。完整实验结果与撤回说明集中在上方链接，旧 G101–G130 工作流见[固定版本](https://github.com/mao455/bench/blob/f41eac32cfdfbd39d98146b905fa4f40f9809245/docs/research/golf27/README.md)。
 

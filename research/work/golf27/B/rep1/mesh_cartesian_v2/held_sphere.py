@@ -4,6 +4,8 @@ The mount comes from the published Wuji configuration, not recorded extrinsics.
 Supported bearing is an explicit pre-contact mode; lift witnesses use raw range.
 Mount jitter remains unknown and is propagated as an uncertainty component.
 """
+from itertools import combinations
+
 import cv2,fcl
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -117,6 +119,106 @@ def continuation_rim(image,pixel,radius,sigma=.7,warm=False):
                 pixel=fitted.tolist(),coverage=float(keep.mean()),direction_variance=spread)
 
 
+_ARC_TRIPLES = np.array(list(combinations(range(22), 3))).T
+
+
+def contrast_arc(image, pixel, radius):
+    """Find a dark, partly hidden sphere when a finger splits the rim.
+
+    The fixed palm reference defines only a search region. Vote with triples
+    of measured edges and independently resample the rim on the fitted axis.
+    """
+    if not np.isfinite(np.r_[pixel, radius]).all() or not 10 <= radius <= 45:
+        return None
+    margin = int(np.ceil(radius + 12))
+    x, y = np.rint(pixel).astype(int)
+    if min(x, y, image.shape[1] - x, image.shape[0] - y) < margin:
+        return None
+    roi = image[y-margin:y+margin, x-margin:x+margin]
+    # Increase contrast between a cool grey surface and the warm background.
+    gray = cv2.cvtColor(roi, cv2.COLOR_RGB2GRAY)
+    contrast = gray + 2 * (roi[:, :, 0].astype(np.int16) - roi[:, :, 2])
+    field = cv2.GaussianBlur(np.uint8(np.clip(contrast, 0, 255)), (3, 3), .6).astype(np.float32)
+    gradients = [cv2.Sobel(field, cv2.CV_32F, u, 1-u) for u in (1, 0)]
+    angles = np.arange(180) * np.pi / 90
+    rays = np.c_[np.cos(angles), np.sin(angles)]
+
+    def sample(center, r, offsets):
+        points = center + rays[:, None, :] * (r + offsets[None, :, None])
+        uv = (points - [x-margin, y-margin]).astype(np.float32)
+        gx, gy = [cv2.remap(g, uv, None, cv2.INTER_LINEAR) for g in gradients]
+        dot = gx*rays[:, 0, None] + gy*rays[:, 1, None]
+        return points, uv, dot, np.hypot(gx, gy)
+
+    offsets = np.linspace(-10, 10, 41)
+    points, uv, dot, magnitude = sample(pixel, radius, offsets)
+    levels = cv2.remap(field, uv, None, cv2.INTER_LINEAR)
+    keep = (dot > .82*magnitude) & (dot > 48)
+    keep[:, 4:-4] &= (levels[:, :-8] < 141) & (levels[:, 8:] > 149)
+    keep[:, :4] = keep[:, -4:] = False
+    score = keep*dot / (1 + np.abs(offsets)/5.)
+    pts = points[np.arange(len(rays)), score.argmax(axis=1)][score.max(axis=1) > 0]
+    if len(pts) < 45:
+        return None
+
+    # Short arcs on a finger can support several incompatible circles.
+    # Discard nearly collinear triples and reject competing strong fits.
+    subset = pts[np.linspace(0, len(pts)-1, 22).round().astype(int)]
+    a, b, c = subset[_ARC_TRIPLES]
+    d, e = b-a, c-a
+    cross = d[:, 0]*e[:, 1] - d[:, 1]*e[:, 0]
+    valid = np.abs(cross) > .24*radius**2
+    d, e, a, cross = d[valid], e[valid], a[valid], cross[valid]
+    v, w = (d*d).sum(1)/2, (e*e).sum(1)/2
+    centers = a + np.c_[v*e[:, 1]-w*d[:, 1], w*d[:, 0]-v*e[:, 0]] / cross[:, None]
+    radii = np.linalg.norm(centers-a, axis=1)
+    plausible = (np.linalg.norm(centers-pixel, axis=1) <= 7) & (abs(radii-radius) <= 2.)
+    if not plausible.any():
+        return None
+    centers, radii = centers[plausible], radii[plausible]
+    distances = np.hypot(centers[:, 0, None]-pts[:, 0], centers[:, 1, None]-pts[:, 1])
+    votes = np.maximum(0., 1.-((distances-radii[:, None])/1.3)**2).sum(1)
+    best = votes.argmax()
+    center, r = centers[best].copy(), radii[best]
+    alternate = (np.linalg.norm(centers-center, axis=1) > 4.) | (abs(radii-r) > 1.8)
+    if np.any(votes[alternate] > .96*votes[best]):
+        return None
+    for threshold in (1.4, 1.15, .98):
+        vector = pts-center
+        distance = np.linalg.norm(vector, axis=1)
+        mask = np.abs(distance-r) < threshold
+        if mask.sum() < 40:
+            return None
+        matrix = np.c_[vector[mask]/distance[mask, None], np.ones(mask.sum())]
+        step = np.linalg.lstsq(matrix, distance[mask]-r, rcond=None)[0]
+        center += step[:2]
+        r += step[2]
+    if np.linalg.norm(center-pixel) > 7. or abs(r-radius) > 2.:
+        return None
+    measured = pts[np.abs(np.linalg.norm(pts-center, axis=1)-r) < .98]
+    if len(measured) < 44 or np.linalg.eigvalsh(np.cov(((measured-center)/r).T))[0] < .095:
+        return None
+
+    # Only fresh subpixel peaks enter the downstream fisheye tangent cone.
+    offsets = np.linspace(-2, 2, 17)
+    _, _, dot, magnitude = sample(center, r, offsets)
+    keep = (dot > .9*magnitude) & (dot > 65)
+    score = keep*dot / (1 + .04*np.abs(offsets))
+    peak = score.argmax(axis=1)
+    weights = (np.abs(np.arange(len(offsets))-peak[:, None]) <= 3) * np.maximum(0, dot)
+    shift = (weights @ offsets) / np.maximum(1., weights.sum(1))
+    valid = (score.max(axis=1) > 0) & (abs(shift) < .95)
+    if valid.sum() < len(rays)/3:
+        return None
+    spread = float(np.linalg.eigvalsh(np.cov(rays[valid].T))[0])
+    if spread < .095:
+        return None
+    measured = center + rays[valid]*(r+shift[valid, None])
+    return dict(boundary=measured.astype(np.float32).reshape(-1, 1, 2),
+                pixel=np.r_[center, r].tolist(), coverage=float(valid.mean()),
+                direction_variance=spread, method='contrast_arc')
+
+
 def continuation_prior(witness,tick,palm,layout,grasp,measured,last):
     """Finger deflection corroborates a visual track, never establishes one."""
     if (witness.reference_local is None or witness.last_observed_tick is None or
@@ -159,21 +261,27 @@ def observe(obs,robot,geometry,names,prior,anchor,support_z,radius=.021,supporte
     # found no valid sphere. Never break a tie or override observed loss.
     if continuation is not None and not supported:
         candidates.extend((None,(scale,warm)) for warm in (False,True) for scale in (.7,1.1,.45))
+        candidates.append((None,'contrast_arc'))
     for contour,partial in candidates:
         tracking=contour is None
         if tracking:
             if hypotheses:break
             prior_center=continuation['center']
-            local=T[:3,:3].T@(continuation.get('search',prior_center)-T[:3,3])
+            contrast=partial=='contrast_arc'
+            seed=prior_center if contrast else continuation.get('search',prior_center)
+            local=T[:3,:3].T@(seed-T[:3,3])
             distance=float(np.linalg.norm(local))
             if local[2]<=.03 or not .07<distance<1.2:break
             pixel=cv2.fisheye.projectPoints(local.reshape(1,1,3),np.zeros(3),np.zeros(3),K,D)[0].reshape(2)
             expected=radius/distance*K[0,0]
             if not np.isfinite(pixel).all() or not 10<=expected<=45:break
-            scale,warm=partial
-            partial=continuation_rim(image,pixel,expected,scale,warm)
+            if contrast:
+                partial=contrast_arc(image,pixel,expected)
+            else:
+                scale,warm=partial
+                partial=continuation_rim(image,pixel,expected,scale,warm)
+                if partial is not None:partial.update(sigma_px=scale,warm_contrast=warm)
             if partial is None:continue
-            partial.update(sigma_px=scale,warm_contrast=warm)
             contour=partial.pop('boundary')
             partial['deflections_rad']=continuation['deflections_rad']
         if len(contour)<12:continue

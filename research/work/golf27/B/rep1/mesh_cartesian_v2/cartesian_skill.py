@@ -4,7 +4,7 @@ from tracking_guard import checked
 from mesh_arm_route import clear,segment,drop_clear,APPROACH_ARM_STEP,TRIAL_ARM_STEP
 from path_progress import advance,loaded_profile
 from mesh_arm_route import synchronized_closure,phase_ticks
-from joint_equivalents import minimum_ticks
+from mesh_arm_route import close_step,close_ticks,ENDPOINT_MODES,CURRENT_CLOSURES,open_arm_path
 
 class LiftWitness:
     def __init__(self,origin):
@@ -74,6 +74,13 @@ class LiftWitness:
                         for window in (last,movement)))
             acquired=bridged
         held=rise>=.025 and spread<=.014 and (acquired or self.reference_local is not None)
+        # A shift past half the 21 mm golf radius contradicts secure carry,
+        # even if the original loss threshold has not been crossed. Keep
+        # the fixed acquisition reference and the ordinary unknown timeout.
+        if held and slip is not None and slip>.0105:
+            self.state='unknown'
+            return False,dict(reason='large_palm_relative_motion',state=self.state,
+                relative_slip_m=slip,local_spread_m=spread,rise_m=rise)
         if held and self.reference_local is None:
             self.reference_local=local.copy()
             self.trial=None
@@ -139,7 +146,7 @@ class Segment:
         if np.max(abs(measured[arms]-closed[arms]))>=.002:
             return False,dict(reason='current_closure_arm_not_settled')
         center=np.median([value for _,value in self.current_closure_history],axis=0)
-        endpoint_mode=self.grasp.get('closure_mode')=='current_surface_endpoint'
+        endpoint_mode=self.grasp.get('closure_mode') in ENDPOINT_MODES
         if endpoint_mode:
             from current_endpoint import prepare_endpoint_route
             revised,endpoint_report=prepare_endpoint_route(p,self.route,self.index,last,center)
@@ -151,8 +158,8 @@ class Segment:
             revised=dict(self.route,waypoints=[dict(value) for value in self.route['waypoints']])
             revised['waypoints'][self.index]['cartesian_nodes']=[node.tolist() for node in nodes]
         previous=last;checks=[];ticks=8
-        for target in nodes:
-            ticks+=minimum_ticks(previous,target,p.layout)+3
+        for node,target in enumerate(nodes):
+            ticks+=close_ticks(previous,target,p.layout,revised['waypoints'][self.index],node)+3
             valid,path=segment(p.routes.geometry,p.layout,previous,target,self.route['table_z_m'],p.B)
             checks.append(path)
             if not valid:return None,dict(reason='current_closure_path_rejected',paths=checks)
@@ -244,7 +251,7 @@ class Segment:
             return measured.copy(),dict(stage=name,status='aborted',reason=self.failure_reason,
                 box=box_report,current_box_m=None if box is None else np.asarray(box).tolist(),
                 holding=holding,held_witness=self.held,changed=bool(np.max(abs(measured-last))>1e-7))
-        if name=='close' and self.grasp.get('closure_mode') in ('current_surface_sync','current_surface_endpoint') and not self.current_closure_ready:
+        if name=='close' and self.grasp.get('closure_mode') in CURRENT_CLOSURES and not self.current_closure_ready:
             ready,preparation=self.prepare_current_closure(p,measured,last,detection,tick)
             if ready is not True:
                 valid,pairs,samples=checked(p.routes.geometry,names,measured,last)
@@ -261,8 +268,10 @@ class Segment:
         arms=[names.index(joint) for group in ('right_arm','left_arm') for joint in p.layout.groups[group]]
         hand=[names.index(joint) for joint in p.layout.groups['right_hand']]
         limit=np.full(len(measured),.08)
+        if name=='close':limit[hand]=close_step(stage,node)
         limit[arms]=.04
-        if name=='approach' and any(stage['name']=='close' for stage in self.route['waypoints']):
+        descending=name=='approach' and any(w['name']=='close' for w in self.route['waypoints'])
+        if descending:
             # Slow the final open-hand descent before contact. This remains
             # inside the original slew limit and all measured/path guards.
             limit[arms]=APPROACH_ARM_STEP
@@ -275,14 +284,16 @@ class Segment:
         if getattr(self,'line_index',None)!=(self.index,node):
             self.line_index=(self.index,node);self.line_start=last.copy();self.line_fraction=0.
             path_ok,path_report=segment(p.routes.geometry,p.layout,self.line_start,goal,self.route['table_z_m'],box)
+            if path_ok and name=='open_over_target':
+                path_ok,path_report=open_arm_path(p.routes.geometry,p.layout,self.line_start,goal)
             if not path_ok:
                 self.active=False;self.failed=True;self.failure_reason='actual_command_entry_path_rejected'
                 return last.copy(),dict(stage=name,status='aborted',reason=self.failure_reason,path=path_report,changed=False)
-        ramped=name=='trial_lift' or (name in ('transport_raise','transport') and 'loaded_phase_arm_step' in self.route)
+        ramped=descending or name=='trial_lift' or (name in ('transport_raise','transport') and 'loaded_phase_arm_step' in self.route)
         ceiling=1.
         if ramped:
             ticks=phase_ticks(self.line_start,goal,p.layout,'transport',limit[arms[0]])
-            profile=loaded_profile(ticks)
+            profile=loaded_profile(ticks,transport=name in ('transport_raise','transport'))
             # Stalls and missing load observations consume time, never progress.
             next_index=np.searchsorted(profile,self.line_fraction+1e-8,side='right')
             ceiling=profile[min(next_index,len(profile)-1)]
@@ -338,7 +349,7 @@ class Segment:
         hand_arrived=float(np.max(abs(measured[hand]-goal[hand])))<.12
         arrived=arm_arrived and hand_arrived
         precontact_settling=None
-        if name=='approach' and any(stage['name']=='close' for stage in self.route['waypoints']):
+        if descending:
             motion=None if self.approach_arm_previous is None else float(np.max(abs(measured[arms]-self.approach_arm_previous)))
             self.approach_arm_previous=measured[arms].copy()
             settled=measured_arm_error<.002 and motion is not None and motion<.001

@@ -18,16 +18,34 @@ from path_progress import loaded_profile
 
 APPROACH_ARM_STEP=.015
 TRIAL_ARM_STEP=.014
+ENDPOINT_MODES=('current_surface_endpoint','current_chain_endpoint')
+CURRENT_CLOSURES=('current_surface_sync',*ENDPOINT_MODES)
+SYNC_CLOSURES=('surface_sync',*CURRENT_CLOSURES)
+
+
+def close_step(stage,node):
+    if stage.get('chain_timing') and node==len(stage['cartesian_nodes'])-1:
+        return .045
+    return .08
+
+
+def close_ticks(start,goal,layout,stage,node):
+    ticks=minimum_ticks(start,goal,layout)
+    step=close_step(stage,node)
+    if step<.08:
+        hand=[layout.names.index(name) for name in layout.groups['right_hand']]
+        ticks=max(ticks,int(np.ceil(np.max(abs(np.subtract(goal,start)[hand]))/step)))
+    return ticks
+
 
 def phase_ticks(a,b,layout,name,transport_arm_step=.04):
+    if name in ('trial_lift','approach'):
+        step=TRIAL_ARM_STEP if name=='trial_lift' else APPROACH_ARM_STEP
+        return len(loaded_profile(phase_ticks(a,b,layout,'transport',step)))-1
     ticks=minimum_ticks(a,b,layout)
-    if name=='trial_lift':
-        n=phase_ticks(a,b,layout,'transport',TRIAL_ARM_STEP)
-        return len(loaded_profile(n))-1
-    if name in ('approach','transport'):
+    if name=='transport':
         arms=[layout.names.index(joint) for group in ('right_arm','left_arm') for joint in layout.groups[group]]
-        step=APPROACH_ARM_STEP if name=='approach' else transport_arm_step
-        ticks=max(ticks,int(np.ceil(np.max(abs(np.asarray(b)[arms]-np.asarray(a)[arms]))/step)))
+        ticks=max(ticks,int(np.ceil(np.max(abs(np.asarray(b)[arms]-np.asarray(a)[arms]))/transport_arm_step)))
     return ticks
 
 
@@ -165,7 +183,11 @@ def observation_path(geometry,layout,start,nodes,box,final_stage=None):
         endpoint=np.asarray(endpoint)
         ticks=phase_ticks(previous,endpoint,layout,final_stage) if index==len(nodes)-1 and final_stage else minimum_ticks(previous,endpoint,layout)
         samples=max(2,min(41,ticks+1));interval=ticks/(samples-1)
-        for fraction in np.linspace(0,1,samples):
+        fractions=np.linspace(0,1,samples)
+        if index==len(nodes)-1 and final_stage=='approach':
+            profile=loaded_profile(phase_ticks(previous,endpoint,layout,'transport',APPROACH_ARM_STEP))
+            fractions=np.interp(fractions*ticks,np.arange(ticks+1),profile)
+        for fraction in fractions:
             visible=box_visibility(geometry,layout,previous+fraction*(endpoint-previous),box)[1]
             minimum_visible=min(minimum_visible,visible)
             occluded=occluded+interval if visible<4 else 0.
@@ -175,9 +197,89 @@ def observation_path(geometry,layout,start,nodes,box,final_stage=None):
         scope='nominal simultaneous stereo rays at commanded phase rates; overhead alone cannot establish a stereo container observation; current RGB and safety guards remain required')
 
 
+def open_arm_path(geometry, layout, start, end):
+    """Reject cross-arm intersections between samples on the open approach.
+
+    For a joint line q(u), each mesh point travels at most the sum of
+    |dq/du| times its distance bound to each ancestor axis. At an interval
+    midpoint the relative travel to either end is bounded by half its width
+    times both link speeds. This is nominal geometry, never measured tracking.
+    """
+    start = np.asarray(start, float)
+    delta = np.asarray(end, float) - start
+    if not np.isfinite(delta).all():
+        return False, dict(reason='invalid_open_arm_motion')
+    if not np.any(delta):
+        return True, {}
+    from path_geometry import group
+    changes = dict(zip(layout.names, abs(delta)))
+    chain = {child: (parent, name, kind, np.linalg.norm(transform[:3, 3]), np.linalg.norm(axis))
+             for parent, child, name, kind, transform, axis in geometry.joints}
+    speeds = np.zeros(len(geometry.names))
+    for index, link in enumerate(geometry.names):
+        reach = np.linalg.norm(np.max(abs(geometry.bounds[index]), axis=0))
+        while link in chain:
+            link, name, kind, length, scale = chain[link]
+            if kind in ('revolute', 'continuous'):
+                speeds[index] += changes[name] * scale * reach
+            elif kind != 'fixed':
+                return False, dict(reason='unsupported_approach_joint', joint=name)
+            reach += length
+    left = np.array([group(name).startswith('left') for name in geometry.names])
+    i, j = geometry.pairs.T
+    cross = (left[i] != left[j]) & (speeds[i] + speeds[j] > 0.)
+    pending = [(0., 1., i[cross], j[cross], 0)]
+    intervals = 0
+    while pending:
+        intervals += 1
+        if intervals > 512:
+            return False, dict(reason='open_arm_interval_budget')
+        low, high, i, j, level = pending.pop()
+        mid = (low + high) * .5
+        poses = geometry.poses(dict(zip(layout.names, start + mid * delta)))
+        transforms = np.array([poses[name] for name in geometry.names])
+        R, t = transforms[:, :3, :3], transforms[:, :3, 3]
+        center = np.einsum('nij,nj->ni', R, geometry.centers) + t
+        half = np.einsum('nij,nj->ni', abs(R), geometry.half)
+        gap = np.linalg.norm(np.maximum(abs(center[i] - center[j]) - half[i] - half[j], 0.), axis=1)
+        bound = .5 * (high - low) * (speeds[i] + speeds[j]) + 1e-7
+        near = np.flatnonzero(gap <= bound)
+        if not len(near):
+            continue
+        # Splitting large intervals first avoids unnecessary triangle queries.
+        if max(bound[near]) <= .035 or level >= 19:
+            objects = {}
+            unresolved = []
+            for k in near:
+                a, b = i[k], j[k]
+                for link in (a, b):
+                    if link not in objects:
+                        objects[link] = fcl.CollisionObject(geometry.models[link], fcl.Transform(R[link], t[link]))
+                distance = fcl.distance(objects[a], objects[b], fcl.DistanceRequest(), fcl.DistanceResult())
+                if np.isfinite(distance) and distance > bound[k]:
+                    continue
+                if not np.isfinite(distance) or distance <= 0. or level >= 19:
+                    return False, dict(reason='open_arm_separation_unconfirmed', fraction=mid,
+                                       pair=[geometry.names[a], geometry.names[b]],
+                                       gap_m=float(distance) if np.isfinite(distance) else None,
+                                       motion_bound_m=float(bound[k]))
+                unresolved.append(k)
+            if not unresolved:
+                continue
+            near = unresolved
+        pending.extend((u, v, i[near], j[near], level + 1) for u, v in ((low, mid), (mid, high)))
+    return True, {}
+
+
 def connect(geometry,layout,a,b,table,box,deadline,observe=False):
     """At most one geometric detour, retaining the 100-tick phase contract."""
     arm=[layout.names.index(n) for n in layout.groups['right_arm']]
+    def checked_edge(a,b):
+        ok,report=segment(geometry,layout,a,b,table,box)
+        if not ok:return False,report
+        safe,witness=open_arm_path(geometry,layout,a,b)
+        return (True,report) if safe else (False,witness)
+
     if observe:
         baseline=observation_path(geometry,layout,a,[b],box)
         best_score=(int(np.ceil(baseline['occluded_motion_ticks'])),-baseline['minimum_visible_samples'],minimum_ticks(a,b,layout))
@@ -196,9 +298,9 @@ def connect(geometry,layout,a,b,table,box,deadline,observe=False):
                     prediction=observation_path(geometry,layout,a,[middle,b],box)
                     score=(int(np.ceil(prediction['occluded_motion_ticks'])),-prediction['minimum_visible_samples'],ticks)
                     if score>=best_score:continue
-                    first,first_report=segment(geometry,layout,a,middle,table,box)
+                    first,first_report=checked_edge(a,middle)
                     if not first:continue
-                    second,second_report=segment(geometry,layout,middle,b,table,box)
+                    second,second_report=checked_edge(middle,b)
                     if not second:continue
                     best_score=score
                     best=([middle.tolist(),b.tolist()],dict(reason='checked_observation_connection',minimum_policy_ticks=ticks,
@@ -220,9 +322,9 @@ def connect(geometry,layout,a,b,table,box,deadline,observe=False):
                     if ticks+8>100:continue
                     good,_=clear(geometry,layout,middle,table,box)
                     if not good:continue
-                    first,fr=segment(geometry,layout,a,middle,table,box)
+                    first,fr=checked_edge(a,middle)
                     if not first:continue
-                    second,sr=segment(geometry,layout,middle,b,table,box)
+                    second,sr=checked_edge(middle,b)
                     if second:return [middle.tolist(),b.tolist()],dict(reason='checked_two_edge_connection',minimum_policy_ticks=ticks,phase_limit_ticks=100,paths=[fr,sr])
     return None,dict(reason='finite_connection_search_missed')
 
@@ -372,38 +474,43 @@ def _base_plan(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,s
 
 
 def synchronized_closure(robot,geometry,layout,opening,closed,grasp,center=None,absolute_gaps=False):
-    """Four bounded finger nodes with equal normalized nominal gap reduction.
+    """Re-time each digit along its own line, retaining opening and endpoint.
 
-    The opening, endpoint and palm are unchanged. Sampled gaps describe public
-    meshes only; all resulting motion still needs the full route checks.
+    Only the current visual refit may opt into whole-finger timing. The initial
+    route uses the same normalized tip schedule until the revised route passes.
     """
     opening=np.asarray(opening,float);closed=np.asarray(closed,float)
     palm=robot.pose(dict(zip(layout.names,opening)))
     center=palm[:3,:3]@np.asarray(grasp['center_local_m'])+palm[:3,3] if center is None else np.asarray(center,float)
     progress=np.linspace(0.,1.,101);curves={};indices={}
+    chain=absolute_gaps and grasp.get('closure_mode')=='current_chain_endpoint'
+    targets=(.006,.003,.0016 if chain else .001)
+    suffixes=('link1','link2','link3','link4','tip_link') if chain else ('tip_link',)
+    poses=[geometry.poses(dict(zip(layout.names,opening+u*(closed-opening)))) for u in progress]
     for finger in grasp['fingers']:
-        link=f'right_finger{finger}_tip_link';index=geometry.names.index(link)
-        mesh=trimesh.Trimesh(*geometry.meshes[index],process=False)
         indices[finger]=[layout.names.index(f'right_finger{finger}_joint{joint}') for joint in range(1,5)]
         gaps=[]
-        for fraction in progress:
-            q=opening+fraction*(closed-opening);pose=robot.pose(dict(zip(layout.names,q)),link)
-            _,distance,_=trimesh.proximity.closest_point(mesh,(pose[:3,:3].T@(center-pose[:3,3]))[None,:])
-            gaps.append(float(distance[0]-grasp['radius_m']))
-        curves[finger]=np.asarray(gaps)
+        for suffix in suffixes:
+            link=f'right_finger{finger}_{suffix}'
+            mesh=trimesh.Trimesh(*geometry.meshes[geometry.names.index(link)],process=False)
+            local=np.stack([x[link][:3,:3].T@(center-x[link][:3,3]) for x in poses])
+            _,distance,_=trimesh.proximity.closest_point(mesh,local)
+            gaps.append(distance-grasp['radius_m'])
+        curves[finger]=np.min(gaps,axis=0)
     nodes=[];reports=[];previous={finger:0 for finger in grasp['fingers']}
     for node_index,fraction in enumerate((.25,.5,.75,1.)):
         target=opening.copy();row=dict(fraction=fraction,finger_progress={},nominal_gaps_m={})
         for finger,values in curves.items():
-            desired=(.006,.003,.001,0.)[node_index] if absolute_gaps else (1.-fraction)*values[0]+fraction*values[-1]
+            desired=targets[node_index] if absolute_gaps and fraction<1. else (1.-fraction)*values[0]+fraction*values[-1]
             index=100 if fraction==1. else previous[finger]+int(np.argmin(abs(values[previous[finger]:]-desired)))
             previous[finger]=index;u=progress[index];ids=indices[finger]
             target[ids]=opening[ids]+u*(closed[ids]-opening[ids])
             row['finger_progress'][str(finger)]=float(u);row['nominal_gaps_m'][str(finger)]=float(values[index])
         if fraction==1.:target=closed.copy()
         nodes.append(target);reports.append(row)
-    return nodes,dict(scope='equal absolute current visual surface gaps; not contact or force' if absolute_gaps else 'equal normalized nominal surface-gap travel; not measured contact or force',
-        current_center_m=center.tolist(),absolute_gap_targets_m=[.006,.003,.001] if absolute_gaps else None,
+    scope='absolute gaps at current visual center' if absolute_gaps else 'normalized nominal gap travel'
+    return nodes,dict(scope=scope+', no contact or force measurement',surface='whole_finger' if chain else 'tip',
+        current_center_m=center.tolist(),absolute_gap_targets_m=list(targets) if absolute_gaps else None,
         fractions=reports,endpoint_identical=bool(np.array_equal(nodes[-1],closed)))
 
 
@@ -435,7 +542,7 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
     shaped=hand_target(start,'open_hand');valid,check=admitted(start,shaped)
     if not valid:return None,dict(reason='measured_pose_preshape_rejected',path=check)
     hand_nodes=None;closure_report=None
-    if grasp.get('closure_mode','linear') in ('surface_sync','current_surface_sync','current_surface_endpoint'):
+    if grasp.get('closure_mode','linear') in SYNC_CLOSURES:
         hand_nodes,closure_report=synchronized_closure(robot,geometry,layout,shaped,hand_target(shaped,'closed_hand'),grasp)
     away=C[:2]-B[:2];offset=(-original@local)[:2];base_yaw=float(np.arctan2(away[1],away[0])-np.arctan2(offset[1],offset[0]))
     angles=sorted(np.linspace(-np.pi,np.pi,32,endpoint=False),key=lambda y:abs(np.arctan2(np.sin(y-base_yaw),np.cos(y-base_yaw))))
@@ -484,7 +591,10 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
             above=candidate;row['approach_height_m']=approach_height;row['approach_inset_m']=inset;break
         if above is None:row['reason']='finite_visible_approach_IK_missed';continue
         checks=[admitted(shaped,above),admitted(above,capture,avoid_target=True)];entry_nodes=None
-        if not checks[0][0] and checks[1][0] and checks[0][1].get('reason')=='conservative_box_envelope':
+        if checks[0][0] and checks[1][0]:
+            safe,witness=open_arm_path(geometry,layout,shaped,above)
+            if not safe:checks[0]=(False,witness)
+        if not checks[0][0] and checks[1][0] and checks[0][1].get('reason') in ('conservative_box_envelope','open_arm_separation_unconfirmed'):
             connection_deadline=time.monotonic()+max(0.,begin+seconds-time.monotonic())/(len(endpoints)-endpoint_index)
             entry_nodes,connection=connect(geometry,layout,shaped,above,table,planning_box,connection_deadline)
             checks[0]=(entry_nodes is not None,connection)

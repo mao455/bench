@@ -13,7 +13,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 from scipy.stats import qmc
 
-from mesh_arm_route import clear, drop_clear, fit_local, phase_ticks, segment
+from mesh_arm_route import clear, close_ticks, drop_clear, fit_local, phase_ticks, segment
 from stereo_surface import ORIGIN
 from vision import base
 from path_progress import loaded_profile
@@ -65,7 +65,7 @@ class BoxViews:
 
 def loaded_ticks(a, b, layout, step):
     ticks = max(1, phase_ticks(a, b, layout, 'transport', step))
-    return ticks + min(3, ticks - 1)
+    return len(loaded_profile(ticks, transport=True)) - 1
 
 
 def phase_cost(start, nodes, layout, step):
@@ -105,12 +105,14 @@ def route_ticks(route, layout):
         name = stage['name']
         nodes = stage.get('cartesian_nodes')
         ticks = 0
-        for value in nodes if nodes is not None else [stage['q']]:
+        for node,value in enumerate(nodes if nodes is not None else [stage['q']]):
             target = np.asarray(value)
             effective = 'transport' if name in ('transport_raise', 'transport') and 'loaded_phase_arm_step' in route else name
             rate = route.get('loaded_phase_arm_step', step) if effective == 'transport' else step
             if effective == 'transport' and 'loaded_phase_arm_step' in route:
                 ticks += loaded_ticks(previous, target, layout, rate)
+            elif name == 'close':
+                ticks += close_ticks(previous, target, layout, stage, node)
             else:
                 ticks += phase_ticks(previous, target, layout, effective, rate)
             if nodes is not None:
@@ -123,7 +125,7 @@ def route_ticks(route, layout):
 
 
 def plan_suffix(robot, geometry, layout, route, remaining_ticks, deadline):
-    """Eight corners plus at most 768 samples and 28 graph neighbours, within one deadline."""
+    """Ten detour points plus at most 768 samples and 28 graph neighbours, within one deadline."""
     began = time.monotonic()
     grasp = route['grasp']
     waypoints = {row['name']: np.asarray(row['q']) for row in route['waypoints']}
@@ -182,13 +184,15 @@ def plan_suffix(robot, geometry, layout, route, remaining_ticks, deadline):
 
     # Try a short detour around the near side of the nominal box first.
     # Heights use the same 20 mm rim gap and 35 mm height reserve.
+    # First try a matched pair with constant yaw along the middle edge.
+    # It still needs the full visibility, load and segment checks below.
     corners=[]
-    for dx,dy,h,yaw in ((-.225,.212,.072,.52),(-.23,.22,.08,.48),
+    for dx,dy,h,yaw in ((-.23,.19,.08,.44),(-.225,.212,.072,.52),(-.23,.22,.08,.48),
                          (-.25,.235,.09,.38),(-.27,.27,.14,.32)):
         corner=add_node(np.r_[box+[dx,dy,h],yaw])
         if corner is not None:corners.append(corner)
     flanks=[]
-    for dx,dy,h,yaw in ((-.21,.016,.192,.33),(-.22,.01,.22,.34),
+    for dx,dy,h,yaw in ((-.26,.04,.16,.44),(-.21,.016,.192,.33),(-.22,.01,.22,.34),
                          (-.235,.04,.20,.4),(-.27,.05,.12,.57)):
         flank=add_node(np.r_[box+[dx,dy,h],yaw])
         if flank is not None:flanks.append(flank)
@@ -216,7 +220,7 @@ def plan_suffix(robot, geometry, layout, route, remaining_ticks, deadline):
         minimum = 5
         maximum_tilt = 0.
         minimum_load_clearance = float('inf')
-        for fraction in loaded_profile(ticks):
+        for fraction in loaded_profile(ticks, transport=True):
             if time.monotonic() >= deadline:
                 return None
             q = a + fraction * (b - a)

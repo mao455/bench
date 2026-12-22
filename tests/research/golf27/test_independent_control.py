@@ -302,8 +302,38 @@ class IndependentControl(unittest.TestCase):
         self.assertEqual(len(choices),2)
         self.assertEqual(result['grasp']['center_local_m'],candidates[1]['center_local_m'])
         self.assertEqual(report['shape_attempts'][0]['reason'],'hard_path_constraint')
-        for parameters in ({'grasp_objective':'unknown'},{'grasp_index':2},{'unknown':1}):
+        for parameters in ({'grasp_objective':'unknown'},{'grasp_index':len(policy.grasps)},{'unknown':1}):
             with self.assertRaises(ValueError):policy.configure(parameters)
+
+    def test_three_finger_seed_requires_fit_and_reaches_lower_surface(self):
+        self.recorded_policy()
+        import mesh_arm_route, trimesh
+        p=self.policy
+        with self.assertRaisesRegex(ValueError,'support fitting'):
+            p.configure(dict(grasp_index=2))
+        p.configure(dict(grasp_index=2,grasp_objective='support',support_depth_fraction=.2,
+                         support_preload_m=.0016,closure_mode='current_chain_endpoint',transport_route='box_visible'))
+        geometry=p.routes.geometry
+        grasp,=mesh_arm_route.support_shapes(p.robot,geometry,self.layout,p.mesh_grasp)
+        self.assertNotEqual(grasp['center_local_m'],p.grasps[2]['center_local_m'])
+        self.assertFalse(grasp['grasp_quality']['force_certificate'])
+        q=dict(zip(self.layout.names,self.layout.initial_target))
+        q.update(grasp['closed_hand'])
+        wrist=p.robot.pose(q)
+        center=wrist[:3,:3]@grasp['center_local_m']+wrist[:3,3]
+        vertical=np.asarray(grasp['orientation'])[2]@wrist[:3,:3].T
+        for finger in (1,2,3):
+            nearest=[]
+            for j,name in enumerate(geometry.names):
+                if not name.startswith(f'right_finger{finger}_'):continue
+                T=p.robot.pose(q,name)
+                v=T[:3,:3].T@(center-T[:3,3])
+                mesh=trimesh.Trimesh(*geometry.meshes[j],process=False)
+                point,distance,_=trimesh.proximity.closest_point(mesh,v[None])
+                nearest.append((distance[0],vertical@T[:3,:3]@(point[0]-v)))
+            distance,height=min(nearest)
+            self.assertLess(height,-.003)
+            self.assertAlmostEqual(distance,grasp['radius_m']-.0014,delta=.0005)
 
     def test_partial_rim_measures_current_pixels_and_abstains_without_edges(self):
         import cv2,held_sphere
@@ -365,6 +395,26 @@ class IndependentControl(unittest.TestCase):
                 self.assertAlmostEqual(rim['pixel'][0],320+dx,delta=.8)
             self.assertIsNone(estimate(image,center+[40,0],25.,scale,warm))
 
+    def test_contrast_arc_needs_distributed_current_edges_within_fixed_search(self):
+        import cv2,held_sphere
+        xy=np.array([60.,60.])
+        for dx,edge in ((-6,60),(6,66),(17,66),(None,60)):
+            image=np.full((120,120,3),200,np.uint8)
+            if dx is not None:
+                cv2.circle(image,(60+dx,60),25,(106,115,121),-1,cv2.LINE_AA)
+            cv2.rectangle(image,(edge,16),(edge+27,104),(155,155,155),-1)
+            cv2.line(image,(14,52),(43,74),(155,155,155),9)
+            rim=held_sphere.contrast_arc(image,xy,25.)
+            if dx in (-6,6):
+                self.assertIsNotNone(rim)
+                np.testing.assert_allclose(rim['pixel'],[60+dx,60,25],atol=.7)
+                self.assertGreaterEqual(rim['coverage'],1/3)
+                self.assertGreaterEqual(rim['direction_variance'],.095)
+            else:
+                self.assertIsNone(rim)
+        self.assertIsNone(held_sphere.contrast_arc(image,xy-[40,0],25.))
+        self.assertIsNone(held_sphere.contrast_arc(image,xy,np.nan))
+
     def test_synchronized_closure_keeps_endpoints_and_reduces_midpoint_gap_imbalance(self):
         self.recorded_policy()
         import mesh_arm_route,trimesh
@@ -394,6 +444,39 @@ class IndependentControl(unittest.TestCase):
         self.assertLess(np.ptp(gaps(nodes[1])),np.ptp(gaps((opening+closed)/2)))
         for mode in ('unknown',None,True):
             with self.assertRaises(ValueError):policy.configure(dict(closure_mode=mode))
+
+    def test_chain_timing_tracks_the_closest_link_before_the_unchanged_endpoint(self):
+        self.recorded_policy()
+        import mesh_arm_route,trimesh
+        p=self.policy
+        with self.assertRaises(ValueError):
+            p.configure(dict(closure_mode='current_chain_endpoint'))
+        p.configure(dict(grasp_index=1,grasp_objective='support',support_depth_fraction=.35,
+                         support_preload_m=.00175,closure_mode='current_chain_endpoint'))
+        g=p.routes.geometry
+        grasp=mesh_arm_route.support_shapes(p.robot,g,self.layout,p.mesh_grasp)[0]
+        opening=self.layout.initial_target.astype(float).copy()
+        closed=opening.copy()
+        for v,key in ((opening,'open_hand'),(closed,'closed_hand')):
+            for n,a in grasp[key].items():v[self.layout.names.index(n)]=a
+        pose=p.robot.pose(dict(zip(self.layout.names,opening)))
+        center=pose[:3,:3]@grasp['center_local_m']+pose[:3,3]
+        def nearest(q):
+            named=dict(zip(self.layout.names,q))
+            def gap(name):
+                mesh=trimesh.Trimesh(*g.meshes[g.names.index(name)],process=False)
+                T=p.robot.pose(named,name)
+                point=T[:3,:3].T@(center-T[:3,3])
+                return trimesh.proximity.closest_point(mesh,point[None])[1][0]-grasp['radius_m']
+            return [min(gap(n) for n in g.names if n.startswith(f'right_finger{f}_')) for f in grasp['fingers']]
+        args=(p.robot,g,self.layout,opening,closed)
+        old,_=mesh_arm_route.synchronized_closure(*args,dict(grasp,closure_mode='current_surface_endpoint'),absolute_gaps=True)
+        self.assertLess(nearest(old[1])[2],0.)
+        nodes,report=mesh_arm_route.synchronized_closure(*args,grasp,absolute_gaps=True)
+        self.assertEqual(report['surface'],'whole_finger')
+        for node,gap in zip(nodes[:-1],(.006,.003,.0016)):
+            np.testing.assert_allclose(nearest(node),gap,atol=.0001)
+        np.testing.assert_array_equal(nodes[-1],closed)
 
     def test_transport_rate_is_bounded_and_included_in_route_time(self):
         self.recorded_policy()
@@ -548,6 +631,39 @@ class IndependentControl(unittest.TestCase):
         target_checks=[check for check in checks if check.get('avoid_center') is not None]
         self.assertTrue(target_checks)
         self.assertTrue(all(abs(check['avoid_radius']-.026)<1e-9 for check in target_checks))
+
+    def test_open_approach_rejects_between_sample_crossing(self):
+        import fcl
+        from path_geometry import Geometry
+        from mesh_arm_route import open_arm_path
+        g=Geometry.__new__(Geometry)
+        g.names=['right_palm_link','left_palm_link']
+        g.required=['turn']
+        g.roots=['base']
+        axis=np.array([0.,0.,1.])
+        offset=np.eye(4)
+        offset[0,3]=.25
+        fixed=offset.copy()
+        g.joints=[('base','pivot','turn','revolute',np.eye(4),axis),
+                  ('pivot',g.names[0],'mount','fixed',offset,axis),
+                  ('base',g.names[1],'other','fixed',fixed,axis)]
+        g.centers=np.zeros((2,3))
+        g.half=np.full((2,3),.0005)
+        g.bounds=np.stack([-g.half,g.half],axis=1)
+        g.models=[fcl.Box(.001,.001,.001) for _ in g.names]
+        g.pairs=np.array([[0,1]])
+        layout=SimpleNamespace(names=['turn'])
+        # All three samples are clear. The moving box passes through the
+        # stationary box at zero radians, one quarter of the way along.
+        for angle in (-.012,.012,.036):
+            self.assertFalse(g.check({'turn':angle})['intersections'])
+        self.assertTrue(g.check({'turn':0.})['intersections'])
+        ok,report=open_arm_path(g,layout,[-.012],[.036])
+        self.assertFalse(ok)
+        self.assertEqual(report['pair'],g.names)
+        self.assertLessEqual(report['gap_m'],0.)
+        fixed[0,3]+=.008
+        self.assertTrue(open_arm_path(g,layout,[-.012],[.036])[0])
 
     def test_nominal_container_visibility_distinguishes_blocked_camera_rays(self):
         from mesh_arm_route import box_visibility,segment
@@ -1176,6 +1292,60 @@ class IndependentControl(unittest.TestCase):
         self.assertAlmostEqual(command[arm],0.)
         np.testing.assert_allclose(guard.call_args.args[3],command)
 
+    def test_soccer_approach_waits_for_same_frame_reference_and_times_out(self):
+        import bimanual
+        p=self.policy
+        p.t=745
+        p.third_started=715
+        p.mode='third_observe'
+        p.B=np.array([.53,.15,.14])
+        p.mesh_memory.calibration={'plane_corrected':[0.,0.,.75]}
+        ball=np.array([.61,.55,.075,.075])
+        p.third_history=[ball,ball]
+        p.event=lambda *a,**kw:None
+        obs=Obs(self.layout.initial_target.copy(),self.rgb,'')
+        with patch.object(controller,'soccer',return_value=ball), \
+             patch.object(controller,'retained_golf',return_value=p.B), \
+             patch.object(bimanual,'supported_reference',return_value=None), \
+             patch.object(bimanual,'plan') as plan, patch.object(p,'issue'):
+            p.observe_third(obs,True)
+            self.assertEqual(p.mode,'third_observe')
+            p.t+=1
+            p.observe_third(obs,True)
+            plan.assert_not_called()
+            self.assertEqual(p.failure_reason,'third_observation_incomplete')
+
+    def test_soccer_motion_uses_current_three_views_and_supported_reference(self):
+        import soccer_silhouette as sphere
+        cal={'pooled':{'rotation':np.eye(3),'translation_m':np.zeros(3)}}
+        start=np.array([.625,.68,.075])
+        goal=start+[0.,-.18,.235]
+        def render(point):
+            # Project the sphere with a ray-distance test independent of the rim fit.
+            rgb={}
+            y,x=np.ogrid[-240:240,-320:320]
+            for cam,(eye,R) in zip(sphere._CAMERAS,sphere._rig(cal)):
+                f=sphere.F if cam=='cam_overhead' else sphere.SF
+                v=R.T@(sphere.world(point)-eye)
+                axial=(x*v[0]+y*v[1]+f*v[2])**2/(x*x+y*y+f*f)
+                disk=v@v-axial<.075**2
+                image=np.full((480,640,3),135,np.uint8)
+                image[disk]=230
+                image[disk&(abs(y-f*v[1]/v[2])<4)]=[92,50,119]
+                rgb[cam]=image
+            return rgb
+        rgb=render(start)
+        anchor=sphere.supported_reference(rgb,cal,np.r_[start,.075])
+        self.assertIsNotNone(anchor)
+        moved=render(goal)
+        result=sphere.in_hands(moved,cal,goal,.075,anchor)
+        self.assertIsNotNone(result)
+        for center in result:self.assertLess(np.linalg.norm(center-goal),.004)
+        self.assertIsNone(sphere.in_hands(moved,cal,goal,.075,None))
+        self.assertIsNone(sphere.in_hands(rgb,cal,start+[0.,0.,.05],.075,anchor))
+        moved['cam_stereo_left']=rgb['cam_stereo_left']
+        self.assertIsNone(sphere.in_hands(moved,cal,goal,.075,anchor))
+
     def test_bimanual_carry_needs_current_sphere_and_two_sided_response(self):
         import bimanual
         p=self.policy
@@ -1193,14 +1363,14 @@ class IndependentControl(unittest.TestCase):
                 if side=='right' and case=='one_hand':continue
                 p.last_target[self.layout.names.index(side+'_finger2_joint3')]=.01
             c=bimanual.Carry(p,[('carry',goal)],np.r_[bimanual.LOCAL,.075],
-                               np.array([1.,1.,0.,.035]),0.,box)
+                               np.array([1.,1.,0.,.035]),0.,box,object())
             c.acquired=case!='no_trial'
             c.origin=(bimanual.LOCAL-[0.,0.,.05],bimanual.LOCAL-[0.,0.,.05])
             ball=bimanual.LOCAL.copy()
             if case=='static':ball[2]-=.05
             if case=='slip':ball[0]+=.03
             if case=='unknown':ball=None
-            with patch.object(bimanual,'in_hands',return_value=ball):
+            with patch.object(bimanual,'in_hands',return_value=None if ball is None else (ball,ball)):
                 for k in range(3):
                     p.t+=1
                     cmd=c.step(p,Obs(q,self.rgb,''),case!='lost_box',True)
@@ -1219,7 +1389,7 @@ class IndependentControl(unittest.TestCase):
         p.B=bimanual.LOCAL-[0.,0.,.13]
         p.mesh_memory.calibration={'plane_corrected':[0.,0.,.75]}
         p.event=lambda *a,**kw:None
-        for case in ('ready','no_retention','blocked','outside'):
+        for case in ('ready','no_retention','blocked','outside','raw_outside','raw_slip','raw_blocked'):
             p.t=10
             p.last_target=q.copy()
             for side in ('left','right'):
@@ -1227,15 +1397,25 @@ class IndependentControl(unittest.TestCase):
             box=p.B.copy()
             if case=='outside':box[0]+=.05
             c=bimanual.Carry(p,[('release',q)],np.r_[bimanual.LOCAL,.075],
-                              np.array([1.,1.,0.,.035]),0.,box)
+                              np.array([1.,1.,0.,.035]),0.,box,object())
             c.acquired=True
             c.origin=(bimanual.LOCAL-[0.,0.,.05],bimanual.LOCAL-[0.,0.,.05])
-            with patch.object(bimanual,'in_hands',return_value=bimanual.LOCAL), \
-                 patch.object(bimanual,'drop_clear',return_value=(case!='blocked',{})):
+            raw=bimanual.LOCAL.copy()
+            if case=='raw_outside':
+                raw[0]+=.025
+                p.B[0]-=.011
+                c.origin=(np.array([c.origin[0],c.origin[0]+[.018,0.,0.]]),c.origin[1])
+            if case=='raw_slip':raw[1]+=.03
+            if case=='raw_blocked':raw[0]+=.01
+            def drop(geometry,layout,goal,center,box,radius):
+                return case!='blocked' and not (case=='raw_blocked' and center[0]>box[0]+.005),{}
+            with patch.object(bimanual,'in_hands',return_value=(bimanual.LOCAL,raw)), \
+                 patch.object(bimanual,'drop_clear',side_effect=drop):
                 for _ in range(3):
                     p.t+=1
                     c.step(p,Obs(q,self.rgb,''),True,case!='no_retention')
                 self.assertEqual(c.releasing,case=='ready',case)
+            if case=='raw_outside':p.B[0]+=.011
 
     def test_confirmed_golf_identity_is_only_available_on_open_soccer_approach(self):
         p=self.policy

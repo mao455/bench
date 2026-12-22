@@ -124,10 +124,13 @@ def fit_endpoint(p, closed, grasp, center, deadline, opening, table_z):
                 bounds=(np.maximum(p.layout.lower[ids]+.08, initial-.35),
                         np.minimum(p.layout.upper[ids]-.08, initial+.35)),
                 max_nfev=40, diff_step=1e-4, gtol=1e-9)
-            if finger==3 and surface(fit.x)[1]<.5:
+            # A proximal index contact can displace the intended lower tip.
+            # Retry the combined residual from the existing index starts.
+            if finger==2 or (finger==3 and surface(fit.x)[1]<.5):
                 low=np.maximum(p.layout.lower[ids]+.08,initial-.35)
                 high=np.minimum(p.layout.upper[ids]-.08,initial+.35)
-                for shift in ([.1,-.1,-.17,.1],[-.14,.12,.2,.1],[0.,.05,.1,-.2]):
+                starts=offsets if finger==2 else ([.1,-.1,-.17,.1],[-.14,.12,.2,.1],[0.,.05,.1,-.2])
+                for shift in starts:
                     alt=least_squares(combined,np.clip(initial+shift,low,high),bounds=(low,high),
                                       max_nfev=40,diff_step=1e-4,gtol=1e-9)
                     if surface(alt.x)[1]>=.5 and (surface(fit.x)[1]<.5 or
@@ -188,7 +191,7 @@ def check_remaining(p, route, index, opening, deadline):
             if name in ('transport_raise', 'transport'):
                 ticks = phase_ticks(previous, target, p.layout, 'transport',
                                     route.get('loaded_phase_arm_step', route.get('transport_arm_step', .04)))
-                fractions = loaded_profile(ticks) if 'loaded_phase_arm_step' in route else np.linspace(0., 1., ticks + 1)
+                fractions = loaded_profile(ticks, transport=True) if 'loaded_phase_arm_step' in route else np.linspace(0., 1., ticks + 1)
                 for fraction in fractions:
                     if time.monotonic() >= deadline:
                         return False, dict(reason='current_endpoint_timeout')
@@ -252,6 +255,8 @@ def prepare_endpoint_route(p, route, index, opening, center):
     nodes, timing = synchronized_closure(p.robot, p.routes.geometry, p.layout, opening, closed, grasp,
                                          center=center, absolute_gaps=True)
     revised['waypoints'][index]['cartesian_nodes'] = [node.tolist() for node in nodes]
+    if grasp.get('closure_mode') == 'current_chain_endpoint':
+        revised['waypoints'][index]['chain_timing'] = True
     valid, checks = check_remaining(p, revised, index, opening, deadline)
     if not valid:
         return None, dict(checks, endpoint_fit=fit)

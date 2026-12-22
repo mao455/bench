@@ -160,8 +160,84 @@
         3
       ],
       "minimum_open_gap_m": 0.012908193565857432
+    },
+    {
+      "fingers": [
+        1,
+        2,
+        3
+      ],
+      "center_local_m": [
+        0.06102545991915211,
+        0.02710059946964761,
+        0.12060473034152892
+      ],
+      "radius_m": 0.021,
+      "closed_hand": {
+        "right_finger1_joint1": 0.6991707034641482,
+        "right_finger1_joint2": -0.012095754226667673,
+        "right_finger1_joint3": 0.8358928948828822,
+        "right_finger1_joint4": 0.14570240926850442,
+        "right_finger2_joint1": 0.3447853170061119,
+        "right_finger2_joint2": 0.10269651229244106,
+        "right_finger2_joint3": 0.8161790438989306,
+        "right_finger2_joint4": 0.8536373320374839,
+        "right_finger3_joint1": 0.6559948888686223,
+        "right_finger3_joint2": -0.045908587453188224,
+        "right_finger3_joint3": 0.624221283771055,
+        "right_finger3_joint4": 0.9043685009602301,
+        "right_finger4_joint1": 0.1,
+        "right_finger4_joint2": 0.2101050764322281,
+        "right_finger4_joint3": 0.4,
+        "right_finger4_joint4": 0.4,
+        "right_finger5_joint1": 0.1,
+        "right_finger5_joint2": 0.1872422844171524,
+        "right_finger5_joint3": 0.4,
+        "right_finger5_joint4": 0.4
+      },
+      "open_hand": {
+        "right_finger1_joint1": 0.5945647625489495,
+        "right_finger1_joint2": -0.0774491754400007,
+        "right_finger1_joint3": 0.6688980760865813,
+        "right_finger1_joint4": 0.21289477040327492,
+        "right_finger2_joint1": 0.2637737945786018,
+        "right_finger2_joint2": 0.054622098257061866,
+        "right_finger2_joint3": 0.6570879484512477,
+        "right_finger2_joint4": 0.7414081751117669,
+        "right_finger3_joint1": 0.6420893197292452,
+        "right_finger3_joint2": -0.2310479637616937,
+        "right_finger3_joint3": 0.5044329750310067,
+        "right_finger3_joint4": 0.8120788636175458,
+        "right_finger4_joint1": 0.1,
+        "right_finger4_joint2": 0.2101050764322281,
+        "right_finger4_joint3": 0.4,
+        "right_finger4_joint4": 0.4,
+        "right_finger5_joint1": 0.1,
+        "right_finger5_joint2": 0.1872422844171524,
+        "right_finger5_joint3": 0.4,
+        "right_finger5_joint4": 0.4
+      },
+      "orientation": [
+        [
+          -0.34280249875265273,
+          -0.43715532366765364,
+          0.8314936378818345
+        ],
+        [
+          -0.24320050389889852,
+          0.8962482221583143,
+          0.37093481796857974
+        ],
+        [
+          -0.9073808250961996,
+          -0.07506228924760083,
+          -0.413552525056552
+        ]
+      ],
+      "mechanism": "three_region_enclosure",
+      "requires_support": true
     }
   ],
   "source_sha256": "41fe3c01370f282cea6f7b3c5222412743ae0458b48b9054564dcb6229bd6ac6",
-  "scope": "nominal sampled opening/closure and hypothetical friction feasibility only; not an admitted policy or measured grasp"
+  "scope": "source_sha256 covers the original plans 0 and 1 only. Plan 2 is a support fitting seed from public hand geometry (search 419). All plans are nominal, without measured grasp or force evidence in this file."
 }

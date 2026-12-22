@@ -15,10 +15,10 @@ def advance(start,goal,last,measured,progress,slew,tracking,ceiling=1.):
     chosen=max(progress,min(1.,upper));return start+chosen*direction,float(chosen),True
 
 
-def loaded_profile(ticks):
-    """Symmetric three-step ramp, normalized so no step exceeds 1/ticks."""
+def loaded_profile(ticks, *, transport=False):
+    """Ramp over seven steps for carry, three for approach and trial lift."""
     ticks=max(1,ticks)
-    ramp=min(3,ticks-1)
+    ramp=min(7 if transport else 3,ticks-1)
     i=np.arange(1,ticks+ramp+1)
     weights=np.minimum(np.minimum(i,ticks+ramp+1-i),ramp+1)
     return np.r_[0.,weights.cumsum()/weights.sum()]

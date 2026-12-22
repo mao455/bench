@@ -29,13 +29,20 @@ class CartesianPhase(unittest.TestCase):
     def test_final_open_descent_uses_smaller_steps_without_extending_deadline(self):
         segment,policy,observation=self.fixture()
         segment.route['waypoints']=[dict(name='approach',q=[.2,0.]),dict(name='close',q=[.2,.2])]
+        steps=[]
         for tick in range(30):
             policy.t=tick+1
             target,report=segment.step(policy,observation)
-            if report['stage']=='approach':self.assertLessEqual(abs(target[0]-policy.last_target[0]),.015+1e-9)
+            steps.append(abs(target[0]-policy.last_target[0]))
+            self.assertLessEqual(steps[-1],.015+1e-9)
             policy.last_target=target;observation.q=target.copy()
             if segment.index>=1:break
         self.assertGreaterEqual(segment.index,1)
+        moving=[step for step in steps if step>1e-9]
+        self.assertEqual(len(moving),module.phase_ticks([0.,0.],[.2,0.],policy.layout,'approach'))
+        self.assertLess(moving[-1],.004)
+        self.assertLess(moving[-2],moving[-3])
+        self.assertGreater(moving[-2],moving[-1])
         stalled,policy,observation=self.fixture()
         stalled.route['waypoints']=[dict(name='approach',q=[.2,0.]),dict(name='close',q=[.2,.2])]
         for tick in range(105):
@@ -43,6 +50,29 @@ class CartesianPhase(unittest.TestCase):
             if stalled.failed:break
         self.assertTrue(stalled.failed)
         self.assertLessEqual(tick,100)
+
+    def test_transport_ramp_matches_planned_time_and_holds_progress_on_missing_image(self):
+        from loaded_visibility import loaded_ticks
+        s,p,o=self.fixture()
+        s.route.update(loaded_phase_arm_step=.017,waypoints=[dict(name='transport',q=[.3,0.])])
+        expected=loaded_ticks(o.q,np.array([.3,0.]),p.layout,.017)
+        s.witness.reference_local=np.array([0.,0.,.05])
+        moved=[]
+        for tick in range(45):
+            p.t=tick+1
+            detection=None if tick==8 else dict(center=[0,0,.05],tick=tick)
+            target,report=s.step(p,o,detection)
+            delta=target[0]-p.last_target[0]
+            if not report['held_witness']:np.testing.assert_array_equal(target,p.last_target)
+            if delta>0:moved.append(delta)
+            o.q=target.copy();p.last_target=target
+            if s.finished:break
+        self.assertTrue(s.finished)
+        self.assertEqual(len(moved),expected)
+        self.assertEqual(expected,18+7)
+        self.assertAlmostEqual(moved[0]*8,max(moved))
+        self.assertLessEqual(max(moved),.017)
+        np.testing.assert_allclose(moved,moved[::-1])
 
     def test_new_box_position_invalidates_remaining_path(self):
         segment,policy,observation=self.fixture()
@@ -153,6 +183,31 @@ class CurrentClosure(unittest.TestCase):
             self.assertIsNone(ready)
             self.assertEqual(json.dumps(segment.route),before)
             self.assertFalse(segment.current_closure_ready)
+
+    def test_chain_final_rate_matches_phase_budget_and_still_requires_motion(self):
+        from loaded_visibility import route_ticks
+        segment,p,o=self.fixture()
+        stage=segment.route['waypoints'][0]
+        stage.update(q=[0.,.33],cartesian_nodes=[[0.,.10],[0.,.33]])
+        original=route_ticks(segment.route,p.layout)
+        stage['chain_timing']=True
+        self.assertEqual(route_ticks(segment.route,p.layout),original+3)
+        segment.current_closure_ready=True
+        segment.grasp['closure_mode']='current_chain_endpoint'
+        segment.current_closure_report={}
+        steps=[[],[]]
+        for tick in range(103):
+            p.t=tick+1
+            target,report=segment.step(p,o)
+            node=report['cartesian_node']
+            steps[node].append(float(target[1]-p.last_target[1]))
+            p.last_target=target
+            if not node:o.q=target.copy()
+            if segment.failed:break
+        self.assertAlmostEqual(max(steps[0]),.08)
+        self.assertAlmostEqual(max(steps[1]),.045)
+        self.assertTrue(segment.failed)
+        self.assertEqual(segment.index,0)
 
     def test_endpoint_rejection_is_atomic_and_does_not_reset_clock(self):
         from unittest.mock import patch
@@ -390,6 +445,31 @@ class TrialLift(unittest.TestCase):
         self.assertFalse(segment.held)
         self.assertEqual(report['reason'],'load_lost')
         np.testing.assert_array_equal(target,policy.last_target)
+
+    def test_large_relative_motion_pauses_transport_and_release_without_reanchoring(self):
+        for stage in ('transport','release'):
+            segment,policy,obs=CartesianPhase().fixture()
+            segment.route['waypoints']=[dict(name=stage,q=[.3,.2])]
+            segment.route['box']=[0,0,0];segment.validated_box=policy.B=np.zeros(3)
+            segment.grasp=dict(center_local_m=[0,0,0],radius_m=.021)
+            pose=np.eye(4)
+            for tick in range(5):
+                pose[2,3]=tick*.01
+                segment.witness.update(tick,dict(center=[0,0,tick*.01],tick=tick),pose)
+            policy.robot.pose=lambda named:pose
+            for tick in range(5,16):
+                policy.t=tick+1
+                target,report=segment.step(policy,obs,dict(center=[.012,0,.04],tick=tick))
+                np.testing.assert_array_equal(target,policy.last_target)
+                np.testing.assert_array_equal(segment.witness.reference_local,np.zeros(3))
+                self.assertEqual(report['holding']['reason'],'large_palm_relative_motion')
+                self.assertFalse(segment.held or segment.release_authorized)
+            self.assertEqual(report['reason'],'load_observation_expired')
+        witness=module.LiftWitness([0,0,0]);pose=np.eye(4)
+        for tick in range(7):
+            pose[2,3]=tick*.01
+            held,_=witness.update(tick,dict(center=[.012 if tick==5 else 0,0,tick*.01],tick=tick),pose)
+            if tick>=4:self.assertEqual(held,tick!=5)
 
     def test_expired_load_requires_a_new_motion_witness(self):
         witness=module.LiftWitness([0,0,0]);pose=np.eye(4)

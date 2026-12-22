@@ -33,12 +33,17 @@ class LoadedVisibility(unittest.TestCase):
 
     def test_path_partition_keeps_two_original_phase_limits(self):
         layout = self.layout()
-        points = [np.array([value, 0.]) for value in (0., .45, 1., 1.6, 2.1)]
+        # Each long edge now includes seven ramp ticks and two node ticks.
+        # The former 2.10 target costs 93 + 8 in phase two, exceeding 100.
+        points = [np.array([value, 0.]) for value in (0., .45, 1., 1.6, 2.09)]
+        longer = [*points[:-1], np.array([2.10, 0.])]
+        self.assertEqual(phase_cost(longer[2], longer[3:], layout, .015), 93)
+        self.assertIsNone(split_phases(longer, layout, .015, lambda q: [5, 5]))
         division = split_phases(points, layout, .015, lambda q: [5, 5])
         self.assertIsNotNone(division)
         before, after, first, second = division
         self.assertLessEqual(first + 8, 100)
-        self.assertLessEqual(second + 8, 100)
+        self.assertEqual(second + 8, 100)
         self.assertEqual(first, phase_cost(points[0], before, layout, .015))
         self.assertEqual(second, phase_cost(before[-1], after, layout, .015))
         np.testing.assert_array_equal(after[-1], points[-1])

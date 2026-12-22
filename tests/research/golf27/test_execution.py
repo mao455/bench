@@ -284,7 +284,10 @@ class Execution(unittest.TestCase):
                 second=core.snapshot(root/candidate_relative,dict(grasp_index=1,grasp_objective='support'))
                 self.assertNotEqual(first.name,second.name)
                 self.assertEqual(core.verify_snapshot(first)['files'],core.verify_snapshot(second)['files'])
-                for parameters in (dict(grasp_index=-1),dict(grasp_index=True),dict(grasp_index=2),dict(grasp_objective='unknown'),dict(unknown=1)):
+                limit=len(core.read(root/candidate_relative/'mesh_nominal_grasps.json')['plans'])
+                _,_,bound=core.candidate_spec(root/candidate_relative,dict(grasp_index=2,grasp_objective='support'))
+                self.assertEqual(bound['grasp_index'],2)
+                for parameters in (dict(grasp_index=-1),dict(grasp_index=True),dict(grasp_index=limit),dict(grasp_objective='unknown'),dict(unknown=1)):
                     with self.assertRaises(core.LabError):core.candidate_spec(root/candidate_relative,parameters)
                 (root/candidate_relative/'controller.py').write_text('raise RuntimeError("changed development tree")')
                 core.verify_snapshot(first)

@@ -13,7 +13,7 @@ from vision import world,F as OVERHEAD_F
 from cartesian_route import plan,view_plan
 from cartesian_skill import Segment
 from tracking_guard import select as checked_reference
-from mesh_arm_route import segment as checked_segment
+from mesh_arm_route import segment as checked_segment, ENDPOINT_MODES, SYNC_CLOSURES
 from staged_route import plan_stage, PLANNING_TARGET_CLEARANCE_M
 from vision import orange
 from stereo_surface import retained_orange
@@ -36,6 +36,8 @@ class Policy(FirstBall):
         if type(index) is not int or not 0<=index<len(self.grasps):raise ValueError('Invalid grasp index')
         objective=parameters.get('grasp_objective','travel')
         if objective not in ('travel','support'):raise ValueError('Invalid grasp objective')
+        if self.grasps[index].get('requires_support') and objective!='support':
+            raise ValueError('This hand seed requires support fitting before use')
         self.parameters={'grasp_index':index,'grasp_objective':objective}
         if 'refinement_mode' in parameters:
             if parameters['refinement_mode'] not in ('wrist','cross_view','stereo_anchor'):raise ValueError('Invalid refinement mode')
@@ -54,8 +56,8 @@ class Policy(FirstBall):
             self.parameters['transport_arm_step']=float(step)
             self.mesh_grasp['transport_arm_step']=float(step)
         if 'closure_mode' in parameters:
-            if parameters['closure_mode'] not in ('linear','surface_sync','current_surface_sync','current_surface_endpoint'):raise ValueError('Invalid closure mode')
-            if parameters['closure_mode']=='current_surface_endpoint' and objective!='support':raise ValueError('Current endpoint fitting requires a support grasp')
+            if parameters['closure_mode'] not in ('linear',*SYNC_CLOSURES):raise ValueError('Invalid closure mode')
+            if parameters['closure_mode'] in ENDPOINT_MODES and objective!='support':raise ValueError('Current endpoint fitting requires a support grasp')
             self.parameters['closure_mode']=parameters['closure_mode']
             self.mesh_grasp['closure_mode']=parameters['closure_mode']
         if 'support_preload_m' in parameters:
@@ -261,20 +263,23 @@ class Policy(FirstBall):
             self.failure_reason=None
             self.event('independent_handoff',to='soccer_observation',visual_second_retention=True)
         cal=self.mesh_memory.calibration
-        reference=None
+        golf_reference=None
         if (self.carry is not None and not self.carry.finished
                 and self.carry.route[self.carry.index][0] in ('open','reach','descend')
                 and len(self.delivery.history)==15):
-            reference=np.median([value for _,value in self.delivery.history[-6:]],axis=0)
-        inside=environment_valid and retained_golf(obs.rgb,self.B,cal,reference) is not None
+            golf_reference=np.median([value for _,value in self.delivery.history[-6:]],axis=0)
+        inside=environment_valid and retained_golf(obs.rgb,self.B,cal,golf_reference) is not None
         if self.mode=='third_observe':
             center=soccer(obs.rgb,cal) if inside else None
             self.third_history=[] if center is None else (self.third_history+[center])[-3:]
             ready=len(self.third_history)==3 and max(np.linalg.norm(x-center) for x in self.third_history)<.015
-            self.event('third_position',current=None if center is None else center.tolist(),
-                       second_inside=inside,stable=bool(ready))
+            soccer_reference=None
             if ready:
                 ball=np.median(self.third_history,axis=0)
+                soccer_reference=bimanual.supported_reference(obs.rgb,cal,ball)
+            self.event('third_position',current=None if center is None else center.tolist(),
+                       second_inside=inside,stable=bool(ready),silhouette_reference=soccer_reference is not None)
+            if soccer_reference is not None:
                 obstacle=bimanual.tennis(obs.rgb,cal)
                 table=cal['plane_corrected'][2]-.75
                 route,report=bimanual.plan(self,np.asarray(obs.q),ball,obstacle,table,self.B,
@@ -283,7 +288,7 @@ class Policy(FirstBall):
                            obstacle=None if obstacle is None else obstacle.tolist(),
                            nodes=[] if route is None else [[stage,q.tolist()] for stage,q in route])
                 if route is not None:
-                    self.carry=bimanual.Carry(self,route,ball,obstacle,table,self.B)
+                    self.carry=bimanual.Carry(self,route,ball,obstacle,table,self.B,soccer_reference)
                     self.mode='third_open'
                 else:
                     self.mode='third_stopped'

@@ -4,6 +4,7 @@ from tracking_guard import checked
 from mesh_arm_route import clear,segment,drop_clear,APPROACH_ARM_STEP,TRIAL_ARM_STEP
 from path_progress import advance,loaded_profile
 from mesh_arm_route import synchronized_closure,phase_ticks
+from limited_probe import ContactProbe
 from mesh_arm_route import close_step,close_ticks,ENDPOINT_MODES,CURRENT_CLOSURES,open_arm_path
 
 class LiftWitness:
@@ -108,6 +109,7 @@ class Segment:
         self.release_authorized=False
         self.failure_reason=None
         self.close_start=None
+        self.probe=ContactProbe()
         self.close_response_count=0
         self.close_response_counts={}
         self.close_settled_count=0
@@ -362,7 +364,15 @@ class Segment:
         if name=='close':
             if nodes and not final_node:
                 arrived=arm_arrived and self.close_node_settled_count>=3 and self.line_fraction>=1.-1e-9
-            else:arrived=arm_arrived and closure['command_complete'] and closure['measured_complete'] and self.age>=10 and self.close_response_count>=3
+            else:
+                precondition=arm_arrived and closure['command_complete'] and self.age>=10 and self.close_response_count>=3
+                groups={i:[a for a,j in enumerate(hand) if names[j].startswith(f'right_finger{i}_')] for i in (1,2,3)}
+                eligible,reason=self.probe.observe(tick,measured[hand],last[hand],final_goal[hand],
+                    self.close_start[hand],groups,grasp_observation.get('template_error_m'),precondition)
+                chosen=self.grasp.get('trial_condition')=='guarded' and eligible and not closure['measured_complete']
+                closure.update(probe_eligible=bool(eligible),probe_reason=reason,probe_used=bool(chosen),
+                    settled_at_gate=int(self.probe.count),original_pass=bool(precondition and closure['measured_complete']))
+                arrived=precondition and (closure['measured_complete'] or chosen)
         if name=='trial_lift':arrived=arm_arrived and self.held
         needs_load=name in ('transport_raise','transport') or (name=='release' and not self.release_authorized)
         if needs_load and not self.held:

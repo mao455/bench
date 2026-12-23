@@ -528,7 +528,7 @@ def _plan_route(robot,geometry,layout,measured,center,box,grasp,remaining_ticks,
     if box is None or not np.isfinite(C).all():return None,dict(reason='missing_current_target_or_box')
     B=np.asarray(box,float);table=float(C[2]-grasp['radius_m']);local=np.array(grasp['center_local_m']);original=np.array(grasp['orientation']);records=[]
     if not np.isfinite(B).all():return None,dict(reason='missing_current_box')
-    planning_box=B+np.array([0.,0.,.01])
+    planning_box=B+np.array([0.,0.,.026 if grasp.get('entry_clearance')=='reserved' else .01])
     def hand_target(q,state):
         q=q.copy()
         for joint,value in grasp[state].items():q[layout.names.index(joint)]=value

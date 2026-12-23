@@ -31,7 +31,7 @@ class Policy(FirstBall):
         super().__init__(layout)
 
     def configure(self,parameters):
-        if set(parameters)-{'grasp_index','grasp_objective','refinement_mode','entry_route','support_preload_m','support_depth_fraction','closure_mode','transport_arm_step','transport_route'}:raise ValueError('Unsupported control parameter')
+        if set(parameters)-{'grasp_index','grasp_objective','refinement_mode','entry_route','support_preload_m','support_depth_fraction','closure_mode','transport_arm_step','transport_route','route_preference','trial_condition','pad_support','box_acquisition','entry_clearance','close_view','first_reobserve','handoff_goal'}:raise ValueError('Unsupported control parameter')
         index=parameters.get('grasp_index',0)
         if type(index) is not int or not 0<=index<len(self.grasps):raise ValueError('Invalid grasp index')
         objective=parameters.get('grasp_objective','travel')
@@ -44,6 +44,30 @@ class Policy(FirstBall):
             self.parameters['refinement_mode']=parameters['refinement_mode']
         self.mesh_grasp=copy.deepcopy(self.grasps[index])
         self.mesh_grasp['objective']=objective
+        if 'handoff_goal' in parameters:
+            if parameters['handoff_goal'] not in ('direct','radial'):raise ValueError('Invalid withdrawal reference')
+            self.parameters['handoff_goal']=parameters['handoff_goal']
+        if 'first_reobserve' in parameters:
+            if parameters['first_reobserve'] not in ('standard','current_flow','rim_track'):raise ValueError('Invalid box reacquisition')
+            self.parameters['first_reobserve']=parameters['first_reobserve']
+        if 'close_view' in parameters:
+            if parameters['close_view'] not in ('current','cross'):raise ValueError('Invalid view model')
+            self.parameters['close_view']=parameters['close_view']
+        if 'entry_clearance' in parameters:
+            if parameters['entry_clearance'] not in ('standard','reserved'):raise ValueError('Invalid clearance rule')
+            self.parameters['entry_clearance']=self.mesh_grasp['entry_clearance']=parameters['entry_clearance']
+        if 'box_acquisition' in parameters:
+            if parameters['box_acquisition'] not in ('rim','fixed','edge'):raise ValueError('Invalid rim model')
+            self.parameters['box_acquisition']=parameters['box_acquisition']
+        if 'pad_support' in parameters:
+            if parameters['pad_support'] not in ('individual','joint'):raise ValueError('Invalid support solver')
+            self.parameters['pad_support']=self.mesh_grasp['pad_support']=parameters['pad_support']
+        if 'trial_condition' in parameters:
+            if parameters['trial_condition'] not in ('settled','guarded'):raise ValueError('Invalid trial gate')
+            self.parameters['trial_condition']=self.mesh_grasp['trial_condition']=parameters['trial_condition']
+        if 'route_preference' in parameters:
+            if parameters['route_preference'] not in ('gravity','first'):raise ValueError('Invalid route choice')
+            self.parameters['route_preference']=self.mesh_grasp['route_preference']=parameters['route_preference']
         if 'transport_route' in parameters:
             if parameters['transport_route'] not in ('direct','box_visible'):raise ValueError('Invalid transport route')
             self.parameters['transport_route']=parameters['transport_route']
@@ -481,6 +505,19 @@ class Policy(FirstBall):
                                       anchor,anchor[2]-self.mesh_grasp['radius_m'],continuation=continuation)
             vision['release_transition_prior']=bool(at_drop and continuation is not None)
             d=found[0] if len(found)==1 else None
+            if (self.parameters.get('close_view')=='cross' and self.mode=='second_close'
+                    and not self.mesh.current_closure_ready and self.mesh.age<12
+                    and (d is None or np.linalg.norm(np.asarray(d['center'])-anchor)>.005)):
+                candidate,views=self.entry_observation(obs,anchor)
+                evidence=dict(used=False,gate=views.get('gate'))
+                if candidate is not None and not candidate.get('coarse_only'):
+                    fit=np.asarray(candidate['center'])
+                    agrees=d is None or np.linalg.norm(fit-d['center'])<.008
+                    within=np.linalg.norm(fit-anchor)<=.005
+                    if agrees and within and candidate.get('view_disagreement_m',1.)<=.008:
+                        d=candidate
+                        evidence['used']=True
+                vision['preclosure']=evidence
             if d:d['tick']=self.t-1
             released=False
             if self.mode=='second_withdraw':

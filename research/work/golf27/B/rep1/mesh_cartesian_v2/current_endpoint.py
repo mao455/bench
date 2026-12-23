@@ -255,6 +255,10 @@ def prepare_endpoint_route(p, route, index, opening, center):
     closed, fit = fit_endpoint(p, original, grasp, center, deadline, opening, revised['table_z_m'])
     if closed is None:
         return None, fit
+    if grasp.get('pad_support')=='joint':
+        from balanced_support import balance
+        closed,summary=balance(p,closed,grasp,np.asarray(center),opening,revised['table_z_m'],deadline)
+        fit['support_solver']=summary
     hand = [p.layout.names.index(name) for name in p.layout.groups['right_hand']]
     palm = p.robot.pose(dict(zip(p.layout.names, closed)))
     grasp['center_local_m'] = (palm[:3, :3].T @ (np.asarray(center) - palm[:3, 3])).tolist()

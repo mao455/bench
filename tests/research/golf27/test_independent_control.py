@@ -44,6 +44,23 @@ class IndependentControl(unittest.TestCase):
         self.environment_patch=patch.object(self.policy,'environment_current',return_value=True)
         self.environment_patch.start();self.addCleanup(self.environment_patch.stop)
 
+    def test_descent_budget_and_braking(self):
+        from first_ball import descent_choice, descent_limit
+        geometry=(.29,.20,.26)
+        self.assertFalse(descent_choice(1170,*geometry)['expedite'])
+        self.assertTrue(descent_choice(1080,*geometry)['expedite'])
+        self.assertFalse(descent_choice(1080,.06,.20,.26)['expedite'])
+        for distance in np.linspace(.12,.32,15):
+            d=distance
+            v=0.
+            for tick in range(80):
+                v+=np.clip(descent_limit(d)-v,-.001,.001)
+                if d<=.060:self.assertLessEqual(v,.005001)
+                d-=v
+                if d<.010:break
+            self.assertLess(d,.010)
+            self.assertLess(tick+1,distance/.005)
+
     def recorded_policy(self):
         model=ROOT/'data/dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf'
         fixture=ROOT/'runs/lab/runs/20261219_225549_0bc53569/audit/layout_episode_001967.json'

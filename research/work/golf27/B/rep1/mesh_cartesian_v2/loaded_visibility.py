@@ -260,7 +260,46 @@ def plan_suffix(robot, geometry, layout, route, remaining_ticks, deadline):
     searches = 0
     selected = None
     rejected_goals = set()
-    for corner in corners:
+    # Score multiple checked suffixes. A matched yaw at the flank avoids
+    # the yaw reversal before opening. Discard candidates that exhaust
+    # a phase. The selection never substitutes for execution guards.
+    balanced = grasp.get('route_preference')=='gravity'
+    contenders=[]
+    stop_at = min(deadline-.35, time.monotonic()+4.)
+    if balanced:
+        for corner in corners:
+            if time.monotonic() >= stop_at:break
+            if not edge(0,corner):continue
+            for flank in flanks:
+                if time.monotonic() >= stop_at:break
+                if not edge(corner,flank) or edge(corner,flank)['occluded_motion_ticks']>3:continue
+                for goal in sorted(goals,key=lambda g:abs(nodes[g]['yaw_rad']-.44)):
+                    if time.monotonic() >= stop_at:break
+                    if not edge(flank,goal) or edge(flank,goal)['occluded_motion_ticks']>3:continue
+                    trial=[0,corner,flank,goal]
+                    division=split_phases([values[u] for u in trial],layout,step,views)
+                    if division is None:continue
+                    selected_edges=[edge(a,b) for a,b in zip(trial,trial[1:])]
+                    up_change=max(e['maximum_gravity_tilt_rad'] for e in selected_edges)
+                    weak=sum(e['occluded_motion_ticks'] for e in selected_edges)
+                    duration=sum(division[-2:])
+                    angular=sum(np.linalg.norm(Rotation.from_matrix(
+                        robot.pose(dict(zip(layout.names,values[a])))[:3,:3].T @
+                        robot.pose(dict(zip(layout.names,values[b])))[:3,:3]).as_rotvec())
+                        for a,b in zip(trial,trial[1:]))
+                    # Reserve time to observe both drops and start the next pair.
+                    slack=remaining_ticks-duration-210-479
+                    penalty=max(0.,-slack)
+                    cost=400*up_change+25*angular+4*weak+.10*duration+.65*penalty
+                    contenders.append((cost,trial,division,dict(tilt=up_change,angle=angular,
+                        weak=weak,duration=duration,remaining=remaining_ticks,slack=slack)))
+                    if len(contenders)>=9:break
+                if len(contenders)>=9:break
+            if len(contenders)>=9:break
+        if contenders:
+            winner=min(contenders,key=lambda item:item[0])
+            selected=(winner[1],winner[2])
+    for corner in ([] if selected else corners):
         if not edge(0,corner):
             continue
         for flank in flanks:
@@ -345,5 +384,7 @@ def plan_suffix(robot, geometry, layout, route, remaining_ticks, deadline):
                       occluded_motion_ticks=max(row['occluded_motion_ticks'] for row in reports),
                       maximum_gravity_tilt_rad=max(row['maximum_gravity_tilt_rad'] for row in reports),
                       loaded_edges=reports, release_yaw_rad=goal['yaw_rad'], release_height_m=goal['release_height_m'], release_checks=goal['checks'])
+    if balanced:
+        prediction['compared_suffixes']=[dict(item[3],cost=item[0],selected=item[1]==path) for item in contenders]
     result['transport_observation_prediction'] = prediction
     return result, prediction

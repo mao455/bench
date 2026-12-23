@@ -13,6 +13,61 @@ from stereo_surface import StereoSurface
 from support_source import SupportSource
 from tracking_guard import select as checked_reference
 from mesh_arm_route import fit_local,segment
+
+def current_border(image,proposal):
+    from vision import world, F
+    pos=np.array(proposal['center'])
+    axes=np.asarray(proposal['axes_xy'])
+    half=np.array(proposal['dimensions_m'])/2
+    if pos.shape!=(3,) or axes.shape!=(2,2) or half.shape!=(2,):return None,[]
+    corners=np.array([world(pos+np.r_[axes@(half*sign),0.]) for sign in ([1,1],[-1,1],[-1,-1],[1,-1])])
+    if not np.isfinite(corners).all() or np.any(corners[:,2]>=1.6):return None,[]
+    points=corners[:,:2]*[F,-F]/(1.8-corners[:,2:3])+[320,240]
+    if np.any(points<12) or np.any(points>[627,467]):return None,[]
+    gray=cv2.cvtColor(image,cv2.COLOR_RGB2GRAY)
+    edge=cv2.Canny(cv2.GaussianBlur(gray,(5,5),0),30,80)
+    dist=cv2.distanceTransform(255-edge,cv2.DIST_L2,3)
+    fractions=[]
+    corrected=[]
+    for a,b in zip(points,np.roll(points,-1,axis=0)):
+        v=b-a
+        n=np.array([-v[1],v[0]])/np.linalg.norm(v)
+        px=a+np.linspace(.06,.94,48)[:,None]*v
+        shift=np.arange(-10,11)
+        ix=np.rint(px[None]+shift[:,None,None]*n).astype(int)
+        scores=(dist[ix[:,:,1],ix[:,:,0]]<=2).mean(1)
+        k=np.argmax(scores-.004*abs(shift))
+        fractions.append(float(scores[k]))
+        corrected.append(n*shift[k])
+    if min(fractions)<.6 or np.mean(fractions)<.76:return None,fractions
+    cs=points+corrected+np.roll(corrected,1,axis=0)
+    return dict(corners=cs.tolist(),border_support=fractions,source='stereo_guided_four_edges'),fractions
+
+def descent_choice(remaining, distance, lift_height, transfer):
+    '''Estimate a connected continuation in policy ticks, never veto a route.
+
+    The second-ball duration includes both handovers. The last two motions
+    share a predicted release pose. These are development estimates, not
+    bounds. See FINAL_REPORT for their applicability and missing feedback.
+    '''
+    descent=int(np.ceil(distance/.005))+2
+    first=descent+24+int(np.ceil(lift_height/.005))+int(np.ceil(transfer/.005))+4+20+32+3
+    second=426
+    soccer,tennis=314,125
+    # Allow a half-second to fall/settle and a half-second stable per drop.
+    settle=2*(10+10)
+    slack=remaining-first-second-soccer-tennis-settle
+    return dict(remaining=remaining,first_ticks=first,second_ticks=second,
+                soccer_ticks=soccer,tennis_ticks=tennis,settle_ticks=settle,
+                slack_ticks=slack,expedite=bool(slack<0 and distance>.10))
+
+
+def descent_limit(clearance):
+    # Reserve the slow final 60 mm plus distance for discrete braking.
+    extra=max(0.,clearance-.060)
+    return min(.010,max(.005,float(np.sqrt(.005**2+2*.001*extra))-.001))
+
+
 class Policy(Hold):
     def __init__(self,layout=None):
         self.robot=Robot(Path(__file__).resolve().parents[6]/'data/dex2bench_dataset/Robots_p/ur5+wuji/urdf/Multi_UR5_wuji_with_flange.urdf')
@@ -25,6 +80,7 @@ class Policy(Hold):
         super().__init__(layout)
     def reset(self):
         super().reset();self.support_source=SupportSource();self.mode='observe';self.age=0;self.radius=None;self.C=None;self.B=None;self.confirm=0;self.goal=None;self.attempts=0;self.drop_count=0;self.last_visible=None;self.last_center=None;self.velocity=np.zeros(3);self.initial_center=None;self.lift_origin=None;self.held_local=None;self.start_R=None;self.cart_ref=None;self.cart_step=np.zeros(3);self.carry_local=None;self.loss_count=0;self.recoveries=0;self.box_tracker=BoxTracker();self.box_seen=None;self.capture_R=None;self.box_history=[];self.box_persistence_logged=False;self.reclaim_C=None;self.reclaim_count=0;self.box_anchor=None;self.box_anchor_samples=[];self.box_anchor_tick=None;self.route_target=None;self.route_blocked=0;self.route_attempts=0;self.route_center=None
+        self.first_model=None
         self.previous_hand_q=None;self.grip_caps={};self.release_authorized=False
         self.box_observed_tick=None;self.box_dimensions=None;self.box_source='unknown'
         self.stereo_box_dimensions=None
@@ -32,6 +88,7 @@ class Policy(Hold):
         self.box_structure=None
         self.box_failure_images=0
         self.box_view_target=None;self.box_reobservations=0
+        self.expedite=False
     def event(self,event,**kw):
         record=dict(skill_event=event,tick=self.t-1,seconds=(self.t-1)/20,mode=self.mode,
             before_action=True,attempt=getattr(self,'second_attempts',0),
@@ -87,6 +144,31 @@ class Policy(Hold):
             if historical:reference=self.box_anchor
             found,report=self.stereo_box.box(obs.rgb['cam_stereo_left'],obs.rgb['cam_stereo_right'],reference=reference,
                 shape=self.stereo_box_shape if historical else None)
+            if found is None and getattr(self,'parameters',{}).get('box_acquisition')=='rim' and not historical:
+                options=report.get('candidates',[])
+                if len(options)==1 and len(boundary)==4 and min(boundary)>=.6:
+                    item=options[0]
+                    current=self.stereo_box.project_box(overhead,item.get('rim_above_support_m',0.))
+                    if current is not None:
+                        discrepancy=float(np.linalg.norm(current['center']-item['center']))
+                        shape_error=float(np.max(abs(current['dimensions_m']-item['dimensions_m'])))
+                        agreement=discrepancy<=.04 and shape_error<=.04
+                        report.update(rim_center_error=discrepancy,rim_extent_error=shape_error,refit=bool(agreement))
+                        if agreement:
+                            found=dict(item,center=np.asarray(item['center']),dimensions_m=np.asarray(item['dimensions_m']))
+                            report.update(reason='height_corrected_current_RGB',matched=1)
+            if found is None and getattr(self,'parameters',{}).get('box_acquisition')=='edge' and not historical:
+                options=report.get('candidates',[])
+                if len(options)==1 and 'axes_xy' in options[0]:
+                    item=options[0]
+                    outline,coverage=current_border(obs.rgb['cam_overhead'],item)
+                    report.update(current_support=coverage)
+                    if outline is not None:
+                        current=self.stereo_box.project_box(outline,item['rim_above_support_m'])
+                        if current is not None and np.linalg.norm(current['center']-item['center'])<=.04 and np.max(abs(current['dimensions_m']-item['dimensions_m']))<=.04:
+                            overhead=outline
+                            found=dict(item,center=np.asarray(item['center']),dimensions_m=np.asarray(item['dimensions_m']))
+                            report.update(reason='stereo_guided_current_edges',matched=1,refit=True)
             stereo_status='unique' if found is not None else ('conflicting' if report.get('matched',0)>1 or report.get('candidates') else 'missing')
             report=dict(report,stereo_status=stereo_status)
             stereo_found=found
@@ -109,7 +191,10 @@ class Policy(Hold):
                     if np.linalg.norm(projected['center'][:2]-self.box_anchor[:2])>.04:continue
                     projected=dict(projected,outline_source=outline.get('source','unknown'))
                     if not any(np.linalg.norm(projected['center']-item['center'])<.01 for item in projections):projections.append(projected)
-                if not projections and getattr(self,'second_started',None) is not None:
+                retry=(getattr(self,'parameters',{}).get('first_reobserve')=='current_flow' and
+                       self.mode in ('test_lift','raise','await_box','transport','release'))
+                if not projections and (getattr(self,'second_started',None) is not None or retry):
+                    if retry:report.update(first_flow_attempt=True)
                     outline=current_rim(obs.rgb['cam_overhead'],self.box_structure.get('corners'),
                                         self.box_structure.get('template'))
                     candidate=self.stereo_box.project_box(outline,self.box_structure['rim']) if outline else None
@@ -117,6 +202,7 @@ class Policy(Hold):
                             np.max(abs(candidate['dimensions_m']-self.box_structure['dimensions']))<=.04 and
                             np.linalg.norm(candidate['center'][:2]-self.box_anchor[:2])<=.04):
                         projections.append(dict(candidate,outline_source=outline['source']))
+                        if retry:report.update(first_flow_supported=True)
                 if len(projections)==1:
                     found=projections[0];projected_fallback=True
                     if (open_pair is not None and len(offsets or [])>=3 and
@@ -129,6 +215,26 @@ class Policy(Hold):
                             found=dict(found,center=adjusted)
                             report['rim_offset_xy_m']=correction.tolist()
                     report=dict(report,projection='current_rim_and_support',outline_source=found['outline_source'],structure_tick=self.box_structure['tick'])
+            if getattr(self,'parameters',{}).get('first_reobserve')=='rim_track' and getattr(self,'second_started',None) is None:
+                if stereo_found is not None and 'axes_xy' in stereo_found and 'rim_above_support_m' in stereo_found:
+                    self.first_model=dict(stereo_found,center=np.asarray(stereo_found['center']).copy())
+                model=getattr(self,'first_model',None)
+                if found is None and stereo_status=='missing' and model is not None and historical:
+                    outline,scores=current_border(obs.rgb['cam_overhead'],model)
+                    report.update(first_flow_attempt=True,edge_check=scores)
+                    if outline is not None:
+                        fit=self.stereo_box.project_box(outline,model['rim_above_support_m'])
+                        if fit is not None:
+                            error=float(np.linalg.norm(fit['center']-self.box_anchor))
+                            delta=float(np.max(abs(fit['dimensions_m']-model['dimensions_m'])))
+                            report.update(reacquire_error_m=error,shape_error_m=delta)
+                            if error<=.04 and delta<=.04:
+                                found=fit
+                                projected=fit
+                                complete=False
+                                consistent=False
+                                overhead=outline
+                                report.update(first_flow_supported=True)
             if found is not None:
                 dimensions=np.asarray(found.get('dimensions_m',[]))
                 previous_dimensions=self.box_structure['dimensions'] if projected_fallback else (self.stereo_box_dimensions if self.stereo_box_dimensions is not None else self.box_dimensions)
@@ -319,7 +425,16 @@ class Policy(Hold):
         if self.mode=='approach':
             if fresh:self.goal=self.C+offset+np.array([0,0,.30])
             arrived=np.linalg.norm(P[:3,3]-self.goal)<.012 and np.linalg.norm(Rotation.from_matrix(R.T@P[:3,:3]).as_rotvec())<.12
-            if arrived and fresh:self.goal=self.C+offset;self.switch('descend')
+            if arrived and fresh:
+                self.goal=self.C+offset
+                self.switch('descend')
+                self.expedite=False
+                if self.B is not None and self.box_seen is not None and self.t-1-self.box_seen<=10:
+                    lift=max(.07,self.B[2]+.23-self.goal[2])
+                    choice=descent_choice(1190-(self.t-1),np.linalg.norm(P[:3,3]-self.goal),
+                                          lift,np.linalg.norm(self.C[:2]-self.B[:2]))
+                    self.expedite=choice['expedite']
+                    self.event('descent_choice',**choice)
         elif self.mode=='descend':
             if fresh:self.goal=self.C+offset
             else:self.goal=P[:3,3].copy();self.cart_ref=None;self.cart_step=np.zeros(3)
@@ -394,7 +509,20 @@ class Policy(Hold):
             opened=max(abs(q[n]-release_q[n]) for n in hand)<.08
             self.confirm=self.confirm+1 if opened else 0
             if self.confirm>=3 or self.age>=45:
-                self.goal=P[:3,3]+np.array([-.10,0,.12]);self.switch('withdraw')
+                motion=np.array([-.10,0,.12])
+                if (getattr(self,'parameters',{}).get('handoff_goal')=='radial'
+                        and self.B is not None and self.initial_center is not None
+                        and self.box_seen is not None and self.t-1-self.box_seen<=10):
+                    radial=self.initial_center[:2]-self.B[:2]
+                    remaining=1190-(self.t-1)
+                    reserve=426+314+125+40
+                    if np.linalg.norm(radial)>.06:
+                        radial=radial/np.linalg.norm(radial)
+                        length=.075 if remaining<reserve+32 else .105
+                        motion=np.r_[length*radial,.12]
+                        self.event('radial_withdrawal',remaining=remaining,reserve=reserve,
+                                   displacement=motion.tolist(),opened=bool(opened))
+                self.goal=P[:3,3]+motion;self.switch('withdraw')
         elif self.mode=='withdraw':
             if np.linalg.norm(P[:3,3]-self.goal)<.015:self.switch('retain')
         elif self.mode=='retry_open':
@@ -413,7 +541,12 @@ class Policy(Hold):
             command_goal=self.goal
             if self.mode in ('descend','test_lift','raise','transport','withdraw'):
                 if self.cart_ref is None:self.cart_ref=P[:3,3].copy();self.cart_step=np.zeros(3)
-                delta=self.goal-self.cart_ref;desired=delta*min(1.,.005/max(1e-9,np.linalg.norm(delta)))
+                delta=self.goal-self.cart_ref
+                limit=.005
+                if self.mode=='descend' and self.expedite and fresh:
+                    clearance=min(-delta[2],P[2,3]-self.goal[2])
+                    limit=descent_limit(clearance)
+                desired=delta*min(1.,limit/max(1e-9,np.linalg.norm(delta)))
                 accel=desired-self.cart_step;self.cart_step+=accel*min(1.,.001/max(1e-9,np.linalg.norm(accel)))
                 if np.linalg.norm(self.cart_step)>np.linalg.norm(delta):self.cart_step=delta
                 self.cart_ref+=self.cart_step;command_goal=self.cart_ref.copy()

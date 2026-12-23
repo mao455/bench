@@ -1,6 +1,10 @@
 # Task 27 四球依次入箱
 
-[当前结算](published/FINAL_REPORT.md) · [方法与反证](published/METHOD_TREE.md) · [指定账本状态](published/AUTO_CURRENT.md) · [项目约束](../../../AGENTS.md)
+[P4 主报告与 G274–333 结算](https://github.com/mao455/policyik-ur5-wuji/blob/main/p4/REPORT.md) · [高尔夫抓取对照](https://github.com/mao455/policyik-ur5-wuji/blob/main/p4/golf_grasp_comparison.md) · [四球控制器](../../../research/work/golf27/B/rep1/mesh_cartesian_v2/controller.py)
+
+P4 覆盖 16 个开发布局，四项同局确认通过 0/60。此目录公开的控制器源码与 G315 和 G333 的执行快照一致，两次执行绑定的参数不同。G327–333 遗漏了 G315 的箱沿识别开关。具体分母、截断记录和配置差异见主报告。原始数据和执行记录仅保存在实验机。
+
+[G265 及以前的结算](published/FINAL_REPORT.md) · [方法与反证](published/METHOD_TREE.md) · [指定账本状态](published/AUTO_CURRENT.md) · [项目约束](../../../AGENTS.md)
 
 顺序为乒乓球、高尔夫球、迷你足球、网球。Full 从正常开局至原生早停或 1,190 策略拍。评判同时看首次稳定入箱顺序、终局保留、原生、严格审计、全程关节和 60 Hz，容差 1e-4 rad。开发复跑不计独立验证。旧会话、公开余额和自动建议不授予执行权。人员安排与总额度按当次用户授权。执行器只支持单 worker 的非学习 paired 仿真。
 
